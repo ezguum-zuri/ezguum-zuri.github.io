@@ -88,7 +88,7 @@ main{max-width:980px;margin:0 auto;padding:18px}
 .f{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
 .f .s2{grid-column:span 2}.f .s4{grid-column:1/-1}
 @media(max-width:620px){.f{grid-template-columns:1fr 1fr}.f .s2,.f .s4{grid-column:1/-1}}
-label.l{display:block;font-size:13px;font-weight:600;color:#334155;margin:0 0 6px}
+label.l{display:block;font-size:14px;font-weight:700;color:var(--ink);margin:0 0 6px}
 label.l i{font-style:normal;font-weight:400;color:var(--mute)}
 input,select,textarea{width:100%;padding:13px 14px;border:1.5px solid var(--line);border-radius:12px;font:inherit;font-size:16px;background:#fff;color:var(--ink);outline:none;transition:border-color .15s,box-shadow .15s}
 input:focus,select:focus,textarea:focus{border-color:var(--pri);box-shadow:0 0 0 4px var(--pri-soft)}
@@ -844,7 +844,10 @@ document.addEventListener('keydown', ev => {
   const t = ev.target;
   if(t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
   const now = Date.now(); if(now - kbT > 100) kb = ''; kbT = now;
-  if(ev.key === 'Enter'){ const id = kb.length >= 10 ? idDesde(kb) : null; kb = ''; if(id){ ev.preventDefault(); stopScanner(); abrirEnvio(id); } return; }
+  if(ev.key === 'Enter'){ const txt = kb; kb = ''; const id = txt.length >= 10 ? idDesde(txt) : null;
+    if(id){ ev.preventDefault(); stopScanner(); abrirEnvio(id); }
+    else if(txt.length >= 6 && esAlmacen()){ ev.preventDefault(); abrirCodigo(txt); }   // etiqueta de MRW, DHL…
+    return; }
   if(ev.key.length === 1) kb += ev.key;
 });
 
@@ -1657,26 +1660,53 @@ function idDesde(txt){
   // Tolerante con pistolas configuradas con otro teclado (el guion puede llegar como ' o ?)
   const m = t.toUpperCase().match(/LOG\W?(\d{4})\W?(\d{1,6})(?!\d)/); return m ? `LOG-${m[1]}-${m[2].padStart(6, '0')}` : null;
 }
+/* Etiquetas de MRW, DHL…: busca el envío por el nº del transportista (guardado en la ficha) o por el nº de expedición */
+const soloAZ = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+async function buscarPorTransportista(txt){
+  const c = soloAZ(txt); if(c.length < 6) return null;
+  let l; try{ l = await Store.list(); }catch(_){ return null; }
+  const casa = e => {
+    if(e.expedicion && c.includes(soloAZ(e.expedicion))) return true;
+    return e.historial.some(h => { const s = soloAZ(h.seguimiento); return s.length >= 6 && (c === s || c.includes(s) || s.includes(c)); });
+  };
+  const m = l.filter(casa);
+  return (m.find(e => e.estado !== 'entregado') || m[0] || {}).id || null;
+}
+async function abrirCodigo(txt){
+  const id = idDesde(txt); if(id){ stopScanner(); abrirEnvio(id); return true; }
+  if(!esAlmacen()) return false;
+  const f = await buscarPorTransportista(txt);
+  if(f){ if(navigator.vibrate) navigator.vibrate(80); stopScanner(); toast('Etiqueta del transportista → ' + f); abrirEnvio(f); return true; }
+  toast('No hay ningún envío con ese código. ¿Está guardado el nº del transportista en el envío?');
+  return false;
+}
 function abrirEnvio(id){ const h = '#/envio/' + encodeURIComponent(id); if(location.hash === h) route(); else location.hash = h; }
 function vScan(){
   const alm = esAlmacen(), tactil = matchMedia('(pointer:coarse)').matches;
   const manual = !alm ? `<div class="card"><label class="l">Escribe el código del envío <i>(vale solo el número, ej. 15)</i></label>
       <div class="row-in"><input id="mid" inputmode="text" placeholder="Ej.: 15" autocapitalize="characters" autocomplete="off"><button class="btn" id="mgo">${icon('arrow')} Abrir</button></div>
       <p class="muted" style="margin:12px 0 0">Es el código que te dio la app al pedir el envío (LOG-2026-…). También lo tienes en «Mis envíos».</p></div>`
-    : `<div class="card"><label class="l">Escribe el número del envío <i>(vale solo el número, ej. 15)</i> o usa la pistola lectora</label>
+    : `<div class="card"><label class="l">Escribe el número del envío <i>(ej. 15)</i>, el nº de MRW o DHL, o usa la pistola lectora</label>
       <div class="row-in"><input id="mid" inputmode="text" placeholder="Ej.: 15" autocapitalize="characters" autocomplete="off"><button class="btn" id="mgo">${icon('arrow')} Abrir</button></div>
-      <p class="muted" style="margin:12px 0 0">Con pistola: dispara al código y se abre el envío. Funciona en cualquier pantalla de la app.${tactil ? ' En el móvil también puedes usar la cámara normal.' : ''}</p></div>`;
+      <p class="muted" style="margin:12px 0 0">Con pistola: dispara al código de nuestra etiqueta o al de la etiqueta de MRW o DHL y se abre el envío. Funciona en cualquier pantalla de la app.${tactil ? ' En el móvil también puedes usar la cámara normal.' : ''}</p></div>`;
   const camara = `<div class="scan" id="scanbox"><video id="v" playsinline muted></video><div class="frame"></div><div class="line"></div><div class="st" id="st">Iniciando cámara…</div></div>`;
   $('#app').innerHTML = alm
     ? `<div class="h1">Escanear</div><p class="sub">${tactil ? 'Apunta al QR de la etiqueta o escribe el número.' : 'Escribe el número del envío o usa la pistola.'}</p>${tactil ? camara + manual : manual + camara}`
     : `<div class="h1">Consultar envío</div><p class="sub">Busca un envío por su código para ver cómo va.</p>${manual}`;
-  $('#mgo').onclick = () => { const v = $('#mid').value.trim(); if(!v) return; const id = idDesde(v) || (/^\d{1,6}$/.test(v) ? fmtId(new Date().getFullYear(), +v) : v.toUpperCase()); stopScanner(); abrirEnvio(id); };
+  $('#mgo').onclick = () => { const v = $('#mid').value.trim(); if(!v) return;
+    const id = idDesde(v) || (/^\d{1,6}$/.test(v) ? fmtId(new Date().getFullYear(), +v) : null);
+    if(id){ stopScanner(); abrirEnvio(id); } else if(alm) abrirCodigo(v); else { stopScanner(); abrirEnvio(v.toUpperCase()); } };
   if(!tactil) $('#mid').focus();
   $('#mid').onkeydown = ev => { if(ev.key === 'Enter') $('#mgo').click(); };
   if(!alm) return;   // el personal solo busca por código; la cámara es para almacenes y administración
   const sinCamara = () => { const b = $('#scanbox'); if(b) b.remove(); };
   if(!navigator.mediaDevices?.getUserMedia){ sinCamara(); return; }
-  const ok = txt => { const id = idDesde(txt); if(!id){ $('#st').textContent = 'Ese QR no es de un envío'; return false; }
+  let ultimoTxt = '', buscando = false;
+  const ok = txt => { const id = idDesde(txt);
+    if(!id){   // puede ser la etiqueta del transportista
+      if(txt !== ultimoTxt && !buscando){ ultimoTxt = txt; buscando = true; $('#st').textContent = 'Buscando el envío…';
+        buscarPorTransportista(txt).then(f => { buscando = false; if(f){ if(navigator.vibrate) navigator.vibrate(80); stopScanner(); toast('Etiqueta del transportista → ' + f); abrirEnvio(f); } else if($('#st')) $('#st').textContent = 'Ese código no es de ningún envío'; }); }
+      return false; }
     if(navigator.vibrate) navigator.vibrate(80); stopScanner(); abrirEnvio(id); return true; };
   navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ ideal:'environment' }, width:{ ideal:1920 }, height:{ ideal:1080 } }, audio:false }).then(async s => {
     stream = s; const v = $('#v'); if(!v){ stopScanner(); return; }
@@ -1684,7 +1714,7 @@ function vScan(){
     try{ await v.play(); }catch(_){}
     $('#st').textContent = 'Buscando código QR…';
     let det = null;
-    if('BarcodeDetector' in window){ try{ const f = await BarcodeDetector.getSupportedFormats(); if(f.includes('qr_code')) det = new BarcodeDetector({ formats:['qr_code'] }); }catch(_){} }
+    if('BarcodeDetector' in window){ try{ const f = await BarcodeDetector.getSupportedFormats(); if(f.includes('qr_code')) det = new BarcodeDetector({ formats:['qr_code','code_128','code_39','itf','ean_13','data_matrix','pdf417'].filter(x => f.includes(x)) }); }catch(_){} }
     const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently:true });
     let n = 0, busy = false;
     const tick = async () => {
