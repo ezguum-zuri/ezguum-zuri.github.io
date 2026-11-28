@@ -504,6 +504,8 @@ const urlEnvio = id => { const b = baseUrl(); return b + (b.includes('?') ? '&' 
 const esExt = e => !!(e.destino && e.destino.externo);
 const esRec = e => !!(e.origen && e.origen.externo);          // recogida en una empresa de fuera
 const porTrans = e => esExt(e) || esRec(e);
+const esStock = e => !!(e.destino && e.destino.stock);          // entrada en almacén (pedido), sin persona
+const paraQuien = e => esStock(e) ? 'Almacén' + (e.pedido ? ' · ' + e.pedido : '') : (e.destino.persona || e.destino.empresa || '');
 const ordenDe = e => esExt(e) ? ['solicitado','asignado','transito','entregado'] : ['solicitado','asignado','transito','recibido','entregado'];
 const sigDe = e => { const o = ordenDe(e), i = o.indexOf(e.estado); return i >= 0 && i < o.length - 1 ? o[i + 1] : null; };
 const ESTADOS = {
@@ -513,16 +515,16 @@ const ESTADOS = {
   recibido:  { label:'En destino',             paso:'En destino', icon:'building' },
   entregado: { label:'Entregado',              paso:'Entregado',  icon:'userCheck' }
 };
-const pasoTxt = (e, k) => k === 'transito' ? (esRec(e) ? 'Recogida' : esExt(e) ? 'Expedido' : e.asig && e.asig.modo === 'valija' ? 'En valija' : 'Salida') : ESTADOS[k].paso;
-const labelDe = e => e.estado === 'transito' ? (esRec(e) ? 'En camino' : esExt(e) ? 'Expedido' : e.asig && e.asig.modo === 'valija' ? 'En la valija' : 'En tránsito') : ESTADOS[e.estado].label;
+const pasoTxt = (e, k) => k === 'transito' ? (esRec(e) ? 'Recogida' : esExt(e) ? 'Expedido' : e.asig && e.asig.modo === 'valija' ? 'En valija' : 'Salida') : k === 'entregado' && esStock(e) ? 'Almacenado' : ESTADOS[k].paso;
+const labelDe = e => e.estado === 'transito' ? (esRec(e) ? 'En camino' : esExt(e) ? 'Expedido' : e.asig && e.asig.modo === 'valija' ? 'En la valija' : 'En tránsito') : e.estado === 'entregado' && esStock(e) ? 'Almacenado' : ESTADOS[e.estado].label;
 const PASOS = {
   transito:  { titulo:e => esRec(e) ? 'Pedir la recogida a ' + (e.asig.trans || 'el transportista') : esExt(e) ? 'Expedir con ' + (e.asig.trans || 'el transportista') : e.asig.modo === 'valija' ? 'Cargar en la valija' : 'Dar salida',
                texto:e => esRec(e) ? `Pide a ${e.asig.trans} que lo recoja en ${donde(e.origen)}. Al confirmar se genera el nº de expedición para ponerlo como referencia en ${e.asig.trans}.` : esExt(e) ? `Prepara el paquete en ${donde(e.origen)}. Al confirmar se genera el nº de expedición para ponerlo como referencia en ${e.asig.trans} y pegar su etiqueta.` : e.asig.modo === 'valija' ? `Pulsa cuando el paquete salga de ${donde(e.origen)} en la valija.` : `Pulsa cuando el paquete salga de ${donde(e.origen)}.`,
                boton:e => esRec(e) ? 'Recogida pedida' : esExt(e) ? 'Confirmar expedición' : e.asig.modo === 'valija' ? 'Cargado en la valija' : 'Confirmar salida' },
   recibido:  { titulo:() => 'Recibir en destino',       texto:e => `Pulsa cuando el paquete llegue a ${donde(e.destino)}.`,                   boton:() => 'Confirmar llegada' },
-  entregado: { titulo:e => esExt(e) ? 'Confirmar la entrega' : 'Entregar al destinatario',
-               texto:e => esExt(e) ? `Cuando el transportista lo haya entregado a ${e.destino.empresa || e.destino.persona}.` : `Entrega el paquete a ${e.destino.persona}. Puede firmar en la pantalla.`,
-               boton:() => 'Confirmar entrega' }
+  entregado: { titulo:e => esStock(e) ? 'Dar entrada en almacén' : esExt(e) ? 'Confirmar la entrega' : 'Entregar al destinatario',
+               texto:e => esStock(e) ? `Registra la entrada del pedido ${e.pedido || ''} en ${donde(e.destino)}.` : esExt(e) ? `Cuando el transportista lo haya entregado a ${e.destino.empresa || e.destino.persona}.` : `Entrega el paquete a ${e.destino.persona}. Puede firmar en la pantalla.`,
+               boton:e => esStock(e) ? 'Confirmar entrada' : 'Confirmar entrega' }
 };
 
 /* ===== Asignación de transporte (Logística) ===== */
@@ -846,8 +848,9 @@ function frase(e){
       : e.asig.modo === 'transportista' ? `Se enviará con ${e.asig.trans}. Pendiente de preparar en ${donde(e.origen)}` : `Pendiente de salir de ${donde(e.origen)}`;
     case 'transito': if(esRec(e)) return `${e.asig.trans} lo recoge en ${donde(e.origen)}${u.seguimiento ? ' · nº ' + u.seguimiento : ''}. Llegará a ${donde(e.destino)}`;
       return esExt(e) ? `Expedido con ${e.asig.trans} a las ${hora(u.ts)}${u.seguimiento ? ' · nº ' + u.seguimiento : ''}` : `${e.asig && e.asig.modo === 'valija' ? 'En la valija' : 'En tránsito'} desde ${donde(e.origen)}, salió a las ${hora(u.ts)}`;
-    case 'recibido': return `Ha llegado a ${u.lugar || donde(e.destino)} a las ${hora(u.ts)}. Falta entregarlo a ${e.destino.persona}`;
-    case 'entregado': return esExt(e) ? `Entregado a ${u.receptor || e.destino.empresa || e.destino.persona} el ${fmt(u.ts)}` : `Entregado a ${u.receptor || e.destino.persona} el ${fmt(u.ts)}`;
+    case 'recibido': return `Ha llegado a ${u.lugar || donde(e.destino)} a las ${hora(u.ts)}. ${esStock(e) ? 'Falta darle entrada en almacén' : 'Falta entregarlo a ' + e.destino.persona}`;
+    case 'entregado': if(esStock(e)) return `Almacenado en ${donde(e.destino)} el ${fmt(u.ts)}${u.ubicacion ? ' · ubicación ' + u.ubicacion : ''}`;
+      return esExt(e) ? `Entregado a ${u.receptor || e.destino.empresa || e.destino.persona} el ${fmt(u.ts)}` : `Entregado a ${u.receptor || e.destino.persona} el ${fmt(u.ts)}`;
   }
 }
 function stepper(e){
@@ -864,7 +867,7 @@ const tagAsig = e => e.asig ? `<span class="tag">${icon(iconAsig(e.asig))}${esc(
 const itemHTML = e => `<a class="item ${e.prioridad === 'urgente' && e.estado !== 'entregado' ? 'urg' : ''}" href="#/envio/${encodeURIComponent(e.id)}">
     <div class="r1"><span class="idm">${esc(e.id)}</span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${tagAsig(e)}${urgB(e)}${badge(e)}</span></div>
     <div class="r2">${esRec(e) ? icon('globe') : ''}${esc(donde(e.origen))} ${icon('arrow')} ${esExt(e) ? icon('globe') : ''}${esc(donde(e.destino))}</div>
-    <div class="r3">Para ${esc(e.destino.persona || e.destino.empresa)} · ${esc(e.tipo)}${e.unidad ? ' · ' + esc(e.unidad) : ''} · ${corto(e.actualizado || e.creado)}</div>
+    <div class="r3">Para ${esc(paraQuien(e))} · ${esc(e.tipo)}${e.unidad ? ' · ' + esc(e.unidad) : ''} · ${corto(e.actualizado || e.creado)}</div>
     ${mini(e)}</a>`;
 
 /* ===== Vista: inicio ===== */
@@ -1003,7 +1006,10 @@ function vNuevo(ed = null){
           <div><label class="l">Sede</label><input name="d_se" list="sedes" value="${esc(ext ? '' : ds.sede)}" placeholder="Ortuella"><input type="hidden" name="d_pu" value="${esc(ext ? '' : ds.punto || '')}"></div>
           <div><label class="l">Edificio</label><input name="d_ed" list="edifs" value="${esc(ext ? '' : ds.edificio)}" placeholder="Ballonti"></div>
           <div class="s2"><label class="l">Planta <i>(opcional)</i></label><input name="d_pl" value="${esc(ext ? '' : ds.planta)}"></div>
-          <div class="s4"><label class="l">Quién lo recibe</label><input name="d_pe" value="${esc(ext ? '' : ds.persona)}" placeholder="Nombre y apellido"></div>
+          <div class="s4"><label class="l">¿Para quién?</label><div class="pills">
+            <label class="pill"><input type="radio" name="dtipo" value="persona" ${ds.stock ? '' : 'checked'}><span>Para una persona</span></label>
+            <label class="pill"><input type="radio" name="dtipo" value="stock" ${ds.stock ? 'checked' : ''}><span>Entrada en almacén (pedido)</span></label></div></div>
+          <div class="s4" id="d-pe-w"><label class="l">Quién lo recibe</label><input name="d_pe" value="${esc(ext ? '' : ds.persona)}" placeholder="Nombre y apellido"></div>
         </div>
       </div>
       <div id="d-ext" ${ext ? '' : 'hidden'}>
@@ -1052,15 +1058,16 @@ function vNuevo(ed = null){
     const x = ambito() === 'ext', y = origenTipo() === 'ext';
     $('#d-int').hidden = x; $('#d-ext').hidden = !x;
     $('#o-int').hidden = y; $('#o-ext').hidden = !y;
-    F.d_se.required = F.d_pe.required = !x;
+    const st = !x && F.dtipo.value === 'stock';
+    F.d_se.required = !x; F.d_pe.required = !x && !st; $('#d-pe-w').hidden = st;
     ['x_emp','x_dir','x_cp','x_pob','x_pais'].forEach(n => F[n].required = x);
     F.o_se.required = F.o_pe.required = !y;
     ['y_emp','y_dir','y_cp','y_pob','y_pais'].forEach(n => F[n].required = y);
-    F.pedido.required = x || y;
-    $('#l-ped').innerHTML = 'Nº de pedido o asunto ' + (x || y ? '<i>(obligatorio: va con transportista)</i>' : '<i>(opcional en envíos internos)</i>');
+    F.pedido.required = x || y || st;
+    $('#l-ped').innerHTML = 'Nº de pedido o asunto ' + (st ? '<i>(obligatorio: es el pedido que entra en almacén)</i>' : x || y ? '<i>(obligatorio: va con transportista)</i>' : '<i>(opcional en envíos internos)</i>');
     $('#m-ped').textContent = x || y ? 'El transporte lo hace un transportista y se factura a esta unidad y este pedido.' : 'La valija interna no se factura por envío; la unidad sirve para el reparto y las estadísticas.';
   };
-  F.querySelectorAll('input[name=ambito], input[name=origen]').forEach(r => r.onchange = pintaAmbito); pintaAmbito();
+  F.querySelectorAll('input[name=ambito], input[name=origen], input[name=dtipo]').forEach(r => r.onchange = pintaAmbito); pintaAmbito();
   document.querySelectorAll('.pq').forEach(c => c.onclick = () => {
     const P = parsePuesto(c.dataset.p), k = c.dataset.k;
     F[k + '_se'].value = P.se; F[k + '_ed'].value = P.ed; F[k + '_pu'].value = P.pu; marcaPuestos();
@@ -1075,6 +1082,7 @@ function vNuevo(ed = null){
       : { sede:f.o_se.trim(), edificio:f.o_ed.trim(), punto:f.o_pu || '', planta:f.o_pl.trim(), persona:f.o_pe.trim() };
     const destino = ambito() === 'ext'
       ? { externo:true, empresa:f.x_emp.trim(), persona:f.x_pe.trim(), direccion:f.x_dir.trim(), cp:f.x_cp.trim(), poblacion:f.x_pob.trim(), provincia:f.x_prov.trim(), pais:f.x_pais.trim() || 'España', telefono:f.x_tel.trim(), email:f.x_mail.trim() }
+      : f.dtipo === 'stock' ? { sede:f.d_se.trim(), edificio:f.d_ed.trim(), punto:f.d_pu || '', planta:f.d_pl.trim(), persona:'', stock:true }
       : { sede:f.d_se.trim(), edificio:f.d_ed.trim(), punto:f.d_pu || '', planta:f.d_pl.trim(), persona:f.d_pe.trim() };
     return { origen, destino, tipo:f.tipo, descripcion:f.desc.trim(), bultos:Number(f.bultos) || 1, peso:Number(String(f.peso).replace(',', '.')) || 0,
       prioridad:f.prio, especial:[...F.querySelectorAll('input[name=esp]:checked')].map(c => c.value),
@@ -1142,7 +1150,7 @@ function etiquetaHTML(e, n = 1){
       ${e.prioridad === 'urgente' ? '<div class="etq-urg">URGENTE</div>' : ''}
       <div class="etq-modo">${e.asig ? esc(e.asig.modo === 'valija' ? 'VALIJA' : e.asig.modo === 'transportista' ? e.asig.trans.toUpperCase() : 'EN MANO') : 'TRANSPORTE: LO ASIGNA LOGÍSTICA'}</div>
       <div class="etq-l">PARA</div>
-      <div class="etq-dest">${esExt(e) ? `${esc(e.destino.empresa)}${e.destino.persona ? ' · ' + esc(e.destino.persona) : ''}<br><span style="font-size:8.5pt;font-weight:400">${esc(dirExt(e.destino))}</span>` : `${esc(e.destino.persona)}<br>${esc(lugar(e.destino))}`}</div>
+      <div class="etq-dest">${esExt(e) ? `${esc(e.destino.empresa)}${e.destino.persona ? ' · ' + esc(e.destino.persona) : ''}<br><span style="font-size:8.5pt;font-weight:400">${esc(dirExt(e.destino))}</span>` : `${esc(esStock(e) ? 'ALMACÉN' + (e.pedido ? ' · ' + e.pedido : '') : e.destino.persona)}<br>${esc(lugar(e.destino))}`}</div>
       <div class="etq-l">DE</div>
       <div>${esc(e.origen.persona)} · ${esc(lugar(e.origen))}</div>
       <div class="etq-desc">${esc(e.tipo)}${e.descripcion ? ' – ' + esc(e.descripcion) : ''} · ${e.bultos} bulto${e.bultos > 1 ? 's' : ''} · ${fmt(e.fecha)}</div>
@@ -1155,7 +1163,7 @@ function imprimirHoja(r, lista, chofer){
   p.innerHTML = `<div class="hoja"><h1>Hoja de valija · ${esc(textoRuta(r))}</h1>
     <p>${esc(cfg.empresa)} · ${fmt(Date.now())}${chofer ? ' · Lleva: ' + esc(chofer) : ''} · ${lista.length} envío${lista.length === 1 ? '' : 's'}, ${lista.reduce((n, e) => n + (e.bultos || 1), 0)} bultos</p>
     <table><thead><tr><th>Código</th><th>De</th><th>Para</th><th>Contenido</th><th>Bultos</th><th>Recibido ✓</th></tr></thead><tbody>
-    ${lista.map(e => `<tr><td><b>${esc(e.id)}</b>${e.prioridad === 'urgente' ? '<br>URGENTE' : ''}</td><td>${esc(donde(e.origen))}<br>${esc(e.origen.persona)}</td><td>${esc(donde(e.destino))}<br>${esc(e.destino.persona)}</td><td>${esc(e.tipo)}${e.descripcion ? ' – ' + esc(e.descripcion) : ''}</td><td>${e.bultos}</td><td></td></tr>`).join('')}
+    ${lista.map(e => `<tr><td><b>${esc(e.id)}</b>${e.prioridad === 'urgente' ? '<br>URGENTE' : ''}</td><td>${esc(donde(e.origen))}<br>${esc(e.origen.persona)}</td><td>${esc(donde(e.destino))}<br>${esc(paraQuien(e))}</td><td>${esc(e.tipo)}${e.descripcion ? ' – ' + esc(e.descripcion) : ''}</td><td>${e.bultos}</td><td></td></tr>`).join('')}
     </tbody></table>
     <div class="firmas"><div>Entrega (almacén de origen)</div><div>Transporta</div><div>Recibe (almacén de destino)</div></div></div>`;
   setTimeout(() => { window.print(); setTimeout(pintaModo, 500); }, 150);
@@ -1277,7 +1285,7 @@ async function vFicha(id, nuevo){
     } else {
       const P = PASOS[nx];
       const conSeg = nx === 'transito' && e.asig && e.asig.modo === 'transportista';
-      const lblPor = { transito: esRec(e) ? 'Quién pide la recogida' : ext ? 'Quién lo prepara' : e.asig.modo === 'valija' ? 'Quién lleva la valija' : 'Quién se lo lleva', recibido:'Quién lo recibe en destino', entregado: ext ? 'Quién lo confirma' : 'Quién lo entrega' }[nx];
+      const lblPor = { transito: esRec(e) ? 'Quién pide la recogida' : ext ? 'Quién lo prepara' : e.asig.modo === 'valija' ? 'Quién lleva la valija' : 'Quién se lo lleva', recibido:'Quién lo recibe en destino', entregado: esStock(e) ? 'Quién da la entrada' : ext ? 'Quién lo confirma' : 'Quién lo entrega' }[nx];
       accion = `<div class="card next-card" style="--c:${col(nx)}">
         <div class="next-head"><span class="next-ic">${icon(ESTADOS[nx].icon)}</span><div><small>Paso ${idx + 2} de ${O.length}</small><b>${esc(P.titulo(e))}</b><p>${esc(P.texto(e))}</p></div></div>
         <div class="fields">
@@ -1285,7 +1293,8 @@ async function vFicha(id, nuevo){
             <div class="grid2"><div><label class="l">Bultos</label><input id="a-bul" type="number" min="1" value="${e.bultos}" inputmode="numeric"></div><div><label class="l">Peso real <i>(kg)</i></label><input id="a-peso" type="number" min="0" step="0.1" inputmode="decimal" value="${e.peso || ''}"></div></div>` : ''}
           <div><label class="l">${lblPor}</label>${campoPor(e, nx)}</div>
           ${nx === 'recibido' ? `<div><label class="l">Dónde se recibe</label><input id="a-lugar" value="${esc(donde(dest))}"></div>` : ''}
-          ${nx === 'entregado' && !ext ? `<div><label class="l">Lo recoge</label><input id="a-rec" value="" placeholder="Ej.: ${esc(dest.persona)}" autocomplete="off"></div>
+          ${nx === 'entregado' && esStock(e) ? `<div class="grid2"><div><label class="l">Albarán del proveedor <i>(opcional)</i></label><input id="a-alb" autocomplete="off"></div><div><label class="l">Ubicación <i>(opcional)</i></label><input id="a-ubi" autocomplete="off" placeholder="Ej.: P3-B-02"></div></div>` : ''}
+          ${nx === 'entregado' && !ext && !esStock(e) ? `<div><label class="l">Lo recoge</label><input id="a-rec" value="" placeholder="Ej.: ${esc(dest.persona)}" autocomplete="off"></div>
             <div><label class="l">Firma <i>(opcional)</i></label><div class="sig-w"><canvas class="sig" id="sig"></canvas><span class="ph" id="sig-ph">Firma aquí con el dedo</span><button class="btn ghost" type="button" id="sig-clr">Borrar</button></div></div>` : ''}
           ${nx === 'entregado' && ext ? `<div><label class="l">Lo recibió <i>(según el transportista, opcional)</i></label><input id="a-rec" value="" placeholder="Ej.: ${esc(dest.persona || dest.empresa)}" autocomplete="off"></div>` : ''}
           <details class="more"><summary>Añadir una nota</summary><div style="margin-top:10px"><input id="a-nota" placeholder="Ej.: caja algo dañada, dejado en conserjería…"></div></details>
@@ -1296,11 +1305,11 @@ async function vFicha(id, nuevo){
     if(logi && e.estado === 'asignado') accion += `<div class="card"><details class="box"><summary>Cambiar transporte</summary>${formAsig(e)}</details></div>`;
   } else {
     const u = ultimo(e, 'entregado');
-    accion = `<div class="card done-card"><div class="ic">${icon('check')}</div><b style="font-size:20px">Envío completado</b><p style="margin:4px 0 0;opacity:.9">Entregado a ${esc(u.receptor || dest.persona || dest.empresa)} · ${fmt(u.ts)}</p></div>`;
+    accion = `<div class="card done-card"><div class="ic">${icon('check')}</div><b style="font-size:20px">${esStock(e) ? 'Almacenado' : 'Envío completado'}</b><p style="margin:4px 0 0;opacity:.9">${esStock(e) ? 'Entrada en ' + esc(donde(dest)) + (u.ubicacion ? ' · ubicación ' + esc(u.ubicacion) : '') : 'Entregado a ' + esc(u.receptor || dest.persona || dest.empresa)} · ${fmt(u.ts)}</p></div>`;
   }
   const aviso = alm && e.estado === 'recibido' && dest.email
     ? `<div class="card"><div class="card-t">${icon('mail')} Avisar a ${esc(dest.persona)}</div><p class="muted" style="margin:-6px 0 12px">Se abrirá tu correo con el aviso ya escrito.</p><a class="btn sec" href="${mailAviso(e)}">${icon('mail')} Enviar aviso</a></div>` : '';
-  const verbo = h => ({ solicitado:'Pedido por', asignado:'Asignado por', transito: esRec(e) ? 'Recogida pedida por' : ext ? 'Preparado por' : 'Se lo llevó', recibido:'Recibido por', entregado: ext ? 'Confirmado por' : 'Entregado por' }[h.estado] || '');
+  const verbo = h => ({ solicitado:'Pedido por', asignado:'Asignado por', transito: esRec(e) ? 'Recogida pedida por' : ext ? 'Preparado por' : 'Se lo llevó', recibido:'Recibido por', entregado: esStock(e) ? 'Entrada por' : ext ? 'Confirmado por' : 'Entregado por' }[h.estado] || '');
   const hist = e.historial.slice().reverse().map(h => `<li style="--c:${col(h.estado)}"><span class="d">${icon(ESTADOS[h.estado].icon)}</span><div>
       <b>${esc(h.estado === 'solicitado' ? 'Envío solicitado' : h.estado === 'asignado' ? 'Transporte: ' + (h.lugar || '') : pasoTxt(e, h.estado))}</b> <span class="t">· ${fmt(h.ts)}</span>
       <div class="t">${verbo(h)} ${esc(h.por)}${h.lugar && h.estado !== 'asignado' ? ' · ' + esc(h.lugar) : ''}</div>
@@ -1308,7 +1317,9 @@ async function vFicha(id, nuevo){
       ${h.seguimiento ? `<div class="t">Nº de seguimiento ${esc(h.seguimiento)}</div>` : ''}
       ${h.viaje ? `<div class="t">Valija ${esc(h.viaje)}</div>` : ''}
       ${h.registra && h.registra !== h.por ? `<div class="t">Registrado por ${esc(h.registra)}</div>` : ''}
-      ${h.receptor ? `<div class="t">Lo recogió <b style="color:var(--ink);font-size:13px">${esc(h.receptor)}</b></div>` : ''}
+      ${h.albaran ? `<div class="t">Albarán ${esc(h.albaran)}</div>` : ''}
+      ${h.ubicacion ? `<div class="t">Ubicación ${esc(h.ubicacion)}</div>` : ''}
+      ${h.receptor && h.receptor !== 'Almacén' ? `<div class="t">Lo recogió <b style="color:var(--ink);font-size:13px">${esc(h.receptor)}</b></div>` : ''}
       ${h.nota ? `<div class="t">“${esc(h.nota)}”</div>` : ''}
       ${h.firma ? `<img src="${h.firma}" alt="Firma">` : ''}</div></li>`).join('');
   const etqOpen = nuevo || antesDeSalir(e);
@@ -1327,7 +1338,7 @@ async function vFicha(id, nuevo){
       <div class="route">
         <div><small>De</small><b>${esc(donde(e.origen))}</b><span>${esc(e.origen.persona)}</span></div>
         <span class="arr">${icon('arrow')}</span>
-        <div><small>Para</small><b>${esc(donde(dest))}</b><span>${esc(dest.persona || '')}</span></div>
+        <div><small>Para</small><b>${esc(donde(dest))}</b><span>${esc(esStock(e) ? 'Entrada en almacén' : dest.persona || '')}</span></div>
       </div>
       ${bloqueAsig(e)}
       ${e.unidad ? `<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><span class="tag">${esc(e.unidad)}</span>${e.pedido ? `<span class="tag">${esc(e.pedido)}</span>` : porTrans(e) ? '<span class="badge urg">Falta pedido o asunto</span>' : ''}</div>` : ''}
@@ -1372,7 +1383,7 @@ async function vFicha(id, nuevo){
   };
   $('#b-copy').onclick = async () => { try{ await navigator.clipboard.writeText(urlEnvio(e.id)); toast('Enlace copiado'); }catch(_){ prompt('Copia el enlace:', urlEnvio(e.id)); } };
   if(puede){
-    const sig = nx === 'entregado' && !ext ? firmaPad($('#sig')) : null;
+    const sig = nx === 'entregado' && $('#sig') ? firmaPad($('#sig')) : null;
     if(sig) $('#sig-clr').onclick = () => { sig.clear(); $('#sig-ph').style.display = ''; };
     if($('#a-por-sel')) $('#a-por-sel').onchange = ev => { const o = ev.target.value === '__otro'; $('#a-por').hidden = !o; if(o) $('#a-por').focus(); };
     $('#a-go').onclick = async () => {
@@ -1392,8 +1403,8 @@ async function vFicha(id, nuevo){
       }
       if(nx === 'recibido') ev.lugar = $('#a-lugar').value.trim() || donde(dest);
       if(nx === 'entregado'){
-        ev.receptor = $('#a-rec').value.trim();
-        if(!ext && !ev.receptor){ toast('Indica quién recoge el paquete'); return; }
+        if(esStock(e)){ ev.receptor = 'Almacén'; ev.albaran = $('#a-alb').value.trim(); ev.ubicacion = $('#a-ubi').value.trim(); }
+        else { ev.receptor = $('#a-rec').value.trim(); if(!ext && !ev.receptor){ toast('Indica quién recoge el paquete'); return; } }
         ev.lugar = donde(dest);
         if(sig && sig.drawn()) ev.firma = sig.data();
       }
@@ -1494,7 +1505,7 @@ async function vValija(){
   const porRuta = l => { const m = {}; l.forEach(e => (m[e.asig.ruta] = m[e.asig.ruta] || []).push(e)); return Object.entries(m); };
   const puedeCargar = e => adm || enPuesto(e.origen, yo), puedeRecibir = e => adm || enPuesto(e.destino, yo);
   const fila = (e, ok) => `<label class="vrow"><input type="checkbox" value="${esc(e.id)}" ${ok ? 'checked' : 'disabled'}><div><a href="#/envio/${encodeURIComponent(e.id)}">${esc(e.id)}</a>${e.prioridad === 'urgente' ? ' <span class="badge urg">Urgente</span>' : ''}
-      <small>${esc(donde(e.origen))} → ${esc(donde(e.destino))} · para ${esc(e.destino.persona)} · ${e.bultos} bulto${e.bultos > 1 ? 's' : ''}</small></div></label>`;
+      <small>${esc(donde(e.origen))} → ${esc(donde(e.destino))} · para ${esc(paraQuien(e))} · ${e.bultos} bulto${e.bultos > 1 ? 's' : ''}</small></div></label>`;
   const grupo = (tipo, [rid, l]) => { const r = rutaDe(rid), px = proximaSalida(r), n = l.filter(tipo === 'c' ? puedeCargar : puedeRecibir).length;
     return `<div class="vg" data-t="${tipo}" data-r="${esc(rid)}"><div class="vg-h"><b>${esc(textoRuta(r))}</b><span class="muted">${tipo === 'c' && px ? 'Próxima salida ' + esc(px) + ' · ' : ''}${l.length} envío${l.length === 1 ? '' : 's'}</span></div>
       ${l.map(e => fila(e, tipo === 'c' ? puedeCargar(e) : puedeRecibir(e))).join('')}
