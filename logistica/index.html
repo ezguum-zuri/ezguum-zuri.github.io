@@ -794,7 +794,7 @@ let unsubs = [];
 const limpiar = () => { unsubs.forEach(u => { try{ u(); }catch(_){} }); unsubs = []; };
 function pintaNav(v){
   const alm = esAlmacen();
-  const NAV = [['inicio','home','Inicio'], alm ? ['envios','list','Envíos'] : ['mis','star','Mis envíos'], ['escanear','scan', alm ? 'Escanear' : 'Consultar'], ...(alm ? [['valija','bag','Valija']] : []), ['nuevo','plus','Nuevo'], ['ajustes','cog','Ajustes']];
+  const NAV = [['inicio','home','Inicio'], alm ? ['envios','list','Envíos'] : ['mis','star','Mis envíos'], ['escanear', alm ? 'scan' : 'search', alm ? 'Escanear' : 'Consultar'], ...(alm ? [['valija','bag','Valija']] : []), ['nuevo','plus','Nuevo'], ['ajustes','cog','Ajustes']];
   $('#nav').style.setProperty('--n', NAV.length);
   $('#nav').innerHTML = NAV.map(([k,ic,l]) => k === 'escanear'
     ? `<a href="#/${k}" class="fab ${v === k ? 'on' : ''}"><span class="b">${icon(ic)}</span><em>${l}</em></a>`
@@ -880,7 +880,7 @@ async function vInicio(){
     <form class="search" id="fbus" style="margin-bottom:14px">${icon('search')}<input id="bus" type="search" enterkeyhint="search" autocomplete="off" placeholder="${alm ? 'Buscar por código o nombre…' : 'Buscar por código (ej. 15)…'}"></form>
     <div class="acts">
       <a class="act a1" href="#/nuevo"><span class="ic">${icon('plus')}</span><div><b>Nuevo envío</b><small>${alm ? 'Solicitar e imprimir etiqueta' : 'Te damos un código de seguimiento'}</small></div></a>
-      <a class="act a2" href="#/escanear"><span class="ic">${icon(alm ? 'scan' : 'search')}</span><div><b>${alm ? 'Escanear' : 'Consultar'}</b><small>${alm ? 'Actualizar un paquete' : 'Escanea o escribe el código'}</small></div></a>
+      <a class="act a2" href="#/escanear"><span class="ic">${icon(alm ? 'scan' : 'search')}</span><div><b>${alm ? 'Escanear' : 'Consultar'}</b><small>${alm ? 'Actualizar un paquete' : 'Escribe el código del envío'}</small></div></a>
     </div>
     ${esLogistica() ? `<a class="card info-card" href="#/facturacion" style="text-decoration:none;color:inherit"><span class="ic">${icon('download')}</span><div><b>Facturación</b><p class="muted" style="margin:2px 0 0">Envíos por unidad de negocio y pedido, mes a mes</p></div><span style="margin-left:auto;color:var(--mute)">${icon('arrow')}</span></a>` : ''}
     ${alm ? '<div id="stats" class="stats"></div>' : ''}
@@ -1575,15 +1575,20 @@ function idDesde(txt){
 function abrirEnvio(id){ const h = '#/envio/' + encodeURIComponent(id); if(location.hash === h) route(); else location.hash = h; }
 function vScan(){
   const alm = esAlmacen(), tactil = matchMedia('(pointer:coarse)').matches;
-  const manual = `<div class="card"><label class="l">Escribe el número del envío <i>(vale solo el número, ej. 15)</i> o usa la pistola lectora</label>
+  const manual = !alm ? `<div class="card"><label class="l">Escribe el código del envío <i>(vale solo el número, ej. 15)</i></label>
+      <div class="row-in"><input id="mid" inputmode="text" placeholder="Ej.: 15" autocapitalize="characters" autocomplete="off"><button class="btn" id="mgo">${icon('arrow')} Abrir</button></div>
+      <p class="muted" style="margin:12px 0 0">Es el código que te dio la app al pedir el envío (LOG-2026-…). También lo tienes en «Mis envíos».</p></div>`
+    : `<div class="card"><label class="l">Escribe el número del envío <i>(vale solo el número, ej. 15)</i> o usa la pistola lectora</label>
       <div class="row-in"><input id="mid" inputmode="text" placeholder="Ej.: 15" autocapitalize="characters" autocomplete="off"><button class="btn" id="mgo">${icon('arrow')} Abrir</button></div>
       <p class="muted" style="margin:12px 0 0">Con pistola: dispara al código y se abre el envío. Funciona en cualquier pantalla de la app.${tactil ? ' En el móvil también puedes usar la cámara normal.' : ''}</p></div>`;
   const camara = `<div class="scan" id="scanbox"><video id="v" playsinline muted></video><div class="frame"></div><div class="line"></div><div class="st" id="st">Iniciando cámara…</div></div>`;
-  $('#app').innerHTML = `<div class="h1">${alm ? 'Escanear' : 'Consultar envío'}</div><p class="sub">${tactil ? 'Apunta al QR de la etiqueta o escribe el número.' : 'Escribe el número del envío o usa la pistola.'}</p>
-    ${tactil ? camara + manual : manual + camara}`;
+  $('#app').innerHTML = alm
+    ? `<div class="h1">Escanear</div><p class="sub">${tactil ? 'Apunta al QR de la etiqueta o escribe el número.' : 'Escribe el número del envío o usa la pistola.'}</p>${tactil ? camara + manual : manual + camara}`
+    : `<div class="h1">Consultar envío</div><p class="sub">Busca un envío por su código para ver cómo va.</p>${manual}`;
   $('#mgo').onclick = () => { const v = $('#mid').value.trim(); if(!v) return; const id = idDesde(v) || (/^\d{1,6}$/.test(v) ? fmtId(new Date().getFullYear(), +v) : v.toUpperCase()); stopScanner(); abrirEnvio(id); };
   if(!tactil) $('#mid').focus();
   $('#mid').onkeydown = ev => { if(ev.key === 'Enter') $('#mgo').click(); };
+  if(!alm) return;   // el personal solo busca por código; la cámara es para almacenes y administración
   const sinCamara = () => { const b = $('#scanbox'); if(b) b.remove(); };
   if(!navigator.mediaDevices?.getUserMedia){ sinCamara(); return; }
   const ok = txt => { const id = idDesde(txt); if(!id){ $('#st').textContent = 'Ese QR no es de un envío'; return false; }
