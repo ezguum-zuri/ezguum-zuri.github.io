@@ -279,6 +279,11 @@ input.pin:not(:placeholder-shown){-webkit-text-security:disc;text-security:disc;
 .pu-head span{font-size:13px;font-weight:600;color:#334155}
 
 /* ---- Logística ---- */
+.sug{position:absolute;left:0;right:0;top:100%;z-index:30;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.15);margin-top:4px;overflow:hidden}
+.sug button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 12px;cursor:pointer;font:inherit;color:inherit}
+.sug button:last-child{border-bottom:0}
+.sug button:hover{background:var(--pri-soft)}
+.sug small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
 .seg label{position:relative;cursor:pointer}
 .seg input{position:absolute;opacity:0}
@@ -404,7 +409,7 @@ const CONFIG_FIJA = {
                    // { apiKey: "...", authDomain: "...", projectId: "...", storageBucket: "...", messagingSenderId: "...", appId: "..." }
 };
 /* Colecciones de Firebase: separadas de la app de envíos internos para que las dos convivan en el mismo proyecto. */
-const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios' };
+const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones' };
 /* ===================================================================== */
 
 /* ===== Iconos ===== */
@@ -598,6 +603,9 @@ const col = k => `var(--c-${k})`;
 
 /* ===== Almacenamiento: local o Firebase ===== */
 const Local = {
+  async dirList(){ return Object.values(LS.get('log_dirs', {})); },
+  async dirSave(d){ const a = LS.get('log_dirs', {}); const o = a[d.id]; a[d.id] = Object.assign({}, o, d, { usos:((o && o.usos) || 0) + 1 }); LS.set('log_dirs', a); },
+  async dirDel(id){ const a = LS.get('log_dirs', {}); delete a[id]; LS.set('log_dirs', a); },
   all(){ return LS.get('log_data', {}); },
   put(e){ const a = this.all(); a[e.id] = e; LS.set('log_data', a); },
   async nextId(){ const y = new Date().getFullYear(); const c = LS.get('log_cnt', {}); c[y] = (c[y] || 0) + 1; LS.set('log_cnt', c); return fmtId(y, c[y]); },
@@ -611,6 +619,9 @@ const Local = {
 };
 const Cloud = {
   db:null,
+  async dirList(){ const q = await this.db.collection(C.direcciones).limit(2000).get(); return q.docs.map(d => d.data()); },
+  async dirSave(d){ await this.db.collection(C.direcciones).doc(d.id).set(Object.assign({}, d, { usos:firebase.firestore.FieldValue.increment(1) }), { merge:true }); },
+  async dirDel(id){ await this.db.collection(C.direcciones).doc(id).delete(); },
   async nextId(){
     const y = new Date().getFullYear();
     const ref = this.db.collection(C.contadores).doc('envios-' + y);
@@ -951,6 +962,38 @@ async function vEditar(id){
   if(!puedeEditar(e)){ $('#app').innerHTML = `<div class="empty"><div class="ic">${icon('lock')}</div>Este envío ya no se puede modificar${e.estado === 'entregado' ? ' porque está entregado' : '. Una vez recogido, solo el almacén puede cambiarlo'}.<br><br><a class="btn sec" href="#/envio/${encodeURIComponent(e.id)}">Volver al envío</a></div>`; return; }
   vNuevo(e);
 }
+/* ===== Agenda de direcciones de fuera (se guarda sola al pedir un envío) ===== */
+const CAMPOS_AG = ['empresa','persona','direccion','cp','poblacion','provincia','pais','telefono','email','horario'];
+const idDir = d => (norm(d.empresa) + '|' + norm(d.direccion) + '|' + String(d.cp || '').trim()).replace(/[^a-z0-9|]+/g, '-').replace(/\|/g, '__').slice(0, 140);
+let AGENDA = null;
+async function cargarAgenda(){ try{ AGENDA = await Store.dirList(); }catch(_){ AGENDA = []; } return AGENDA; }
+async function guardarEnAgenda(o){
+  if(!o || !o.externo || !o.empresa || !o.direccion) return;
+  const d = { ts:Date.now() }; CAMPOS_AG.forEach(k => { if(o[k]) d[k] = o[k]; });
+  d.id = idDir(d);
+  try{ await Store.dirSave(d); if(AGENDA){ const i = AGENDA.findIndex(x => x.id === d.id); if(i >= 0) Object.assign(AGENDA[i], d); else AGENDA.push(d); } }catch(_){}   // si falla, el envío sigue adelante igual
+}
+/* Lista de sugerencias bajo el campo «Empresa». pre = 'x' (destino) o 'y' (origen) */
+function autocompletar(F, pre){
+  const inp = F[pre + '_emp'], caja = document.createElement('div');
+  caja.className = 'sug'; caja.hidden = true; inp.parentNode.style.position = 'relative'; inp.parentNode.appendChild(caja);
+  const MAP = { x:{ empresa:'x_emp', persona:'x_pe', direccion:'x_dir', cp:'x_cp', poblacion:'x_pob', provincia:'x_prov', pais:'x_pais', telefono:'x_tel', email:'x_mail' },
+                y:{ empresa:'y_emp', persona:'y_pe', direccion:'y_dir', cp:'y_cp', poblacion:'y_pob', provincia:'y_prov', pais:'y_pais', telefono:'y_tel', horario:'y_hor' } }[pre];
+  const pinta = () => {
+    const q = norm(inp.value); if(q.length < 2 || !AGENDA || !AGENDA.length){ caja.hidden = true; return; }
+    const l = AGENDA.filter(d => [d.empresa, d.poblacion, d.direccion, d.persona].some(v => norm(v).includes(q)))
+      .sort((a, b) => (norm(b.empresa).startsWith(q) - norm(a.empresa).startsWith(q)) || ((b.usos || 0) - (a.usos || 0))).slice(0, 6);
+    if(!l.length){ caja.hidden = true; return; }
+    caja.innerHTML = l.map((d, i) => `<button type="button" data-i="${i}"><b>${esc(d.empresa)}</b><small>${esc([d.direccion, [d.cp, d.poblacion].filter(Boolean).join(' '), d.persona].filter(Boolean).join(' · '))}</small></button>`).join('');
+    caja.hidden = false;
+    caja.querySelectorAll('button').forEach(b => b.onmousedown = ev => { ev.preventDefault(); const d = l[+b.dataset.i];
+      Object.entries(MAP).forEach(([k, n]) => { if(F[n]) F[n].value = d[k] || (k === 'pais' ? 'España' : ''); });
+      caja.hidden = true; toast('Dirección rellenada: ' + d.empresa); });
+  };
+  inp.addEventListener('input', pinta); inp.addEventListener('focus', pinta);
+  inp.addEventListener('blur', () => setTimeout(() => caja.hidden = true, 150));
+}
+
 function vNuevo(ed = null){
   const rec = !!(ed && ed.origen.externo);
   const last = ed ? (rec ? {} : ed.origen) : LS.get('log_last_origen', {});
@@ -982,7 +1025,7 @@ function vNuevo(ed = null){
       </div>
       <div id="o-ext" ${rec ? '' : 'hidden'}>
         <div class="f">
-          <div class="s2"><label class="l">Empresa</label><input name="y_emp" value="${w('empresa')}" placeholder="Proveedor, cliente…"></div>
+          <div class="s2"><label class="l">Empresa</label><input name="y_emp" value="${w('empresa')}" placeholder="Escribe: sale de la agenda" autocomplete="off"></div>
           <div class="s2"><label class="l">Persona de contacto <i>(allí)</i></label><input name="y_pe" value="${w('persona')}" placeholder="Nombre y apellido"></div>
           <div class="s4"><label class="l">Dirección de recogida</label><input name="y_dir" value="${w('direccion')}" placeholder="Calle, número, polígono…"></div>
           <div><label class="l">C.P.</label><input name="y_cp" value="${w('cp')}" inputmode="numeric"></div>
@@ -1014,7 +1057,7 @@ function vNuevo(ed = null){
       </div>
       <div id="d-ext" ${ext ? '' : 'hidden'}>
         <div class="f">
-          <div class="s2"><label class="l">Empresa</label><input name="x_emp" value="${v('empresa')}" placeholder="Nombre de la empresa"></div>
+          <div class="s2"><label class="l">Empresa</label><input name="x_emp" value="${v('empresa')}" placeholder="Escribe: sale de la agenda" autocomplete="off"></div>
           <div class="s2"><label class="l">Persona de contacto</label><input name="x_pe" value="${v('persona')}" placeholder="Nombre y apellido"></div>
           <div class="s4"><label class="l">Dirección</label><input name="x_dir" value="${v('direccion')}" placeholder="Calle, número, polígono…"></div>
           <div><label class="l">C.P.</label><input name="x_cp" value="${v('cp')}" inputmode="numeric"></div>
@@ -1053,6 +1096,7 @@ function vNuevo(ed = null){
     <div class="sticky-go"><button class="btn big" id="go">${ed ? icon('check') + ' Guardar cambios' : icon('printer') + ' Solicitar envío'}</button></div>
   </form>`;
   const F = $('#f');
+  if(!AGENDA) cargarAgenda(); autocompletar(F, 'x'); autocompletar(F, 'y');
   const ambito = () => F.ambito.value, origenTipo = () => F.origen.value;
   const pintaAmbito = () => {
     const x = ambito() === 'ext', y = origenTipo() === 'ext';
@@ -1103,6 +1147,7 @@ function vNuevo(ed = null){
           cur.modificado = ts; cur.actualizado = ts;
           return antesDeSalir(cur) ? autoAsignar(cur, ts) : cur;
         });
+        guardarEnAgenda(d.origen); guardarEnAgenda(d.destino);
         toast('Cambios guardados. Vuelve a imprimir la etiqueta.');
         location.hash = '#/envio/' + encodeURIComponent(ed.id);
       }catch(err){ alert('No se pudo guardar: ' + err.message); b.disabled = false; b.innerHTML = icon('check') + ' Guardar cambios'; }
@@ -1114,6 +1159,7 @@ function vNuevo(ed = null){
       e.historial = [{ estado:'solicitado', ts, por: d.origen.externo ? (cfg.usuario || d.destino.persona) : d.origen.persona, lugar: d.origen.externo ? 'Recogida en ' + donde(d.origen) : [d.origen.sede, d.origen.edificio, d.origen.punto].filter(Boolean).join(' · ') }];
       autoAsignar(e, ts);
       await Store.save(e);
+      guardarEnAgenda(e.origen); guardarEnAgenda(e.destino);
       seguir(id); LS.set('log_creados', [id, ...creados()].slice(0, 300));
       if(!e.origen.externo) LS.set('log_last_origen', e.origen);
       LS.set('log_last_unidad', e.unidad);
@@ -1993,7 +2039,12 @@ function cardReglas(){
   const dirs = ALMACENES().map(p => { const d = D[p] || {};
     return `<details class="box" data-dir="${esc(p)}" style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px" ${d.direccion ? '' : 'open'}><summary>${esc(p)}${d.direccion ? ` <span class="muted" style="font-weight:400">· ${esc(d.direccion)}</span>` : ' <span class="badge urg">Sin dirección</span>'}</summary>
       <div class="f" style="margin-top:10px">${CAMPOS_DIR.map(([k, t]) => `<div class="${k === 'direccion' || k === 'empresa' ? 's4' : k === 'telefono' || k === 'horario' ? 's2' : ''}"><label class="l">${t}${k === 'horario' || k === 'telefono' ? ' <i>(opcional)</i>' : ''}</label><input data-k="${k}" value="${esc(d[k] ?? (k === 'pais' ? 'España' : k === 'empresa' ? '' : ''))}" placeholder="${k === 'empresa' ? 'Ej.: Ingeteam Power Technology, S.A.' : k === 'direccion' ? 'Calle, número, polígono, edificio…' : k === 'horario' ? 'Ej.: de 8 a 16 h' : ''}"></div>`).join('')}</div></details>`; }).join('');
-  return `<div class="card"><div class="card-t">${icon('building')} Direcciones de los almacenes</div>
+  return `<div class="card"><div class="card-t">${icon('globe')} Agenda de direcciones de fuera</div>
+    <p class="muted" style="margin:-6px 0 12px">Se guardan solas cada vez que alguien pide un envío o una recogida con una empresa de fuera. Al escribir el nombre de la empresa, aparecen para rellenarlas con un toque. Aquí puedes buscar y borrar las que estén mal o repetidas.</p>
+    <div class="search" style="margin-bottom:10px">${icon('search')}<input id="ag-q" type="search" placeholder="Buscar empresa, población…" autocomplete="off"></div>
+    <div id="ag-list"><p class="muted">Cargando…</p></div>
+  </div>
+  <div class="card"><div class="card-t">${icon('building')} Direcciones de los almacenes</div>
     <p class="muted" style="margin:-6px 0 4px">La dirección completa de cada almacén, para dársela al transportista (remitente en las salidas, dirección de entrega en las recogidas). Cuando se crea un almacén nuevo en Puestos, aparece aquí.</p>
     ${dirs || '<p class="muted">No hay almacenes creados.</p>'}
   </div>
@@ -2020,7 +2071,22 @@ function cardReglas(){
     <button type="button" class="btn ghost" id="tr-add" style="width:100%;margin-top:4px">${icon('plus')} Añadir transportista</button>
   </div>`;
 }
+async function pintaAgenda(recargar = true){
+  const box = $('#ag-list'); if(!box) return;
+  const l = (recargar || !AGENDA ? await cargarAgenda() : AGENDA).slice().sort((a, b) => String(a.empresa).localeCompare(String(b.empresa), 'es'));
+  const q = norm($('#ag-q').value);
+  const f = q ? l.filter(d => [d.empresa, d.poblacion, d.direccion, d.persona].some(v => norm(v).includes(q))) : l;
+  box.innerHTML = !l.length ? '<p class="muted" style="margin:0">Todavía no hay direcciones. Se irán guardando con las solicitudes.</p>'
+    : `<p class="muted" style="margin:0 0 6px">${f.length} de ${l.length} direcciones</p>` + f.slice(0, 100).map(d => `<div class="vrow" style="border-top:1px solid var(--line)"><div><b>${esc(d.empresa)}</b><small>${esc([d.direccion, [d.cp, d.poblacion].filter(Boolean).join(' '), d.pais && norm(d.pais) !== 'espana' ? d.pais : '', d.persona, d.telefono].filter(Boolean).join(' · '))}${d.usos ? ' · usada ' + d.usos + (d.usos === 1 ? ' vez' : ' veces') : ''}</small></div><button type="button" class="btn ghost" data-del="${esc(d.id)}" style="padding:8px 12px">✕</button></div>`).join('');
+  box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    const d = l.find(x => x.id === b.dataset.del);
+    if(!confirm('¿Borrar de la agenda «' + d.empresa + ' · ' + (d.direccion || '') + '»? Los envíos ya hechos no cambian.')) return;
+    try{ await Store.dirDel(d.id); toast('Borrada de la agenda'); }catch(err){ alert('No se pudo borrar: ' + err.message); }
+    pintaAgenda();
+  });
+}
 function bindReglas(){
+  if($('#ag-list')){ pintaAgenda(); let t; $('#ag-q').oninput = () => { clearTimeout(t); t = setTimeout(() => pintaAgenda(false), 200); }; }
   if(!$('#ru-list')) return;
   const del = () => document.querySelectorAll('#ru-list .x, #rg-list .x, #tr-list .x').forEach(b => b.onclick = () => b.parentNode.remove());
   $('#ru-add').onclick = () => { if(ALMACENES().length < 2){ toast('Primero crea al menos dos puestos de almacén'); return; } $('#ru-list').insertAdjacentHTML('beforeend', filaRuta()); del(); };
