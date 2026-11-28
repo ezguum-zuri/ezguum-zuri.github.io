@@ -477,7 +477,9 @@ const DEF = { empresa:'Logística', baseUrl:'', sedes:['Zamudio','Ortuella'], ed
   ],
   manualUrgInt:false,  // true: los urgentes internos los asigna Logística a mano
   /* Unidades de negocio a las que se factura (las mantiene Logística en Ajustes) */
-  unidades:['Systems','Wind','Electronics','Converters','ADE','IRI']
+  unidades:['Systems','Wind','Electronics','Converters','ADE','IRI'],
+  /* Dirección completa de cada almacén, para dársela al transportista. Clave: el puesto (p. ej. 'Zamudio · 106'). */
+  direcciones:{}
 };
 const FIJO = {};
 if(CONFIG_FIJA.empresa) FIJO.empresa = CONFIG_FIJA.empresa;
@@ -644,7 +646,7 @@ function parseFirebase(txt){
 }
 const loadScript = src => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('No se pudo cargar ' + src)); document.head.appendChild(s); });
 let compartida = {};
-const COMPARTIDOS = ['empresa','sedes','edificios','puestos','rutas','reglas','transportistas','manualUrgInt','unidades'];
+const COMPARTIDOS = ['empresa','sedes','edificios','puestos','rutas','reglas','transportistas','manualUrgInt','unidades','direcciones'];
 function aplicarCompartida(){ COMPARTIDOS.forEach(k => { if(compartida[k] !== undefined && !(k in FIJO)) cfg[k] = compartida[k]; }); cfg.puestos = (cfg.puestos || []).map(fmtPuesto).filter(Boolean); }
 async function cargarCompartida(){
   if(Store !== Cloud) return;
@@ -1173,6 +1175,29 @@ function mailAviso(e){
   return `mailto:${encodeURIComponent(e.destino.email)}?subject=${encodeURIComponent(s)}&body=${encodeURIComponent(b)}`;
 }
 /* Bloque «Transporte» dentro de la ficha */
+/* ===== Direcciones completas (para el transportista) ===== */
+const CAMPOS_DIR = [['empresa','Empresa / razón social'],['direccion','Dirección'],['cp','C.P.'],['poblacion','Población'],['provincia','Provincia'],['pais','País'],['telefono','Teléfono'],['horario','Horario']];
+function dirInterna(o){
+  const D = cfg.direcciones || {};
+  const k = Object.keys(D).find(p => mismoSitio(o, p) && D[p] && D[p].direccion);
+  return k ? Object.assign({ puesto:k }, D[k]) : null;
+}
+/* Líneas de la dirección completa de un extremo del envío (interno o de fuera) */
+function lineasDir(o){
+  if(o.externo) return [o.empresa, o.persona ? 'Att. ' + o.persona : '', o.direccion, [o.cp, o.poblacion].filter(Boolean).join(' '), o.provincia, o.pais, o.telefono ? 'Tel. ' + o.telefono : '', o.horario ? 'Horario: ' + o.horario : ''].filter(Boolean);
+  const d = dirInterna(o); if(!d) return null;
+  return [d.empresa || cfg.empresa, o.persona ? 'Att. ' + o.persona : '', d.direccion + ([o.edificio && !norm(d.direccion).includes(norm(o.edificio)) ? 'Edificio ' + o.edificio : '', o.planta ? 'Planta ' + o.planta : '', o.punto].filter(Boolean).length ? ' (' + [o.edificio && !norm(d.direccion).includes(norm(o.edificio)) ? 'Edificio ' + o.edificio : '', o.planta ? 'Planta ' + o.planta : '', o.punto].filter(Boolean).join(', ') + ')' : ''),
+    [d.cp, d.poblacion].filter(Boolean).join(' '), d.provincia, d.pais, d.telefono ? 'Tel. ' + d.telefono : '', d.horario ? 'Horario: ' + d.horario : ''].filter(Boolean);
+}
+function bloqueDirs(e){
+  if(!porTrans(e) || !e.asig || e.asig.modo !== 'transportista' || e.estado === 'entregado') return '';
+  const caja = (tit, o, id) => { const l = lineasDir(o);
+    return `<div style="flex:1;min-width:220px;background:#fff;border-radius:12px;padding:10px 12px;border:1px solid var(--line)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><small style="font-weight:700;color:var(--mute);text-transform:uppercase;font-size:11px;letter-spacing:.04em">${tit}</small>${l ? `<button class="btn ghost" data-copy="${id}" style="padding:6px 10px;font-size:13px">${icon('link')} Copiar</button>` : ''}</div>
+      ${l ? `<div id="${id}" style="font-size:14px;line-height:1.45;margin-top:4px">${l.map(esc).join('<br>')}</div>` : `<div style="font-size:14px;color:var(--urg);margin-top:4px">Falta la dirección completa de ${esc(donde(o))}. Logística la añade en Ajustes → Direcciones de los almacenes.</div>`}</div>`; };
+  return `<div class="modo" style="display:block;background:var(--soft)"><b style="font-size:14px">Datos para ${esc(e.asig.trans)}</b>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">${caja(esRec(e) ? 'Recoger en' : 'Remitente', e.origen, 'dir-o')}${caja(esRec(e) ? 'Entregar en' : 'Destinatario', e.destino, 'dir-d')}</div></div>`;
+}
 function bloqueAsig(e){
   const a = e.asig;
   if(!a) return `<div class="modo pend"><span class="ic">${icon('clock')}</span><div><b>Transporte por asignar</b><span>${esc(e.motivo || 'Lo decide Logística')}</span></div></div>`;
@@ -1184,6 +1209,7 @@ function bloqueAsig(e){
     det = t.seguimiento ? `Nº de ${esc(a.trans)}: ${esc(t.seguimiento)}${u ? ` · <a href="${esc(u)}" target="_blank" rel="noopener">Ver seguimiento</a>` : ''}` : e.estado === 'transito' ? `Sin nº de ${esc(a.trans)} todavía` : (esRec(e) ? 'Pendiente de pedir la recogida' : 'Pendiente de expedir');
     const puedeSeg = e.estado === 'transito' && !t.seguimiento && (esLogistica() || enPuesto(e.origen, miPuesto()) || enPuesto(e.destino, miPuesto()));
     return `<div class="modo"><span class="ic">${icon('truck')}</span><div style="flex:1;min-width:0"><b>${esc(a.trans)}</b><span>${det} · ${a.auto ? 'asignado por las reglas' : 'asignado por ' + esc(a.por)}</span></div></div>
+      ${bloqueDirs(e)}
       ${e.expedicion ? `<div class="modo" style="background:#fff7ed"><span class="ic" style="background:var(--c-transito)">${icon('tag')}</span><div style="flex:1;min-width:0"><b style="font-family:ui-monospace,Menlo,monospace">${esc(e.expedicion)}</b><span>Nº de expedición: ponlo como referencia en ${esc(a.trans)}</span></div><button class="btn ghost" id="b-exp" style="padding:10px 12px">${icon('link')} Copiar</button></div>` : ''}
       ${puedeSeg ? `<div class="grid2" style="margin-top:10px;align-items:end"><div><label class="l">Nº de envío que da ${esc(a.trans)}</label><input id="seg-add" autocomplete="off" placeholder="Cuando lo tengas"></div><button class="btn sec" id="seg-save">${icon('check')} Guardar nº</button></div>` : ''}`;
   }
@@ -1336,6 +1362,7 @@ async function vFicha(id, nuevo){
   if($('#b-follow')) $('#b-follow').onclick = () => { if(sigo(e.id)){ dejar(e.id); toast('Ya no lo sigues'); } else { seguir(e.id); toast('Lo verás en Mis envíos'); } pintaFollow(); };
   if($('#as-go')) bindAsig(e);
   if(!puede && !$('#as-go')) unsubs.push(Store.watch([e.id], l => { if(l[0] && l[0].actualizado !== e.actualizado){ toast('Estado actualizado: ' + labelDe(l[0])); vFicha(e.id); } }));
+  document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { const t = $('#' + b.dataset.copy).innerText; try{ await navigator.clipboard.writeText(t); toast('Dirección copiada'); }catch(_){ prompt('Copia la dirección:', t.replace(/\n/g, ', ')); } });
   if($('#b-exp')) $('#b-exp').onclick = async () => { try{ await navigator.clipboard.writeText(e.expedicion); toast('Copiado: ' + e.expedicion); }catch(_){ prompt('Copia el nº de expedición:', e.expedicion); } };
   if($('#seg-save')) $('#seg-save').onclick = async () => {
     const v = $('#seg-add').value.trim(); if(!v){ $('#seg-add').focus(); return; }
@@ -1950,7 +1977,15 @@ const filaRegla = (r = {}) => `<div class="rule-row"><select class="rg-am w">${o
   <button type="button" class="btn ghost x" title="Quitar">✕</button></div>`;
 const filaTrans = (t = {}) => `<div class="car-row"><input class="tr-n" value="${esc(t.nombre || '')}" placeholder="Nombre"><input class="tr-u" value="${esc(t.url || '')}" placeholder="Web de seguimiento, con {n} donde va el número"><button type="button" class="btn ghost x" title="Quitar">✕</button></div>`;
 function cardReglas(){
-  return `<div class="card"><div class="card-t">${icon('building')} Unidades de negocio</div>
+  const D = cfg.direcciones || {};
+  const dirs = ALMACENES().map(p => { const d = D[p] || {};
+    return `<details class="box" data-dir="${esc(p)}" style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px" ${d.direccion ? '' : 'open'}><summary>${esc(p)}${d.direccion ? ` <span class="muted" style="font-weight:400">· ${esc(d.direccion)}</span>` : ' <span class="badge urg">Sin dirección</span>'}</summary>
+      <div class="f" style="margin-top:10px">${CAMPOS_DIR.map(([k, t]) => `<div class="${k === 'direccion' || k === 'empresa' ? 's4' : k === 'telefono' || k === 'horario' ? 's2' : ''}"><label class="l">${t}${k === 'horario' || k === 'telefono' ? ' <i>(opcional)</i>' : ''}</label><input data-k="${k}" value="${esc(d[k] ?? (k === 'pais' ? 'España' : k === 'empresa' ? '' : ''))}" placeholder="${k === 'empresa' ? 'Ej.: Ingeteam Power Technology, S.A.' : k === 'direccion' ? 'Calle, número, polígono, edificio…' : k === 'horario' ? 'Ej.: de 8 a 16 h' : ''}"></div>`).join('')}</div></details>`; }).join('');
+  return `<div class="card"><div class="card-t">${icon('building')} Direcciones de los almacenes</div>
+    <p class="muted" style="margin:-6px 0 4px">La dirección completa de cada almacén, para dársela al transportista (remitente en las salidas, dirección de entrega en las recogidas). Cuando se crea un almacén nuevo en Puestos, aparece aquí.</p>
+    ${dirs || '<p class="muted">No hay almacenes creados.</p>'}
+  </div>
+  <div class="card"><div class="card-t">${icon('building')} Unidades de negocio</div>
     <p class="muted" style="margin:-6px 0 12px">Las que aparecen al pedir un envío, para saber a quién se factura. Una por línea.</p>
     <textarea id="un-list" style="min-height:140px">${esc((cfg.unidades || []).join('\n'))}</textarea>
   </div>
@@ -1986,6 +2021,12 @@ function leerReglas(){
   cfg.reglas = [...document.querySelectorAll('#rg-list .rule-row')].map(r => ({ ambito:r.querySelector('.rg-am').value, prio:r.querySelector('.rg-pr').value, pesoMax:r.querySelector('.rg-kg').value.trim(), trans:r.querySelector('.rg-tr').value })).filter(r => r.trans);
   cfg.transportistas = [...document.querySelectorAll('#tr-list .car-row')].map(r => ({ nombre:r.querySelector('.tr-n').value.trim(), url:r.querySelector('.tr-u').value.trim() })).filter(t => t.nombre);
   cfg.manualUrgInt = $('#rg-urg').checked;
+  if(document.querySelector('[data-dir]')){
+    const D = {};
+    document.querySelectorAll('[data-dir]').forEach(b => { const d = {}; b.querySelectorAll('input[data-k]').forEach(i => { if(i.value.trim()) d[i.dataset.k] = i.value.trim(); }); if(d.direccion) D[b.dataset.dir] = d; });
+    Object.keys(cfg.direcciones || {}).forEach(k => { if(!(k in D) && !ALMACENES().includes(k)) D[k] = cfg.direcciones[k]; });
+    cfg.direcciones = D;
+  }
   cfg.unidades = [...new Set($('#un-list').value.split('\n').map(x => x.trim()).filter(Boolean))];
 }
 
