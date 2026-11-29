@@ -414,7 +414,7 @@ const CONFIG_FIJA = {
                    // { apiKey: "...", authDomain: "...", projectId: "...", storageBucket: "...", messagingSenderId: "...", appId: "..." }
 };
 /* Colecciones de Firebase: separadas de la app de envíos internos para que las dos convivan en el mismo proyecto. */
-const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones' };
+const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
 /* ===== Iconos ===== */
@@ -611,6 +611,8 @@ const col = k => `var(--c-${k})`;
 const Local = {
   async dirList(){ return Object.values(LS.get('log_dirs', {})); },
   async dirSave(d){ const a = LS.get('log_dirs', {}); const o = a[d.id]; a[d.id] = Object.assign({}, o, d, { usos:((o && o.usos) || 0) + 1 }); LS.set('log_dirs', a); },
+  async adjGet(id){ return LS.get('log_adj_' + id, null); },
+  async adjSave(id, d){ LS.set('log_adj_' + id, d); },
   async dirDel(id){ const a = LS.get('log_dirs', {}); delete a[id]; LS.set('log_dirs', a); },
   all(){ return LS.get('log_data', {}); },
   put(e){ const a = this.all(); a[e.id] = e; LS.set('log_data', a); },
@@ -627,6 +629,8 @@ const Cloud = {
   db:null,
   async dirList(){ const q = await this.db.collection(C.direcciones).limit(2000).get(); return q.docs.map(d => d.data()); },
   async dirSave(d){ await this.db.collection(C.direcciones).doc(d.id).set(Object.assign({}, d, { usos:firebase.firestore.FieldValue.increment(1) }), { merge:true }); },
+  async adjGet(id){ const d = await this.db.collection(C.adjuntos).doc(id).get(); return d.exists ? d.data() : null; },
+  async adjSave(id, d){ await this.db.collection(C.adjuntos).doc(id).set(d); },
   async dirDel(id){ await this.db.collection(C.direcciones).doc(id).delete(); },
   async nextId(){
     const y = new Date().getFullYear();
@@ -972,7 +976,9 @@ function pintaPendientes(todos){
   const hechosHoy = todos.filter(e => e.estado === 'entregado' && (ultimo(e, 'entregado').ts || 0) >= hoy0.getTime());
   const porGestionar = todos.filter(e => e.estado === 'asignado' && conTrans(e) && puedePaso(e, 'transito') && (!centralizado(e) || esRec(e) || e.preparado));
   const porPreparar = todos.filter(puedePreparar);
-  if(!llegados.length && !enCamino.length && !valija.length && !hechosHoy.length && !porGestionar.length && !porPreparar.length){ box.innerHTML = ''; return; }
+  const paraRepartidor = todos.filter(e => e.estado === 'transito' && conTrans(e) && !esRec(e) && !e.recogidoTrans && esDeOrigen(e));
+  const faltaEtq = todos.filter(e => e.estado === 'transito' && conTrans(e) && !esRec(e) && !e.etiqueta && !e.recogidoTrans && gestionaTrans(e) && centralizado(e));
+  if(!llegados.length && !enCamino.length && !valija.length && !hechosHoy.length && !porGestionar.length && !porPreparar.length && !paraRepartidor.length && !faltaEtq.length){ box.innerHTML = ''; return; }
   const fila = (e, extra, boton) => `<div class="vrow" style="border-top:1px solid var(--line);flex-wrap:wrap">
       <div style="min-width:180px"><a href="#/envio/${encodeURIComponent(e.id)}">${esc(e.id)}</a>${e.prioridad === 'urgente' ? ' <span class="badge urg">Urgente</span>' : ''}
         <small>${esc(donde(e.origen))} → ${esc(donde(e.destino))} · ${esc(paraQuien(e))}${extra ? ' · ' + extra : ''}</small></div>
@@ -986,6 +992,13 @@ function pintaPendientes(todos){
     ${porGestionar.sort((a, b) => (b.prioridad === 'urgente') - (a.prioridad === 'urgente') || (a.actualizado || 0) - (b.actualizado || 0)).map(e => fila(e,
       `${esc(e.asig.trans)} · ${esRec(e) ? 'recogida' : e.preparado ? '<b>preparado ' + haceTxt(e.preparado.ts) + '</b>' : 'salida'}`,
       btnWeb(e) + btnAbrir(e, esRec(e) ? 'Pedir recogida' : 'Expedir'))).join('')}</div>`;
+  if(faltaEtq.length && esLogistica()) html += `<div class="card"><div class="card-t">${icon('printer')} Falta subir la etiqueta del transportista <span class="badge" style="--c:var(--urg)">${faltaEtq.length}</span></div>
+    <p class="muted" style="margin:-6px 0 6px">Ya están creados en la web del transportista: sube su etiqueta para que el almacén la imprima.</p>
+    ${faltaEtq.map(e => fila(e, esc(e.asig.trans), btnAbrir(e, 'Subir etiqueta'))).join('')}</div>`;
+  if(paraRepartidor.length) html += `<div class="card"><div class="card-t">${icon('truck')} Para entregar al transportista <span class="badge" style="--c:${col('transito')}">${paraRepartidor.length}</span></div>
+    <p class="muted" style="margin:-6px 0 6px">Imprime la etiqueta, pégala y pulsa «Entregado» cuando el repartidor se lo lleve.</p>
+    ${paraRepartidor.map(e => fila(e, `${esc(e.asig.trans)} · ${e.etiqueta ? '<b style="color:var(--c-entregado)">etiqueta lista</b>' : '<span style="color:var(--urg)">sin etiqueta todavía</span>'}`,
+      (e.etiqueta ? `<button class="btn" data-etq="${esc(e.id)}" style="padding:8px 12px;font-size:14px">${icon('printer')} Imprimir</button>` : '') + `<button class="btn sec" data-rt="${esc(e.id)}" style="padding:8px 12px;font-size:14px">${icon('check')} Entregado</button>`)).join('')}</div>`;
   if(porPreparar.length) html += `<div class="card"><div class="card-t">${icon('package')} Por preparar para Logística <span class="badge" style="--c:${col('asignado')}">${porPreparar.length}</span></div>
     ${porPreparar.map(e => fila(e, esc(e.asig.trans), btnAbrir(e, 'Preparar'))).join('')}</div>`;
   if(llegados.length) html += `<div class="card"><div class="card-t">${icon('building')} Ha llegado: falta dar entrada o entregar <span class="badge" style="--c:${col('recibido')}">${llegados.length}</span></div>
@@ -1002,6 +1015,14 @@ function pintaPendientes(todos){
   if(hechosHoy.length) html += `<div class="card"><details class="box"><summary>${icon('check')} Completados hoy (${hechosHoy.length})</summary>
     ${hechosHoy.map(e => fila(e, `${esc(labelDe(e))} a las ${hora(ultimo(e, 'entregado').ts)}`, '')).join('')}</details></div>`;
   box.innerHTML = html;
+  box.querySelectorAll('[data-etq]').forEach(b => b.onclick = async () => { try{ const d = await Store.adjGet(b.dataset.etq); if(d) verAdjunto(d); else toast('No se encuentra la etiqueta'); }catch(err){ alert(err.message); } });
+  box.querySelectorAll('[data-rt]').forEach(b => b.onclick = async () => {
+    const e = todos.find(x => x.id === b.dataset.rt);
+    if(!e.etiqueta && !confirm('Todavía no hay etiqueta subida en la app. ¿Lo ha recogido igualmente el repartidor?')) return;
+    const ts = Date.now();
+    try{ await Store.update(e.id, cur => { cur.recogidoTrans = { ts, por:porQuien() }; cur.actualizado = ts; return cur; }); toast('✓ ' + e.id + ': entregado al repartidor'); }catch(err){ alert(err.message); }
+    vInicio();
+  });
   box.querySelectorAll('[data-rap]').forEach(b => b.onclick = async () => {
     const e = todos.find(x => x.id === b.dataset.rap), nx = b.dataset.nx, ts = Date.now();
     const ev = { estado:nx, ts, por:porQuien(), lugar:donde(e.destino) };
@@ -1360,6 +1381,55 @@ function leerMedidas(bulId){
 }
 const textoMedidas = e => (e.medidas || []).filter(x => x.l || x.a || x.h).map((x, i, arr) => (arr.length > 1 ? `B${i + 1}: ` : '') + `${x.l || '?'}×${x.a || '?'}×${x.h || '?'} cm`).join(' · ');
 
+/* ===== Etiqueta del transportista (modo manual: Logística o el almacén la sube y el almacén la imprime) ===== */
+const MAX_ETQ = 850 * 1024;   // Firebase admite ~1 MB por documento
+const gestionaTrans = e => rol() === 'admin' || esLogistica() || (!centralizado(e) && rol() === 'almacen' && enPuesto(e.origen, miPuesto()));
+const esDeOrigen = e => rol() === 'admin' || (rol() === 'almacen' && enPuesto(e.origen, miPuesto()));
+function bloqueEtiqueta(e){
+  if(!esAlmacen() || !conTrans(e) || esRec(e) || !['transito','entregado'].includes(e.estado)) return '';
+  const T = esc(e.asig.trans), et = e.etiqueta, rt = e.recogidoTrans;
+  let h = `<div class="modo" style="display:block;background:#f0f9ff"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:14px;font-weight:700">Etiqueta de ${T}</span>
+    ${et ? `<button class="btn" id="etq-ver" style="padding:8px 14px;font-size:14px">${icon('printer')} Imprimir etiqueta</button>` : ''}</div>`;
+  h += et ? `<div style="font-size:13px;color:var(--mute);margin-top:4px">${esc(et.nombre)} · subida por ${esc(et.por)} ${haceTxt(et.ts)} a las ${hora(et.ts)}</div>`
+          : `<div style="font-size:14px;margin-top:4px;${gestionaTrans(e) ? '' : 'color:var(--urg)'}">${gestionaTrans(e) ? `Descarga la etiqueta de ${T} (PDF o imagen) y súbela aquí para que el almacén la imprima.` : `Falta que ${centralizado(e) ? 'Logística' : 'quien gestiona ' + T} suba la etiqueta.`}</div>`;
+  if(gestionaTrans(e) && e.estado === 'transito') h += `<label class="btn ${et ? 'ghost' : 'sec'}" style="margin-top:8px;padding:8px 14px;font-size:14px;cursor:pointer">${icon('plus')} ${et ? 'Cambiar etiqueta' : 'Subir etiqueta'}<input type="file" id="etq-file" accept="application/pdf,image/*" hidden></label>`;
+  if(rt) h += `<div style="font-size:14px;margin-top:8px">${icon('check')} Entregado al repartidor de ${T} por <b>${esc(rt.por)}</b> ${haceTxt(rt.ts)} a las ${hora(rt.ts)}</div>`;
+  else if(e.estado === 'transito' && esDeOrigen(e)) h += `<button class="btn" id="rt-go" style="margin-top:8px;width:100%;background:${col('transito')}">${icon('truck')} Entregado al repartidor de ${T}</button>`;
+  return h + '</div>';
+}
+function verAdjunto(d){
+  const [meta, b64] = String(d.data).split(','), tipo = (meta.match(/data:([^;]+)/) || [])[1] || 'application/pdf';
+  const bin = atob(b64), u8 = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([u8], { type:tipo }));
+  const w = window.open(url, '_blank'); if(!w) location.href = url;
+}
+function bindEtiqueta(e){
+  if($('#etq-ver')) $('#etq-ver').onclick = async () => {
+    try{ const d = await Store.adjGet(e.id); if(!d){ toast('No se encuentra la etiqueta'); return; } verAdjunto(d); }catch(err){ alert('No se pudo abrir: ' + err.message); } };
+  if($('#etq-file')) $('#etq-file').onchange = ev => {
+    const f = ev.target.files[0]; if(!f) return;
+    if(f.size > MAX_ETQ){ alert('El archivo es demasiado grande (' + Math.round(f.size / 1024) + ' KB). Máximo 850 KB: descarga la etiqueta en PDF, que ocupa poco.'); return; }
+    const r = new FileReader();
+    r.onload = async () => {
+      const ts = Date.now(), por = porQuien();
+      try{
+        await Store.adjSave(e.id, { data:r.result, nombre:f.name, tipo:f.type, ts, por });
+        await Store.update(e.id, cur => { cur.etiqueta = { nombre:f.name, ts, por }; cur.actualizado = ts; return cur; });
+        toast('✓ Etiqueta subida: el almacén ya la puede imprimir');
+      }catch(err){ alert('No se pudo subir: ' + err.message); }
+      vFicha(e.id);
+    };
+    r.readAsDataURL(f);
+  };
+  if($('#rt-go')) $('#rt-go').onclick = async () => {
+    if(!e.etiqueta && !confirm('Todavía no hay etiqueta subida en la app. ¿Lo ha recogido igualmente el repartidor?')) return;
+    const ts = Date.now(), por = porQuien();
+    try{ await Store.update(e.id, cur => { cur.recogidoTrans = { ts, por }; cur.actualizado = ts; return cur; }); toast('✓ Entregado al repartidor de ' + e.asig.trans); }
+    catch(err){ alert(err.message); }
+    vFicha(e.id);
+  };
+}
+
 function bloqueDirs(e){
   if(!porTrans(e) || !e.asig || e.asig.modo !== 'transportista' || e.estado === 'entregado') return '';
   if(!esAlmacen()) return '';   // el personal que pide el envío no necesita los datos del transportista
@@ -1387,7 +1457,8 @@ function bloqueAsig(e){
     return `<div class="modo"><span class="ic">${icon('truck')}</span><div style="flex:1;min-width:0"><b>${esc(a.trans)}</b><span>${det} · ${a.auto ? 'asignado por las reglas' : 'asignado por ' + esc(a.por)}</span></div></div>
       ${bloqueDirs(e)}
       ${e.expedicion ? `<div class="modo" style="background:#fff7ed"><span class="ic" style="background:var(--c-transito)">${icon('tag')}</span><div style="flex:1;min-width:0"><b style="font-family:ui-monospace,Menlo,monospace">${esc(e.expedicion)}</b><span>Nº de expedición: ponlo como referencia en ${esc(a.trans)}</span></div><button class="btn ghost" id="b-exp" style="padding:10px 12px">${icon('link')} Copiar</button></div>` : ''}
-      ${puedeSeg ? `<div class="grid2" style="margin-top:10px;align-items:end"><div><label class="l">Nº de envío que da ${esc(a.trans)}</label><input id="seg-add" autocomplete="off" placeholder="Cuando lo tengas"></div><button class="btn sec" id="seg-save">${icon('check')} Guardar nº</button></div>` : ''}`;
+      ${puedeSeg ? `<div class="grid2" style="margin-top:10px;align-items:end"><div><label class="l">Nº de envío que da ${esc(a.trans)}</label><input id="seg-add" autocomplete="off" placeholder="Cuando lo tengas"></div><button class="btn sec" id="seg-save">${icon('check')} Guardar nº</button></div>` : ''}
+      ${bloqueEtiqueta(e)}`;
   }
   else det = a.quien ? 'Lo lleva ' + a.quien : 'Lo lleva una persona';
   return `<div class="modo"><span class="ic">${icon(iconAsig(a))}</span><div><b>${a.modo === 'valija' ? 'Valija' : 'En mano'}</b><span>${esc(det)} · ${a.auto ? 'asignado por las reglas' : 'asignado por ' + esc(a.por)}</span></div></div>`;
@@ -1554,6 +1625,7 @@ async function vFicha(id, nuevo){
   if($('#as-go')) bindAsig(e);
   if(!puede && !$('#as-go')) unsubs.push(Store.watch([e.id], l => { if(l[0] && l[0].actualizado !== e.actualizado){ toast('Estado actualizado: ' + labelDe(l[0])); vFicha(e.id); } }));
   document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { const t = $('#' + b.dataset.copy).innerText; try{ await navigator.clipboard.writeText(t); toast('Dirección copiada'); }catch(_){ prompt('Copia la dirección:', t.replace(/\n/g, ', ')); } });
+  bindEtiqueta(e);
   if($('#b-exp')) $('#b-exp').onclick = async () => { try{ await navigator.clipboard.writeText(e.expedicion); toast('Copiado: ' + e.expedicion); }catch(_){ prompt('Copia el nº de expedición:', e.expedicion); } };
   if($('#seg-save')) $('#seg-save').onclick = async () => {
     const v = $('#seg-add').value.trim(); if(!v){ $('#seg-add').focus(); return; }
