@@ -902,7 +902,7 @@ async function vInicio(){
       <a class="act a2" href="#/escanear"><span class="ic">${icon(alm ? 'scan' : 'search')}</span><div><b>${alm ? 'Escanear' : 'Consultar'}</b><small>${alm ? 'Actualizar un paquete' : 'Escribe el código del envío'}</small></div></a>
     </div>
     ${esLogistica() ? `<a class="card info-card" href="#/facturacion" style="text-decoration:none;color:inherit"><span class="ic">${icon('download')}</span><div><b>Facturación</b><p class="muted" style="margin:2px 0 0">Envíos por unidad de negocio y pedido, mes a mes</p></div><span style="margin-left:auto;color:var(--mute)">${icon('arrow')}</span></a>` : ''}
-    ${alm ? '<div id="stats" class="stats"></div>' : ''}
+    ${alm ? '<div id="stats" class="stats"></div><div id="pend"></div>' : ''}
     <div class="card"><div class="card-t">Cómo funciona</div>
       <div class="how" style="grid-template-columns:repeat(${pasos.length},1fr)">
         ${pasos.map(([ic,t,d,c]) => `<div><span class="d" style="background:${c}">${icon(ic)}</span><b>${t}</b>${d}</div>`).join('')}
@@ -937,6 +937,63 @@ async function vInicio(){
   if(pend.length) $('#rec').previousElementSibling.firstChild.textContent = `Por asignar transporte (${pend.length}) `;
   $('#rec').innerHTML = act.length ? act.map(itemHTML).join('')
     : `<div class="empty"><div class="ic">${icon('package')}</div>No hay envíos en curso.</div>`;
+  pintaPendientes(todos);
+}
+
+/* ===== Pendientes (Inicio de almacén y Logística) =====
+   Lo que ha llegado y falta dar entrada o entregar, y lo que va con transportista y falta confirmar.
+   Con la API del transportista, los «entregados» se marcarán solos y aquí quedarán solo las excepciones. */
+const DIAS_AVISO = 3;
+function haceTxt(ts){
+  if(!ts) return '';
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  const d = Math.floor((d0 - new Date(ts).setHours(0, 0, 0, 0)) / 86400000);
+  return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`;
+}
+const diasDesde = ts => ts ? Math.floor((Date.now() - ts) / 86400000) : 0;
+const porQuien = () => miNombre() || (rol() === 'admin' ? 'Administrador' : miPuesto());
+function pintaPendientes(todos){
+  const box = $('#pend'); if(!box) return;
+  const hoy0 = new Date(); hoy0.setHours(0, 0, 0, 0);
+  const llegados = todos.filter(e => e.estado === 'recibido');
+  const enCamino = todos.filter(e => e.estado === 'transito' && porTrans(e) && e.asig && e.asig.modo === 'transportista');
+  const valija = todos.filter(e => e.estado === 'transito' && e.asig && e.asig.modo === 'valija' && (esLogistica() || enPuesto(e.destino, miPuesto())));
+  const hechosHoy = todos.filter(e => e.estado === 'entregado' && (ultimo(e, 'entregado').ts || 0) >= hoy0.getTime());
+  if(!llegados.length && !enCamino.length && !valija.length && !hechosHoy.length){ box.innerHTML = ''; return; }
+  const fila = (e, extra, boton) => `<div class="vrow" style="border-top:1px solid var(--line);flex-wrap:wrap">
+      <div style="min-width:180px"><a href="#/envio/${encodeURIComponent(e.id)}">${esc(e.id)}</a>${e.prioridad === 'urgente' ? ' <span class="badge urg">Urgente</span>' : ''}
+        <small>${esc(donde(e.origen))} → ${esc(donde(e.destino))} · ${esc(paraQuien(e))}${extra ? ' · ' + extra : ''}</small></div>
+      <div style="display:flex;gap:6px;flex:none">${boton}</div></div>`;
+  const btnRapido = (e, nx, txt) => puedePaso(e, nx) ? `<button class="btn" data-rap="${esc(e.id)}" data-nx="${nx}" style="padding:8px 12px;font-size:14px;background:${col(nx)}">${icon('check')} ${txt}</button>` : '';
+  const btnAbrir = (e, txt) => `<a class="btn sec" href="#/envio/${encodeURIComponent(e.id)}" style="padding:8px 12px;font-size:14px">${txt}</a>`;
+  let html = '';
+  if(llegados.length) html += `<div class="card"><div class="card-t">${icon('building')} Ha llegado: falta dar entrada o entregar <span class="badge" style="--c:${col('recibido')}">${llegados.length}</span></div>
+    ${llegados.sort((a, b) => (ultimo(a, 'recibido').ts || 0) - (ultimo(b, 'recibido').ts || 0)).map(e => { const t = ultimo(e, 'recibido').ts, d = diasDesde(t);
+      return fila(e, `<span style="${d >= 1 ? 'color:var(--urg);font-weight:600' : ''}">llegó ${haceTxt(t)}</span>`,
+        esStock(e) ? (btnRapido(e, 'entregado', 'Dar entrada') + btnAbrir(e, 'Con ubicación')) : puedePaso(e, 'entregado') ? btnAbrir(e, 'Entregar') : btnAbrir(e, 'Ver')); }).join('')}</div>`;
+  if(enCamino.length) html += `<div class="card"><div class="card-t">${icon('truck')} Con transportista: falta confirmar <span class="badge" style="--c:${col('transito')}">${enCamino.length}</span></div>
+    <p class="muted" style="margin:-6px 0 6px">Mira el seguimiento y confirma cuando esté entregado o haya llegado. En rojo, los que llevan ${DIAS_AVISO} días o más.</p>
+    ${enCamino.sort((a, b) => (ultimo(a, 'transito').ts || 0) - (ultimo(b, 'transito').ts || 0)).map(e => { const t = ultimo(e, 'transito'), d = diasDesde(t.ts), u = t.seguimiento ? urlSeguimiento(e.asig.trans, t.seguimiento) : '';
+      const nx = sigDe(e);
+      return fila(e, `${esc(e.asig.trans)}${t.seguimiento ? ' ' + esc(t.seguimiento) : ' <b style="color:var(--urg)">sin nº</b>'} · <span style="${d >= DIAS_AVISO ? 'color:var(--urg);font-weight:700' : ''}">salió ${haceTxt(t.ts)}</span>`,
+        (u ? `<a class="btn ghost" href="${esc(u)}" target="_blank" rel="noopener" style="padding:8px 12px;font-size:14px">${icon('link')} Seguimiento</a>` : '') + btnRapido(e, nx, nx === 'recibido' ? 'Ha llegado' : 'Entregado')); }).join('')}</div>`;
+  if(valija.length) html += `<a class="card info-card" href="#/valija" style="text-decoration:none;color:inherit"><span class="ic">${icon('bag')}</span><div><b>${valija.length} envío${valija.length === 1 ? '' : 's'} en la valija</b><p class="muted" style="margin:2px 0 0">${esLogistica() ? 'En camino entre almacenes' : 'Vienen hacia aquí: recíbelos desde Valija'}</p></div><span style="margin-left:auto;color:var(--mute)">${icon('arrow')}</span></a>`;
+  if(hechosHoy.length) html += `<div class="card"><details class="box"><summary>${icon('check')} Completados hoy (${hechosHoy.length})</summary>
+    ${hechosHoy.map(e => fila(e, `${esc(labelDe(e))} a las ${hora(ultimo(e, 'entregado').ts)}`, '')).join('')}</details></div>`;
+  box.innerHTML = html;
+  box.querySelectorAll('[data-rap]').forEach(b => b.onclick = async () => {
+    const e = todos.find(x => x.id === b.dataset.rap), nx = b.dataset.nx, ts = Date.now();
+    const ev = { estado:nx, ts, por:porQuien(), lugar:donde(e.destino) };
+    if(rol() === 'admin' || miNombre()) ev.registra = rol() === 'admin' ? 'Administrador' : miNombre();
+    if(nx === 'entregado' && esStock(e)) ev.receptor = 'Almacén';
+    b.disabled = true; b.textContent = 'Guardando…';
+    try{
+      await Store.update(e.id, cur => { if(cur.estado !== e.estado) throw new Error('Otra persona ya lo actualizó (' + labelDe(cur) + ').'); cur.historial.push(ev); cur.estado = nx; cur.actualizado = ts; return cur; });
+      if(navigator.vibrate) navigator.vibrate(60);
+      toast('✓ ' + e.id + ': ' + pasoTxt(e, nx));
+    }catch(err){ alert(err.message); }
+    vInicio();
+  });
 }
 
 /* ===== Vista: mis envíos ===== */
