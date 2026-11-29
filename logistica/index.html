@@ -279,6 +279,10 @@ input.pin:not(:placeholder-shown){-webkit-text-security:disc;text-security:disc;
 .pu-head span{font-size:13px;font-weight:600;color:#334155}
 
 /* ---- Logística ---- */
+.med{display:grid;gap:6px}
+.med-r{display:grid;grid-template-columns:64px 1fr 1fr 1fr;gap:6px;align-items:center}
+.med-r span{font-size:13px;color:var(--mute);font-weight:600}
+.med-r input{padding:10px;min-width:0}
 .sug{position:absolute;left:0;right:0;top:100%;z-index:30;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.15);margin-top:4px;overflow:hidden}
 .sug button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 12px;cursor:pointer;font:inherit;color:inherit}
 .sug button:last-child{border-bottom:0}
@@ -1321,6 +1325,33 @@ function lineasDir(o){
   return [d.empresa || cfg.empresa, o.persona ? 'Att. ' + o.persona : '', d.direccion + ([o.edificio && !norm(d.direccion).includes(norm(o.edificio)) ? 'Edificio ' + o.edificio : '', o.planta ? 'Planta ' + o.planta : '', o.punto].filter(Boolean).length ? ' (' + [o.edificio && !norm(d.direccion).includes(norm(o.edificio)) ? 'Edificio ' + o.edificio : '', o.planta ? 'Planta ' + o.planta : '', o.punto].filter(Boolean).join(', ') + ')' : ''),
     [d.cp, d.poblacion].filter(Boolean).join(' '), d.provincia, d.pais, d.telefono ? 'Tel. ' + d.telefono : '', d.horario ? 'Horario: ' + d.horario : ''].filter(Boolean);
 }
+/* ===== Medidas de los bultos (cm), opcionales ===== */
+const MAX_FILAS_MED = 10;
+function camposMedidas(e, bulId){
+  const m = e.medidas || [];
+  return `<div><label class="l">Medidas por bulto <i>(cm, opcional: largo × ancho × alto)</i></label><div id="med-${bulId}" class="med"></div>
+    <p class="muted" style="margin:6px 0 0;font-size:13px" id="med-n-${bulId}"></p></div>`;
+}
+function bindMedidas(e, bulId){
+  const box = $('#med-' + bulId), bul = $('#' + bulId); if(!box || !bul) return;
+  let vals = (e.medidas || []).map(x => ({ ...x }));
+  const leer = () => [...box.querySelectorAll('.med-r')].forEach((r, i) => { vals[i] = { l:r.querySelector('.m-l').value, a:r.querySelector('.m-a').value, h:r.querySelector('.m-h').value }; });
+  const pinta = () => {
+    leer();
+    const n = Math.max(1, Number(bul.value) || 1), filas = Math.min(n, MAX_FILAS_MED);
+    box.innerHTML = Array.from({ length:filas }, (_, i) => { const v = vals[i] || {};
+      return `<div class="med-r"><span>${filas === 1 && n > 1 ? 'Todos' : 'Bulto ' + (i + 1)}</span><input class="m-l" type="number" min="0" inputmode="decimal" placeholder="Largo" value="${esc(v.l || '')}"><input class="m-a" type="number" min="0" inputmode="decimal" placeholder="Ancho" value="${esc(v.a || '')}"><input class="m-h" type="number" min="0" inputmode="decimal" placeholder="Alto" value="${esc(v.h || '')}"></div>`; }).join('');
+    $('#med-n-' + bulId).textContent = n > MAX_FILAS_MED ? `Hay ${n} bultos: rellena los ${MAX_FILAS_MED} primeros o pon la medida más habitual y explícalo en una nota.` : '';
+  };
+  bul.addEventListener('input', pinta); pinta();
+}
+function leerMedidas(bulId){
+  const box = $('#med-' + bulId); if(!box) return null;
+  const l = [...box.querySelectorAll('.med-r')].map(r => ({ l:Number(r.querySelector('.m-l').value) || 0, a:Number(r.querySelector('.m-a').value) || 0, h:Number(r.querySelector('.m-h').value) || 0 }));
+  return l.some(x => x.l || x.a || x.h) ? l : [];
+}
+const textoMedidas = e => (e.medidas || []).filter(x => x.l || x.a || x.h).map((x, i, arr) => (arr.length > 1 ? `B${i + 1}: ` : '') + `${x.l || '?'}×${x.a || '?'}×${x.h || '?'} cm`).join(' · ');
+
 function bloqueDirs(e){
   if(!porTrans(e) || !e.asig || e.asig.modo !== 'transportista' || e.estado === 'entregado') return '';
   const caja = (tit, o, id) => { const l = lineasDir(o);
@@ -1330,6 +1361,7 @@ function bloqueDirs(e){
   const web = (transDe(e.asig.trans) || {}).web;
   const abrir = web && ['asignado','transito'].includes(e.estado) ? `<a class="btn" href="${esc(web)}" target="_blank" rel="noopener" style="padding:8px 14px;font-size:14px">${icon('link')} Abrir ${esc(e.asig.trans)}</a>` : '';
   return `<div class="modo" style="display:block;background:var(--soft)"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:14px">Datos para ${esc(e.asig.trans)}</b>${abrir}</div>
+    <div style="font-size:14px;margin-top:6px"><b>${e.bultos} bulto${e.bultos === 1 ? '' : 's'}</b>${e.peso ? ' · ' + String(e.peso).replace('.', ',') + ' kg' : ''}${textoMedidas(e) ? ' · ' + esc(textoMedidas(e)) : ''}${e.preparado ? ` <span class="muted">· preparado por ${esc(e.preparado.por)}</span>` : ''}</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">${caja(esRec(e) ? 'Recoger en' : 'Remitente', e.origen, 'dir-o')}${caja(esRec(e) ? 'Entregar en' : 'Destinatario', e.destino, 'dir-d')}</div></div>`;
 }
 function bloqueAsig(e){
@@ -1411,6 +1443,7 @@ async function vFicha(id, nuevo){
         <div class="next-head"><span class="next-ic">${icon('package')}</span><div><small>Paso 3 de ${O.length}</small><b>Preparar para ${esc(e.asig.trans)}</b><p>Prepara el paquete en ${esc(donde(e.origen))}. Logística creará el envío en ${esc(e.asig.trans)} y te pasará la etiqueta.</p></div></div>
         <div class="fields">
           <div class="grid2"><div><label class="l">Bultos</label><input id="p-bul" type="number" min="1" value="${e.bultos}" inputmode="numeric"></div><div><label class="l">Peso real <i>(kg)</i></label><input id="p-peso" type="number" min="0" step="0.1" inputmode="decimal" value="${e.peso || ''}"></div></div>
+          ${camposMedidas(e, 'p-bul')}
           <div><label class="l">Quién lo prepara</label>${campoPor(e, 'transito')}</div>
         </div>
         <button class="btn big" id="p-go">${icon('check')} Paquete preparado</button></div>`;
@@ -1425,7 +1458,7 @@ async function vFicha(id, nuevo){
         <div class="next-head"><span class="next-ic">${icon(ESTADOS[nx].icon)}</span><div><small>Paso ${idx + 2} de ${O.length}</small><b>${esc(P.titulo(e))}</b><p>${esc(P.texto(e))}</p></div></div>
         <div class="fields">
           ${conSeg ? `<div><label class="l">Nº de seguimiento de ${esc(e.asig.trans)} <i>(opcional)</i></label><input id="a-seg" autocomplete="off" placeholder="El que genera el transportista (si lo tienes ya)"></div>
-            <div class="grid2"><div><label class="l">Bultos</label><input id="a-bul" type="number" min="1" value="${e.bultos}" inputmode="numeric"></div><div><label class="l">Peso real <i>(kg)</i></label><input id="a-peso" type="number" min="0" step="0.1" inputmode="decimal" value="${e.peso || ''}"></div></div>` : ''}
+            <div class="grid2"><div><label class="l">Bultos</label><input id="a-bul" type="number" min="1" value="${e.bultos}" inputmode="numeric"></div><div><label class="l">Peso real <i>(kg)</i></label><input id="a-peso" type="number" min="0" step="0.1" inputmode="decimal" value="${e.peso || ''}"></div></div>${camposMedidas(e, 'a-bul')}` : ''}
           <div><label class="l">${lblPor}</label>${campoPor(e, nx)}</div>
           ${nx === 'recibido' ? `<div><label class="l">Dónde se recibe</label><input id="a-lugar" value="${esc(donde(dest))}"></div>` : ''}
           ${nx === 'entregado' && esStock(e) ? `<div class="grid2"><div><label class="l">Albarán del proveedor <i>(opcional)</i></label><input id="a-alb" autocomplete="off"></div><div><label class="l">Ubicación <i>(opcional)</i></label><input id="a-ubi" autocomplete="off" placeholder="Ej.: P3-B-02"></div></div>` : ''}
@@ -1497,7 +1530,7 @@ async function vFicha(id, nuevo){
       <dt>Transporte</dt><dd>${esc(textoAsig(e))}</dd>
       <dt>Factura a</dt><dd>${esc(e.unidad || '—')}${e.pedido ? ' · ' + esc(e.pedido) : porTrans(e) ? ' · <b style="color:var(--urg)">falta el pedido o asunto</b>' : ''}${e.facturado ? `<br><span class="muted">Incluido en la facturación de ${esc(e.facturado)}</span>` : ''}</dd>
       <dt>Contenido</dt><dd>${esc(e.tipo)}${e.descripcion ? ' – ' + esc(e.descripcion) : ''}</dd>
-      <dt>Bultos</dt><dd>${e.bultos}${e.peso ? ' · ' + String(e.peso).replace('.', ',') + ' kg' : ''}</dd>
+      <dt>Bultos</dt><dd>${e.bultos}${e.peso ? ' · ' + String(e.peso).replace('.', ',') + ' kg' : ''}${textoMedidas(e) ? '<br><span class="muted">' + esc(textoMedidas(e)) + '</span>' : ''}</dd>
       ${(e.especial || []).length ? `<dt>Especial</dt><dd>${e.especial.map(k => esc(ESPECIAL[k] || k)).join(', ')}</dd>` : ''}
       <dt>Prioridad</dt><dd>${e.prioridad === 'urgente' ? 'Urgente' : 'Normal'}</dd>
       <dt>Fecha</dt><dd>${fmt(e.fecha)}</dd>
@@ -1518,16 +1551,17 @@ async function vFicha(id, nuevo){
     vFicha(e.id);
   };
   $('#b-copy').onclick = async () => { try{ await navigator.clipboard.writeText(urlEnvio(e.id)); toast('Enlace copiado'); }catch(_){ prompt('Copia el enlace:', urlEnvio(e.id)); } };
+  bindMedidas(e, 'p-bul'); bindMedidas(e, 'a-bul');
   if($('#p-go')){
     if($('#a-por-sel')) $('#a-por-sel').onchange = ev => { const o = ev.target.value === '__otro'; $('#a-por').hidden = !o; if(o) $('#a-por').focus(); };
     $('#p-go').onclick = async () => {
       const sel = $('#a-por-sel'), por = (sel && sel.value !== '__otro' ? sel.value : $('#a-por').value).trim();
       if(!por){ toast('Escribe quién lo prepara'); return; }
-      const ts = Date.now(), bultos = Math.max(1, Number($('#p-bul').value) || e.bultos), peso = Number(String($('#p-peso').value).replace(',', '.')) || e.peso || 0;
+      const ts = Date.now(), bultos = Math.max(1, Number($('#p-bul').value) || e.bultos), peso = Number(String($('#p-peso').value).replace(',', '.')) || e.peso || 0, medidas = leerMedidas('p-bul');
       const b = $('#p-go'); b.disabled = true; b.textContent = 'Guardando…';
       try{
         await Store.update(e.id, cur => { if(cur.estado !== 'asignado') throw new Error('Ya ha salido (' + labelDe(cur) + ').');
-          cur.bultos = bultos; cur.peso = peso; cur.preparado = { ts, por, bultos, peso };
+          cur.bultos = bultos; cur.peso = peso; if(medidas) cur.medidas = medidas; cur.preparado = { ts, por, bultos, peso };
           cur.historial.push({ estado:'asignado', ts, por, preparado:true, lugar:donde(cur.origen) }); cur.actualizado = ts; return cur; });
         toast('✓ Preparado. Logística lo gestiona con ' + e.asig.trans);
       }catch(err){ alert(err.message); }
@@ -1551,6 +1585,7 @@ async function vFicha(id, nuevo){
           ev.seguimiento = $('#a-seg').value.trim(); necesitaExp = true;
 
           extra = { bultos:Math.max(1, Number($('#a-bul').value) || e.bultos), peso:Number(String($('#a-peso').value).replace(',', '.')) || e.peso || 0 };
+          const med = leerMedidas('a-bul'); if(med) extra.medidas = med;
         }
       }
       if(nx === 'recibido') ev.lugar = $('#a-lugar').value.trim() || donde(dest);
