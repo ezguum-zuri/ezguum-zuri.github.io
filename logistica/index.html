@@ -279,6 +279,11 @@ input.pin:not(:placeholder-shown){-webkit-text-security:disc;text-security:disc;
 .pu-head span{font-size:13px;font-weight:600;color:#334155}
 
 /* ---- Logística ---- */
+#avisos{position:fixed;top:12px;right:12px;left:12px;z-index:60;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
+.aviso{pointer-events:auto;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-left:5px solid var(--c-transito);border-radius:14px;box-shadow:0 12px 32px rgba(15,23,42,.18);padding:10px 12px;max-width:440px;width:100%;animation:avIn .25s ease}
+.aviso .ic{color:var(--c-transito);flex:none}.aviso div{flex:1;min-width:0}.aviso b{display:block;font-size:14px}.aviso small{color:var(--mute);font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.aviso .x{background:none;border:0;font-size:16px;color:var(--mute);cursor:pointer;padding:4px}
+@keyframes avIn{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
 .tr-m{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;white-space:nowrap;color:#334155}.tr-m input{width:auto;margin:0}
 .med{display:grid;gap:6px}
 .med-r{display:grid;grid-template-columns:64px 1fr 1fr 1fr;gap:6px;align-items:center}
@@ -623,7 +628,9 @@ const Local = {
   async list(){ return Object.values(this.all()).sort((a,b) => b.creado - a.creado); },
   async update(id, fn){ const e = await this.get(id); if(!e) throw new Error('El envío no existe'); const n = fn(e); this.put(n); return n; },
   watch(ids, cb){ const run = () => { const a = this.all(); cb(ids.map(i => a[i]).filter(Boolean)); }; run();
-    const h = ev => { if(ev.key === 'log_data') run(); }; addEventListener('storage', h); return () => removeEventListener('storage', h); }
+    const h = ev => { if(ev.key === 'log_data') run(); }; addEventListener('storage', h); return () => removeEventListener('storage', h); },
+  watchAll(cb){ const run = () => cb(Object.values(this.all())); run(); const h = ev => { if(ev.key === 'log_data') run(); }; addEventListener('storage', h);
+    const t = setInterval(run, 5000); return () => { removeEventListener('storage', h); clearInterval(t); }; }
 };
 const Cloud = {
   db:null,
@@ -656,6 +663,9 @@ const Cloud = {
     const m = {}; const fire = () => { if(Object.keys(m).length === ids.length) cb(ids.map(i => m[i]).filter(Boolean)); };
     const us = ids.map(id => this.db.collection(C.envios).doc(id).onSnapshot(s => { m[id] = s.exists ? s.data() : null; fire(); }, () => { m[id] = null; fire(); }));
     return () => us.forEach(u => u());
+  },
+  watchAll(cb){   // los últimos envíos modificados, en vivo
+    return this.db.collection(C.envios).orderBy('actualizado', 'desc').limit(300).onSnapshot(q => cb(q.docs.map(d => d.data())), () => {});
   }
 };
 let Store = Local, modoError = '';
@@ -830,7 +840,73 @@ function pintaNav(v){
     ? `<a href="#/${k}" class="fab ${v === k ? 'on' : ''}"><span class="b">${icon(ic)}</span><em>${l}</em></a>`
     : `<a href="#/${k}" class="${v === k ? 'on' : ''}">${icon(ic)}<span>${l}</span></a>`).join('');
 }
+/* ===== Avisos en vivo (con la app abierta): etiqueta lista, por preparar, por asignar… =====
+   Cada almacén recibe solo lo suyo. Suena, sale un aviso y la pestaña muestra cuántos pendientes hay. */
+let avisosClave = '', avisosStop = null, avisosRefresco = null, avisosN = 0;
+const ponTitulo = () => { const base = document.title.replace(/^\(\d+\) /, ''); const t = (avisosClave && avisosN ? `(${avisosN}) ` : '') + base; if(document.title !== t) document.title = t; };
+setInterval(ponTitulo, 2000);
+function alertasDe(l){
+  const out = [];
+  l.forEach(e => {
+    if(!e || !e.estado) return;
+    const T = e.asig && e.asig.trans;
+    if(esLogistica()){
+      if(e.estado === 'solicitado') out.push({ k:e.id + '|sol', id:e.id, txt:'Nuevo envío por asignar transporte' });
+      if(e.estado === 'asignado' && conTrans(e) && e.preparado && centralizado(e)) out.push({ k:e.id + '|prep|' + e.preparado.ts, id:e.id, txt:`Preparado para ${T}: falta crearlo en su web` });
+      if(e.estado === 'asignado' && conTrans(e) && esRec(e) && puedePaso(e, 'transito')) out.push({ k:e.id + '|rec', id:e.id, txt:`Recogida por pedir a ${T}` });
+    }
+    if(rol() === 'almacen' && !esLogistica()){
+      if(e.estado === 'transito' && conTrans(e) && !esRec(e) && e.etiqueta && !e.recogidoTrans && esDeOrigen(e)) out.push({ k:e.id + '|etq|' + e.etiqueta.ts, id:e.id, txt:`Etiqueta de ${T} lista para imprimir` });
+      if(puedePreparar(e)) out.push({ k:e.id + '|pprep', id:e.id, txt:`Envío para preparar (${T})` });
+      if(e.estado === 'transito' && enPuesto(e.destino, miPuesto())) out.push({ k:e.id + '|lleg', id:e.id, txt: e.asig && e.asig.modo === 'valija' ? 'Viene en la valija hacia aquí' : `Viene hacia aquí con ${T || 'transporte'}` });
+      if(e.estado === 'asignado' && !centralizado(e) && conTrans(e) && !esRec(e) && enPuesto(e.origen, miPuesto())) out.push({ k:e.id + '|exp', id:e.id, txt:`Envío para expedir con ${T}` });
+    }
+  });
+  return out;
+}
+function pitido(){
+  try{ const A = window.AudioContext || window.webkitAudioContext; if(!A) return; const c = pitido.c || (pitido.c = new A());
+    [0, .18].forEach((d, i) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = i ? 1046 : 784; o.connect(g); g.connect(c.destination);
+      g.gain.setValueAtTime(.0001, c.currentTime + d); g.gain.exponentialRampToValueAtTime(.25, c.currentTime + d + .02); g.gain.exponentialRampToValueAtTime(.0001, c.currentTime + d + .16);
+      o.start(c.currentTime + d); o.stop(c.currentTime + d + .18); }); }catch(_){}
+}
+function avisoEnPantalla(a){
+  let box = $('#avisos'); if(!box){ box = document.createElement('div'); box.id = 'avisos'; document.body.appendChild(box); }
+  const d = document.createElement('div'); d.className = 'aviso';
+  d.innerHTML = `<span class="ic">${icon('alert')}</span><div><b>${esc(a.txt)}</b><small>${esc(a.id)}</small></div><button class="btn" style="padding:8px 12px;font-size:14px">Ver</button><button class="x" title="Cerrar">✕</button>`;
+  d.querySelector('.btn').onclick = () => { d.remove(); location.hash = '#/envio/' + encodeURIComponent(a.id); };
+  d.querySelector('.x').onclick = () => d.remove();
+  box.prepend(d); setTimeout(() => d.remove(), 20000);
+  try{ if('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification(a.txt, { body:a.id, tag:a.k }); }catch(_){}
+}
+function avisosArranca(){
+  const clave = esAlmacen() ? rol() + '|' + (miPuesto() || '') + '|' + (Store === Cloud ? 'c' : 'l') : '';
+  if(clave === avisosClave) return;
+  avisosClave = clave; if(avisosStop){ try{ avisosStop(); }catch(_){} avisosStop = null; }
+  avisosN = 0; ponTitulo();
+  if(!clave) return;
+  const KEY = 'log_avisos_' + clave.replace(/[^a-z0-9]/gi, '_');
+  let vistos = LS.get(KEY, null);   // la primera vez no se avisa de lo que ya había
+  avisosStop = Store.watchAll(l => {
+    const al = alertasDe(l), claves = al.map(a => a.k);
+    if(vistos === null) vistos = claves;
+    else {
+      const nuevas = al.filter(a => !vistos.includes(a.k));
+      if(nuevas.length){ pitido(); nuevas.slice(0, 4).forEach(avisoEnPantalla); if(nuevas.length > 4) toast(`Y ${nuevas.length - 4} avisos más en Inicio`); }
+      vistos = [...new Set([...vistos.filter(k => claves.includes(k)), ...claves])];
+    }
+    LS.set(KEY, vistos.slice(-500));
+    avisosN = al.length; ponTitulo();
+    // si está en Inicio, se refresca sola (sin molestar si está escribiendo)
+    const hh = location.hash.replace(/^#\/?/, '');
+    if(hh === '' || hh === 'inicio'){
+      clearTimeout(avisosRefresco); avisosRefresco = setTimeout(() => { const a = document.activeElement; if(!a || !/INPUT|TEXTAREA|SELECT/.test(a.tagName)) vInicio(); }, 800);
+    }
+  });
+}
+
 function route(){
+  avisosArranca();
   const q = new URLSearchParams(location.search).get('envio');
   let h = location.hash.replace(/^#\/?/, '');
   if(q){ history.replaceState(null, '', location.pathname + '#/envio/' + encodeURIComponent(q)); h = 'envio/' + encodeURIComponent(q); }
@@ -1997,7 +2073,7 @@ function vAjustes(){
       <div class="card"><div class="card-t">${icon('lock')} ${miPuesto() === LOGI ? 'Modo Logística' : 'Modo almacén'}</div>
         <p class="muted" style="margin:-6px 0 12px">${sesion.nombre ? `Has entrado como <b style="color:var(--ink)">${esc(sesion.nombre)}</b>. ` : ''}Estás en el puesto <b style="color:var(--ink)">${esc(miPuesto())}</b>. ${miPuesto() === LOGI ? 'Asignas el transporte de los envíos, confirmas las entregas fuera de la empresa y llevas las rutas de valija y las reglas.' : 'Registras la salida de lo que sale de aquí, y el recibí y la entrega de lo que llega aquí.'}</p>
         ${misPuestos.length > 1 ? `<label class="l">Cambiar de puesto</label><select id="ac-cambia">${opPuestos}</select>` : ''}
-        <div class="btns" style="margin-top:12px"><button class="btn ghost" id="ac-salir">Salir del modo ${miPuesto() === LOGI ? 'Logística' : 'almacén'}</button></div>
+        <div class="btns" style="margin-top:12px"><button class="btn ghost" id="ac-not" type="button">${icon('alert')} Avisos del navegador</button><button class="btn ghost" id="ac-salir">Salir del modo ${miPuesto() === LOGI ? 'Logística' : 'almacén'}</button></div>
       </div>
       ${personas && yo ? `<div class="card"><div class="card-t">${icon('userCheck')} Personas de ${esc(miPuesto())}</div>
         <p class="muted" style="margin:-6px 0 4px">Puedes dar de alta a un compañero de este puesto. Para cambiarle el PIN o quitarlo, habla con el administrador.</p>
@@ -2014,7 +2090,7 @@ function vAjustes(){
     else acceso = `
       <div class="card"><div class="card-t">${icon('lock')} Administrador</div>
         <p class="muted" style="margin:-6px 0 12px">Puedes hacer cualquier paso desde cualquier sitio y configurar la app.</p>
-        <button class="btn ghost" id="ac-salir">Salir del modo administrador</button></div>`;
+        <button class="btn ghost" id="ac-not" type="button">${icon('alert')} Avisos del navegador</button><button class="btn ghost" id="ac-salir">Salir del modo administrador</button></div>`;
   }
   const cardPersonas = adm && nube ? `
   <div class="card"><div class="card-t">${icon('userCheck')} Personas de almacén, recepción y Logística</div>
@@ -2222,6 +2298,14 @@ function vAjustes(){
     }catch(err){ alert('No se pudo cambiar: ' + err.message); }
   };
   if($('#ac-salir')) $('#ac-salir').onclick = () => { LS.set('log_rol', {}); refresco('Has salido'); };
+  if($('#ac-not')){
+    const b = $('#ac-not'), ok = 'Notification' in window;
+    const pinta = () => { b.innerHTML = icon('alert') + (!ok ? ' Este navegador no admite avisos' : Notification.permission === 'granted' ? ' Avisos del navegador: activados' : Notification.permission === 'denied' ? ' Avisos bloqueados en el navegador' : ' Activar avisos del navegador'); };
+    pinta();
+    b.onclick = async () => { pitido(); if(!ok) return; if(Notification.permission === 'default'){ try{ await Notification.requestPermission(); }catch(_){} }
+      pinta(); if(Notification.permission === 'granted'){ try{ new Notification('Avisos activados', { body:'Te avisaré aunque estés en otra pestaña.' }); }catch(_){} toast('Avisos activados: también suenan con la app abierta'); }
+      else if(Notification.permission === 'denied') toast('Están bloqueados: actívalos en los ajustes del navegador para esta web'); };
+  }
   $('#s-save').onclick = async () => {
     const val = id => { const el = $(id); return el && !el.disabled ? el.value.trim() : null; };
     const lista = id => val(id) === null ? null : val(id).split('\n').map(x => x.trim()).filter(Boolean);
