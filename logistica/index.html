@@ -530,7 +530,7 @@ const pasoTxt = (e, k) => k === 'transito' ? (esRec(e) ? 'Recogida' : esExt(e) ?
 const labelDe = e => e.estado === 'transito' ? (esRec(e) ? 'En camino' : esExt(e) ? 'Expedido' : e.asig && e.asig.modo === 'valija' ? 'En la valija' : 'En tránsito') : e.estado === 'entregado' && esStock(e) ? 'Almacenado' : ESTADOS[e.estado].label;
 const PASOS = {
   transito:  { titulo:e => esRec(e) ? 'Pedir la recogida a ' + (e.asig.trans || 'el transportista') : esExt(e) ? 'Expedir con ' + (e.asig.trans || 'el transportista') : e.asig.modo === 'valija' ? 'Cargar en la valija' : 'Dar salida',
-               texto:e => esRec(e) ? `Pide a ${e.asig.trans} que lo recoja en ${donde(e.origen)}. Al confirmar se genera el nº de expedición para ponerlo como referencia en ${e.asig.trans}.` : esExt(e) ? `Prepara el paquete en ${donde(e.origen)}. Al confirmar se genera el nº de expedición para ponerlo como referencia en ${e.asig.trans} y pegar su etiqueta.` : e.asig.modo === 'valija' ? `Pulsa cuando el paquete salga de ${donde(e.origen)} en la valija.` : `Pulsa cuando el paquete salga de ${donde(e.origen)}.`,
+               texto:e => esRec(e) ? `Pide a ${e.asig.trans} que lo recoja en ${donde(e.origen)}. Al confirmar se genera el nº de expedición, se copia y se abre la web de ${e.asig.trans} para pedir la recogida con esa referencia.` : esExt(e) ? `Prepara el paquete en ${donde(e.origen)}. Al confirmar se genera el nº de expedición, se copia y se abre la web de ${e.asig.trans} para crear el envío con esa referencia.` : e.asig.modo === 'valija' ? `Pulsa cuando el paquete salga de ${donde(e.origen)} en la valija.` : `Pulsa cuando el paquete salga de ${donde(e.origen)}.`,
                boton:e => esRec(e) ? 'Recogida pedida' : esExt(e) ? 'Confirmar expedición' : e.asig.modo === 'valija' ? 'Cargado en la valija' : 'Confirmar salida' },
   recibido:  { titulo:() => 'Recibir en destino',       texto:e => `Pulsa cuando el paquete llegue a ${donde(e.destino)}.`,                   boton:() => 'Confirmar llegada' },
   entregado: { titulo:e => esStock(e) ? 'Dar entrada en almacén' : esExt(e) ? 'Confirmar la entrega' : 'Entregar al destinatario',
@@ -1606,6 +1606,9 @@ async function vFicha(id, nuevo){
         if(sig && sig.drawn()) ev.firma = sig.data();
       }
       const b = $('#a-go'); b.disabled = true; b.textContent = 'Guardando…';
+      // Con transportista: se abre ya su web (en el mismo toque, para que el navegador no la bloquee) y se copia el EXP
+      const web = necesitaExp ? (transDe(e.asig.trans) || {}).web : '';
+      let win = null; if(web){ try{ win = window.open('', '_blank'); if(win) win.document.write('<p style="font:16px system-ui;padding:24px">Abriendo ' + esc(e.asig.trans) + '…</p>'); }catch(_){ win = null; } }
       try{
         if(necesitaExp && !e.expedicion){ ev.expedicion = extra.expedicion = await Store.nextExp(); }
         await Store.update(e.id, cur => {
@@ -1613,8 +1616,12 @@ async function vFicha(id, nuevo){
           Object.assign(cur, extra); cur.historial.push(ev); cur.estado = nx; cur.actualizado = ev.ts; return cur;
         });
         if(navigator.vibrate) navigator.vibrate(60);
-        toast('✓ ' + pasoTxt(e, nx));
-      }catch(err){ alert(err.message); }
+        const exp = extra.expedicion || e.expedicion;
+        let copiado = false;
+        if(exp){ try{ await navigator.clipboard.writeText(exp); copiado = true; }catch(_){} }
+        if(win){ try{ win.location.href = web; }catch(_){} }
+        toast('✓ ' + pasoTxt(e, nx) + (exp ? ' · ' + exp + (copiado ? ' copiado: pégalo como referencia en ' + e.asig.trans : '') : ''));
+      }catch(err){ if(win) try{ win.close(); }catch(_){} alert(err.message); }
       vFicha(e.id);
     };
   }
