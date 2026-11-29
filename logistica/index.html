@@ -1140,7 +1140,7 @@ function vNuevo(ed = null){
   F.onsubmit = async ev => {
     ev.preventDefault(); const b = $('#go'); b.disabled = true; b.textContent = ed ? 'Guardando…' : 'Enviando…';
     const f = Object.fromEntries(new FormData(ev.target)), d = leer(f);
-    if(d.origen.externo && d.destino.externo){ alert('Si sale de una empresa de fuera, el destino tiene que ser de la empresa (y al revés).'); b.disabled = false; b.innerHTML = ed ? icon('check') + ' Guardar cambios' : icon('printer') + ' Solicitar envío'; return; }
+    // De fuera a fuera (p. ej. proveedor → taller) está permitido: lo gestiona Logística de principio a fin
     if(ed){
       try{
         const ts = Date.now();
@@ -1373,14 +1373,14 @@ async function vFicha(id, nuevo){
       ${h.receptor && h.receptor !== 'Almacén' ? `<div class="t">Lo recogió <b style="color:var(--ink);font-size:13px">${esc(h.receptor)}</b></div>` : ''}
       ${h.nota ? `<div class="t">“${esc(h.nota)}”</div>` : ''}
       ${h.firma ? `<img src="${h.firma}" alt="Firma">` : ''}</div></li>`).join('');
-  const sinEtq = esStock(e) && esRec(e);   // recogida que entra directa en almacén: no hace falta etiqueta
+  const sinEtq = esRec(e) && (esStock(e) || esExt(e));   // entra directa en almacén, o va de fuera a fuera: no hace falta etiqueta   // recogida que entra directa en almacén: no hace falta etiqueta
   const etqOpen = !sinEtq && e.estado !== 'entregado' && (nuevo || antesDeSalir(e));
   $('#app').innerHTML = `
     <a class="back" href="#/${alm ? 'envios' : 'mis'}">${icon('back')} ${alm ? 'Envíos' : 'Mis envíos'}</a>
-    ${nuevo ? (alm ? `<div class="ok-banner"><span class="ic">${icon('check')}</span><div>Envío solicitado. ${e.asig ? 'Transporte: ' + esc(textoAsig(e)) + '.' : 'Queda pendiente de que Logística asigne el transporte.'} ${esStock(e) && esRec(e) ? 'Cuando llegue, dale entrada en almacén desde esta ficha.' : esRec(e) ? 'Cuando llegue al almacén, imprime la etiqueta y pégala.' : 'Imprime la etiqueta y pégala en el paquete.'}</div></div>`
+    ${nuevo ? (alm ? `<div class="ok-banner"><span class="ic">${icon('check')}</span><div>Envío solicitado. ${e.asig ? 'Transporte: ' + esc(textoAsig(e)) + '.' : 'Queda pendiente de que Logística asigne el transporte.'} ${esRec(e) && esExt(e) ? 'Va directo de una empresa de fuera a otra: Logística pide la recogida y confirma la entrega.' : esStock(e) && esRec(e) ? 'Cuando llegue, dale entrada en almacén desde esta ficha.' : esRec(e) ? 'Cuando llegue al almacén, imprime la etiqueta y pégala.' : 'Imprime la etiqueta y pégala en el paquete.'}</div></div>`
       : `<div class="card created"><div class="h"><span>${icon('check')}</span>Envío solicitado</div>
           <p style="margin:12px 0 0">Tu código de seguimiento:</p><div class="code-big">${esc(e.id)}</div>
-          <p style="margin:0 0 10px;font-size:14px">${e.asig ? 'Irá por ' + esc(textoAsig(e)) + '. ' : 'Logística decidirá cómo se envía. '}${esRec(e) ? 'Logística pedirá la recogida. Aquí verás cuándo llega al almacén.' : 'Apunta el código en el paquete (o imprime la etiqueta) y bájalo al almacén.'}</p>
+          <p style="margin:0 0 10px;font-size:14px">${e.asig ? 'Irá por ' + esc(textoAsig(e)) + '. ' : 'Logística decidirá cómo se envía. '}${esRec(e) && esExt(e) ? 'Logística pedirá la recogida. Aquí verás cuándo se entrega.' : esRec(e) ? 'Logística pedirá la recogida. Aquí verás cuándo llega al almacén.' : 'Apunta el código en el paquete (o imprime la etiqueta) y bájalo al almacén.'}</p>
           <div style="display:flex;gap:10px;align-items:center;background:#fff;border-radius:12px;padding:10px 12px;font-size:14px;color:var(--ink)"><span style="color:#ca8a04">${icon('star')}</span><div><b>Ya está en «Mis envíos».</b> Ahí verás cuándo sale, cuándo llega y cuándo se entrega.</div></div>
           <a class="btn" href="#/mis" style="margin-top:10px;width:100%;background:#16a34a">${icon('star')} Ver Mis envíos</a></div>`) : ''}
     <div class="card hero" style="--c:${col(e.estado)}">
@@ -1399,7 +1399,7 @@ async function vFicha(id, nuevo){
     ${nuevo ? '' : accion}
     <div class="card"><details class="box" ${etqOpen ? 'open' : ''}><summary>Etiqueta${sinEtq ? ' <span class="muted" style="font-weight:400">(no hace falta)</span>' : ''}</summary>
       <div class="etq-wrap">${etiquetaHTML(e)}</div>
-      ${ext ? `<p class="muted" style="margin:10px 0 0;text-align:center">Es la etiqueta interna de seguimiento. Además, el paquete lleva la etiqueta del transportista.</p>` : sinEtq ? `<p class="muted" style="margin:10px 0 0;text-align:center">No hace falta imprimirla: es una entrada en almacén y se identifica por su pedido y albarán. Imprímela solo si el material va a moverse a otro edificio o a una persona.</p>` : esRec(e) ? `<p class="muted" style="margin:10px 0 0;text-align:center">Imprímela cuando el paquete llegue al almacén y pégala para seguirlo hasta la entrega.</p>` : ''}
+      ${ext ? `<p class="muted" style="margin:10px 0 0;text-align:center">Es la etiqueta interna de seguimiento. Además, el paquete lleva la etiqueta del transportista.</p>` : sinEtq && esExt(e) ? `<p class="muted" style="margin:10px 0 0;text-align:center">No hace falta imprimirla: va directo de una empresa de fuera a otra y no pasa por nuestros almacenes.</p>` : sinEtq ? `<p class="muted" style="margin:10px 0 0;text-align:center">No hace falta imprimirla: es una entrada en almacén y se identifica por su pedido y albarán. Imprímela solo si el material va a moverse a otro edificio o a una persona.</p>` : esRec(e) ? `<p class="muted" style="margin:10px 0 0;text-align:center">Imprímela cuando el paquete llegue al almacén y pégala para seguirlo hasta la entrega.</p>` : ''}
       ${e.bultos > 1 ? `<p class="muted" style="margin:10px 0 0;text-align:center">Se imprime una etiqueta por bulto (1/${e.bultos} … ${e.bultos}/${e.bultos}), todas con el mismo QR.</p>` : ''}
       <div class="btns" style="margin-top:14px"><button class="btn" id="b-print">${icon('printer')} ${e.bultos > 1 ? `Imprimir ${e.bultos} etiquetas` : 'Imprimir'}</button><button class="btn sec" id="b-copy">${icon('link')} Copiar enlace</button></div>
       ${urlOk() ? '' : `<div class="warn">${icon('alert')}<div>Estás en una vista previa, no en la web publicada: este QR no funcionará y puede que no se pueda imprimir. Publica la app y ábrela en el navegador, o pon su dirección en Ajustes.</div></div>`}
