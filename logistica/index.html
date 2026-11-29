@@ -1473,6 +1473,9 @@ function bloqueEtiqueta(e){
   else if(e.estado === 'transito' && esDeOrigen(e)) h += `<button class="btn" id="rt-go" style="margin-top:8px;width:100%;background:${col('transito')}">${icon('truck')} Entregado al repartidor de ${T}</button>`;
   return h + '</div>';
 }
+async function guardarSeguimiento(id, v){
+  await Store.update(id, cur => { const h = [...cur.historial].reverse().find(x => x.estado === 'transito'); if(h) h.seguimiento = v; cur.actualizado = Date.now(); return cur; });
+}
 function verAdjunto(d){
   const [meta, b64] = String(d.data).split(','), tipo = (meta.match(/data:([^;]+)/) || [])[1] || 'application/pdf';
   const bin = atob(b64), u8 = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
@@ -1489,6 +1492,8 @@ function bindEtiqueta(e){
     r.onload = async () => {
       const ts = Date.now(), por = porQuien();
       try{
+        const seg = $('#seg-add') ? $('#seg-add').value.trim() : '';
+        if(seg) await guardarSeguimiento(e.id, seg);   // por si escribió el nº y no lo guardó
         await Store.adjSave(e.id, { data:r.result, nombre:f.name, tipo:f.type, ts, por });
         await Store.update(e.id, cur => { cur.etiqueta = { nombre:f.name, ts, por }; cur.actualizado = ts; return cur; });
         toast('✓ Etiqueta subida: el almacén ya la puede imprimir');
@@ -1703,12 +1708,19 @@ async function vFicha(id, nuevo){
   document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { const t = $('#' + b.dataset.copy).innerText; try{ await navigator.clipboard.writeText(t); toast('Dirección copiada'); }catch(_){ prompt('Copia la dirección:', t.replace(/\n/g, ', ')); } });
   bindEtiqueta(e);
   if($('#b-exp')) $('#b-exp').onclick = async () => { try{ await navigator.clipboard.writeText(e.expedicion); toast('Copiado: ' + e.expedicion); }catch(_){ prompt('Copia el nº de expedición:', e.expedicion); } };
-  if($('#seg-save')) $('#seg-save').onclick = async () => {
-    const v = $('#seg-add').value.trim(); if(!v){ $('#seg-add').focus(); return; }
-    try{ await Store.update(e.id, cur => { const h = [...cur.historial].reverse().find(x => x.estado === 'transito'); if(h) h.seguimiento = v; cur.actualizado = Date.now(); return cur; }); toast('Nº de seguimiento guardado'); }
-    catch(err){ alert(err.message); }
-    vFicha(e.id);
-  };
+  if($('#seg-save')){
+    // El nº del transportista se guarda solo: al salir del campo, con Enter o al dejar de escribir (no hace falta pulsar «Guardar nº»)
+    let tSeg, guardado = '';
+    const guarda = async (repinta) => {
+      const v = $('#seg-add') ? $('#seg-add').value.trim() : ''; if(!v || v === guardado) return; guardado = v;
+      try{ await guardarSeguimiento(e.id, v); toast('✓ Nº de ' + e.asig.trans + ' guardado: ' + v); }catch(err){ guardado = ''; alert(err.message); return; }
+      if(repinta) vFicha(e.id);
+    };
+    $('#seg-save').onclick = () => { if(!$('#seg-add').value.trim()){ $('#seg-add').focus(); return; } guarda(true); };
+    $('#seg-add').addEventListener('input', () => { clearTimeout(tSeg); tSeg = setTimeout(() => guarda(false), 1500); });
+    $('#seg-add').addEventListener('blur', () => { clearTimeout(tSeg); guarda(false); });
+    $('#seg-add').addEventListener('keydown', ev => { if(ev.key === 'Enter'){ ev.preventDefault(); clearTimeout(tSeg); guarda(true); } });
+  }
   $('#b-copy').onclick = async () => { try{ await navigator.clipboard.writeText(urlEnvio(e.id)); toast('Enlace copiado'); }catch(_){ prompt('Copia el enlace:', urlEnvio(e.id)); } };
   bindMedidas(e, 'p-bul'); bindMedidas(e, 'a-bul');
   if($('#p-go')){
