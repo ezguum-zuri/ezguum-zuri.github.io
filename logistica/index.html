@@ -532,7 +532,22 @@ const ESTADOS = {
   entregado: { label:'Entregado',              paso:'Entregado',  icon:'userCheck' }
 };
 const pasoTxt = (e, k) => k === 'transito' ? (esRec(e) ? 'Recogida' : esExt(e) ? 'Expedido' : e.asig && e.asig.modo === 'valija' ? 'En valija' : 'Salida') : k === 'entregado' && esStock(e) ? 'Almacenado' : ESTADOS[k].paso;
-const labelDe = e => e.estado === 'transito' ? (esRec(e) ? 'En camino' : esExt(e) ? 'Expedido' : e.asig && e.asig.modo === 'valija' ? 'En la valija' : 'En tránsito') : e.estado === 'entregado' && esStock(e) ? 'Almacenado' : ESTADOS[e.estado].label;
+const labelDe = e => {
+  const tr = e.asig && e.asig.modo === 'transportista';
+  if(e.estado === 'asignado' && tr && e.preparado) return 'Preparado: falta expedir';
+  if(e.estado === 'transito'){
+    if(esRec(e)) return 'En camino';
+    if(esExt(e)){
+      if(e.recogidoTrans) return 'En camino';                 // ya se lo ha llevado el repartidor
+      if(tr && e.etiqueta) return 'Etiqueta lista';           // falta imprimirla y dársela al repartidor
+      if(tr && centralizado(e)) return 'Falta etiqueta';      // Logística lo ha creado en la web, falta subir la etiqueta
+      return 'Expedido';
+    }
+    return e.asig && e.asig.modo === 'valija' ? 'En la valija' : 'En tránsito';
+  }
+  if(e.estado === 'entregado' && esStock(e)) return 'Almacenado';
+  return ESTADOS[e.estado].label;
+};
 const PASOS = {
   transito:  { titulo:e => esRec(e) ? 'Pedir la recogida a ' + (e.asig.trans || 'el transportista') : esExt(e) ? 'Expedir con ' + (e.asig.trans || 'el transportista') : e.asig.modo === 'valija' ? 'Cargar en la valija' : 'Dar salida',
                texto:e => esRec(e) ? `Pide a ${e.asig.trans} que lo recoja en ${donde(e.origen)}. Al confirmar se genera el nº de expedición, se copia y se abre la web de ${e.asig.trans} para pedir la recogida con esa referencia.` : esExt(e) ? `Prepara el paquete en ${donde(e.origen)}. Al confirmar se genera el nº de expedición, se copia y se abre la web de ${e.asig.trans} para crear el envío con esa referencia.` : e.asig.modo === 'valija' ? `Pulsa cuando el paquete salga de ${donde(e.origen)} en la valija.` : `Pulsa cuando el paquete salga de ${donde(e.origen)}.`,
