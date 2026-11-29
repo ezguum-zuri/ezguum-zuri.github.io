@@ -1014,8 +1014,8 @@ function vNuevo(ed = null){
   <form id="f" autocomplete="off">
     <div class="card"><div class="card-t"><span class="num">1</span>¿Desde dónde sale?</div>
       <div class="seg">
-        <label><input type="radio" name="origen" value="int" ${rec ? '' : 'checked'}><span>${icon('building')}De la empresa<small>Un edificio o sede nuestro</small></span></label>
-        <label><input type="radio" name="origen" value="ext" ${rec ? 'checked' : ''}><span>${icon('globe')}De una empresa de fuera<small>Hay que ir a recogerlo</small></span></label>
+        <label><input type="radio" name="origen" value="int" ${rec ? '' : 'checked'}><span>${icon('building')}De la empresa<small>Nuestros almacenes y edificios</small></span></label>
+        <label><input type="radio" name="origen" value="ext" ${rec ? 'checked' : ''}><span>${icon('globe')}De una empresa de fuera<small>Proveedor, taller, cliente… (hay que recogerlo)</small></span></label>
       </div>
       <div id="o-int" ${rec ? 'hidden' : ''}>
         ${chipsPuesto('o')}
@@ -1043,8 +1043,8 @@ function vNuevo(ed = null){
     </div>
     <div class="card"><div class="card-t"><span class="num">2</span>¿Para quién es?</div>
       <div class="seg">
-        <label><input type="radio" name="ambito" value="int" ${ext ? '' : 'checked'}><span>${icon('building')}Dentro de la empresa<small>Otro edificio o sede</small></span></label>
-        <label><input type="radio" name="ambito" value="ext" ${ext ? 'checked' : ''}><span>${icon('globe')}Fuera de la empresa<small>Cliente, proveedor…</small></span></label>
+        <label><input type="radio" name="ambito" value="int" ${ext ? '' : 'checked'}><span>${icon('building')}Dentro de la empresa<small>Nuestros almacenes y edificios</small></span></label>
+        <label><input type="radio" name="ambito" value="ext" ${ext ? 'checked' : ''}><span>${icon('globe')}Fuera de la empresa<small>Cliente, proveedor, taller…</small></span></label>
       </div>
       <div id="d-int" ${ext ? 'hidden' : ''}>
         ${chipsPuesto('d')}
