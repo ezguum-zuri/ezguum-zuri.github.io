@@ -984,8 +984,10 @@ function autocompletar(F, pre){
                 y:{ empresa:'y_emp', persona:'y_pe', direccion:'y_dir', cp:'y_cp', poblacion:'y_pob', provincia:'y_prov', pais:'y_pais', telefono:'y_tel', horario:'y_hor' } }[pre];
   const pinta = () => {
     const q = norm(inp.value); if(q.length < 2 || !AGENDA || !AGENDA.length){ caja.hidden = true; return; }
-    const l = AGENDA.filter(d => [d.empresa, d.poblacion, d.direccion, d.persona].some(v => norm(v).includes(q)))
-      .sort((a, b) => (norm(b.empresa).startsWith(q) - norm(a.empresa).startsWith(q)) || ((b.usos || 0) - (a.usos || 0))).slice(0, 6);
+    // Solo por el nombre de la empresa: que empiece por lo escrito, o que alguna de sus palabras empiece por ello
+    const empieza = d => norm(d.empresa).startsWith(q), palabra = d => norm(d.empresa).split(/[^a-z0-9]+/).some(w => w.startsWith(q));
+    const l = AGENDA.filter(palabra)
+      .sort((a, b) => (empieza(b) - empieza(a)) || ((b.usos || 0) - (a.usos || 0)) || String(a.empresa).localeCompare(String(b.empresa), 'es')).slice(0, 8);
     if(!l.length){ caja.hidden = true; return; }
     caja.innerHTML = l.map((d, i) => `<button type="button" data-i="${i}"><b>${esc(d.empresa)}</b><small>${esc([d.direccion, [d.cp, d.poblacion].filter(Boolean).join(' '), d.persona].filter(Boolean).join(' · '))}</small></button>`).join('');
     caja.hidden = false;
