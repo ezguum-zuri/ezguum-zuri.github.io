@@ -527,7 +527,7 @@ const esRec = e => !!(e.origen && e.origen.externo);          // recogida en una
 const porTrans = e => esExt(e) || esRec(e);
 const esStock = e => !!(e.destino && e.destino.stock);          // entrada en almacén (pedido), sin persona
 const paraQuien = e => esStock(e) ? 'Almacén' + (e.pedido ? ' · ' + e.pedido : '') : (e.destino.persona || e.destino.empresa || '');
-const ordenDe = e => esExt(e) || e.sinCoste ? ['solicitado','asignado','transito','entregado'] : ['solicitado','asignado','transito','recibido','entregado'];
+const ordenDe = e => esExt(e) ? ['solicitado','asignado','transito','entregado'] : ['solicitado','asignado','transito','recibido','entregado'];
 const sigDe = e => { const o = ordenDe(e), i = o.indexOf(e.estado); return i >= 0 && i < o.length - 1 ? o[i + 1] : null; };
 const ESTADOS = {
   solicitado:{ label:'Por asignar transporte', paso:'Solicitado', icon:'package' },
@@ -554,9 +554,9 @@ const labelDe = e => {
   return ESTADOS[e.estado].label;
 };
 const PASOS = {
-  transito:  { titulo:e => esRec(e) ? 'Pedir la recogida a ' + (e.asig.trans || 'el transportista') : esExt(e) ? 'Expedir con ' + (e.asig.trans || 'el transportista') : e.asig.modo === 'valija' ? 'Cargar en la valija' : 'Dar salida',
-               texto:e => esRec(e) ? `Pide a ${e.asig.trans} que lo recoja en ${donde(e.origen)}. Al confirmar se genera el nº de expedición, se copia y se abre la web de ${e.asig.trans} para pedir la recogida con esa referencia.` : esExt(e) ? `Prepara el paquete en ${donde(e.origen)}. Al confirmar se genera el nº de expedición, se copia y se abre la web de ${e.asig.trans} para crear el envío con esa referencia.` : e.asig.modo === 'valija' ? `Pulsa cuando el paquete salga de ${donde(e.origen)} en la valija.` : `Pulsa cuando el paquete salga de ${donde(e.origen)}.`,
-               boton:e => esRec(e) ? 'Recogida pedida' : esExt(e) ? 'Confirmar expedición' : e.asig.modo === 'valija' ? 'Cargado en la valija' : 'Confirmar salida' },
+  transito:  { titulo:e => e.sinCoste ? 'Se lo lleva una persona' : esRec(e) ? 'Pedir la recogida a ' + (e.asig.trans || 'el transportista') : esExt(e) ? 'Expedir con ' + (e.asig.trans || 'el transportista') : e.asig.modo === 'valija' ? 'Cargar en la valija' : 'Dar salida',
+               texto:e => e.sinCoste ? `Pulsa cuando la persona se lleve el paquete de ${donde(e.origen)}. Lo cerrará ${donde(e.destino)} al recibirlo.` : esRec(e) ? `Pide a ${e.asig.trans} que lo recoja en ${donde(e.origen)}. Al confirmar se genera el nº de expedición, se copia y se abre la web de ${e.asig.trans} para pedir la recogida con esa referencia.` : esExt(e) ? `Prepara el paquete en ${donde(e.origen)}. Al confirmar se genera el nº de expedición, se copia y se abre la web de ${e.asig.trans} para crear el envío con esa referencia.` : e.asig.modo === 'valija' ? `Pulsa cuando el paquete salga de ${donde(e.origen)} en la valija.` : `Pulsa cuando el paquete salga de ${donde(e.origen)}.`,
+               boton:e => e.sinCoste ? 'Se lo ha llevado' : esRec(e) ? 'Recogida pedida' : esExt(e) ? 'Confirmar expedición' : e.asig.modo === 'valija' ? 'Cargado en la valija' : 'Confirmar salida' },
   recibido:  { titulo:() => 'Recibir en destino',       texto:e => `Pulsa cuando el paquete llegue a ${donde(e.destino)}.`,                   boton:() => 'Confirmar llegada' },
   entregado: { titulo:e => esStock(e) ? 'Dar entrada en almacén' : esExt(e) ? 'Confirmar la entrega' : 'Entregar al destinatario',
                texto:e => esStock(e) ? `Registra la entrada del pedido ${e.pedido || ''} en ${donde(e.destino)}.` : esExt(e) ? `Cuando el transportista lo haya entregado a ${e.destino.empresa || e.destino.persona}.` : `Entrega el paquete a ${e.destino.persona}. Puede firmar en la pantalla.`,
@@ -842,7 +842,8 @@ const esSalidaTrans = e => conTrans(e) && !esRec(e);   // sale de un almacén nu
 const puedePreparar = e => e.estado === 'asignado' && centralizado(e) && esSalidaTrans(e) && !e.preparado && (rol() === 'admin' || (rol() === 'almacen' && enPuesto(e.origen, miPuesto())));
 function puedePaso(e, nx){
   const r = rol(); if(r === 'admin') return true;
-  if(e.sinCoste) return creados().includes(e.id) || (r === 'almacen' && (esLogistica() || enPuesto(e.origen, miPuesto()) || enPuesto(e.destino, miPuesto())));
+  // Sin coste (en mano): la salida la marca quien lo pidió o el almacén de origen; la llegada y la entrega, solo destino (como cualquier envío interno)
+  if(e.sinCoste && nx === 'transito') return creados().includes(e.id) || (r === 'almacen' && (esLogistica() || enPuesto(e.origen, miPuesto())));
   if(r !== 'almacen') return false;
   if(nx === 'transito' && centralizado(e)) return esLogistica();
   if(nx === 'transito') return esRec(e) ? esLogistica() || enPuesto(e.destino, miPuesto()) : enPuesto(e.origen, miPuesto());   // la recogida la pide Logística o el almacén que la va a recibir
