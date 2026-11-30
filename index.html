@@ -282,19 +282,6 @@ input.pin:not(:placeholder-shown){-webkit-text-security:disc;text-security:disc;
 .pu-head span{font-size:13px;font-weight:600;color:#334155}
 
 /* ---- Logística ---- */
-/* Casillas y botones de selección más marcados (mejor contraste en pantallas de PC) */
-:root{--edge:#b8c2d0}
-input,select,textarea{border-color:var(--edge)}
-input:hover,select:hover,textarea:hover{border-color:#94a3b8}
-input:focus,select:focus,textarea:focus{border-color:var(--pri)}
-input::placeholder,textarea::placeholder{color:#94a3b8}
-.chip{border:1.5px solid var(--edge);box-shadow:none}
-.chip:hover{border-color:#94a3b8;background:#f8fafc}
-.chip.on,.chip.on:hover{background:var(--ink);border-color:var(--ink);color:#fff}
-.pill span,.prio span,.seg span,.checks label,.pill-b{border-color:var(--edge)}
-.pill span:hover,.prio span:hover,.seg span:hover,.checks label:hover,.pill-b:hover{border-color:#94a3b8}
-.pill input:checked+span{border-color:var(--ink)}
-.seg input:checked+span{border-color:var(--pri)}
 .cpf{display:flex;flex-direction:column;gap:4px;margin-top:6px}
 .cpf button{display:grid;grid-template-columns:78px 1fr 18px;align-items:center;gap:8px;text-align:left;background:var(--soft);border:1px solid transparent;border-radius:9px;padding:7px 9px;font:inherit;font-size:14px;color:inherit;cursor:pointer}
 .cpf button:hover{border-color:var(--pri);background:var(--pri-soft)}
@@ -404,6 +391,20 @@ input::placeholder,textarea::placeholder{color:#94a3b8}
   #etiqueta-print.a4 .etq{break-after:auto;page-break-after:auto;break-inside:avoid;page-break-inside:avoid;margin:0 auto 6mm;border:1px dashed #999}
   .etq{border:none;box-shadow:none}
 }
+/* Casillas y botones de selección más marcados (mejor contraste en pantallas de PC) */
+:root{--edge:#b8c2d0}
+input,select,textarea{border-color:var(--edge)}
+input:hover,select:hover,textarea:hover{border-color:#94a3b8}
+input:focus,select:focus,textarea:focus{border-color:var(--pri)}
+input::placeholder,textarea::placeholder{color:#94a3b8}
+.chip{border:1.5px solid var(--edge);box-shadow:none}
+.chip:hover{border-color:#94a3b8;background:#f8fafc}
+.chip.on,.chip.on:hover{background:var(--ink);border-color:var(--ink);color:#fff}
+.pill span,.prio span,.seg span,.checks label,.pill-b{border-color:var(--edge)}
+.pill span:hover,.prio span:hover,.seg span:hover,.checks label:hover,.pill-b:hover{border-color:#94a3b8}
+.pill input:checked+span{border-color:var(--ink)}
+.stepperN{border-color:var(--edge)}
+.seg input:checked+span{border-color:var(--pri)}
 </style>
 <style id="page-style">@page{size:100mm 70mm;margin:0}</style>
 </head>
