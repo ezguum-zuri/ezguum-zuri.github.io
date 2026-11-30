@@ -299,7 +299,8 @@ input.pin:not(:placeholder-shown){-webkit-text-security:disc;text-security:disc;
 @keyframes avIn{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
 .tr-m{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;white-space:nowrap;color:#334155}.tr-m input{width:auto;margin:0}
 .med{display:grid;gap:6px}
-.med-r{display:grid;grid-template-columns:64px 1fr 1fr 1fr;gap:6px;align-items:center}
+.med-r{display:grid;grid-template-columns:64px 1fr 1fr 1fr 1fr;gap:6px;align-items:center}
+.med-h{display:grid;grid-template-columns:64px 1fr 1fr 1fr 1fr;gap:6px;font-size:12px;font-weight:600;color:var(--mute)}
 .med-r span{font-size:13px;color:var(--mute);font-weight:600}
 .med-r input{padding:10px;min-width:0}
 .sug{position:absolute;left:0;right:0;top:100%;z-index:30;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.15);margin-top:4px;overflow:hidden}
@@ -644,7 +645,7 @@ const U = () => cfg.unidadMed === 'cm' ? 'cm' : 'mm';
 const enU = (v, rec, u = U()) => { const n = Number(v) || 0; if(!n) return ''; const mm = rec && rec.mm ? n : n * 10; return u === 'mm' ? Math.round(mm) : Math.round(mm) / 10; };
 const aMM = v => { const n = Number(String(v ?? '').replace(',', '.')) || 0; return n ? Math.round(U() === 'mm' ? n : n * 10) : 0; };
 const medTxt = (x, u = U()) => `${enU(x.l, x, u) || '?'}×${enU(x.a, x, u) || '?'}×${enU(x.h, x, u) || '?'} ${u}`;
-const textoCE = e => { const c = e.carga || {}, m = c.medidas || {}; return [m.l || m.a || m.h ? `${medTxt(m)} por bulto` : '', c.vehiculo, c.cargaO ? 'Carga: ' + c.cargaO : '', c.cargaD ? 'Descarga: ' + c.cargaD : '', c.notas].filter(Boolean).join(' · '); };
+const textoCE = e => { const c = e.carga || {}, m = c.medidas || {}; return [(e.medidas || []).length ? textoMedidas(e) : m.l || m.a || m.h ? `${medTxt(m)} por bulto` : '', c.vehiculo, c.cargaO ? 'Carga: ' + c.cargaO : '', c.cargaD ? 'Descarga: ' + c.cargaD : '', c.notas].filter(Boolean).join(' · '); };
 /* Devuelve { modo, ruta?, trans? } o { manual:'motivo' } */
 function reglas(e){
   const esp = Object.keys(ESPECIAL).filter(k => (e.especial || []).includes(k));
@@ -1343,7 +1344,7 @@ function vNuevo(ed = null){
       <div class="f" style="margin-bottom:16px">
         <div class="s4"><label class="l">Descripción <i>(opcional)</i></label><input name="desc" value="${esc(ed ? ed.descripcion : '')}" placeholder="Ej.: contratos firmados, 2 tarjetas…"></div>
         <div class="s4"><label class="l">Proyecto, OF o nº de serie <i>(opcional, para la trazabilidad)</i></label><input name="traz" value="${esc(ed ? ed.trazabilidad || '' : '')}" placeholder="Ej.: OF-24518 · armario S/N 1234"></div>
-        <div class="s2"><label class="l">Bultos</label><div class="stepperN"><button type="button" data-d="-1">−</button><input name="bultos" type="number" min="1" value="${ed ? ed.bultos : 1}" inputmode="numeric"><button type="button" data-d="1">+</button></div></div>
+        <div class="s2"><label class="l">Bultos</label><div class="stepperN"><button type="button" data-d="-1">−</button><input name="bultos" id="n-bul" type="number" min="1" value="${ed ? ed.bultos : 1}" inputmode="numeric"><button type="button" data-d="1">+</button></div></div>
         <div class="s2"><label class="l">Peso aproximado <i>(kg, opcional)</i></label><input name="peso" type="number" min="0" step="0.1" inputmode="decimal" value="${esc(ed && ed.peso ? ed.peso : '')}" placeholder="Ej.: 2,5"></div>
       </div>
       <label class="l">Prioridad</label>
@@ -1355,19 +1356,15 @@ function vNuevo(ed = null){
       <label class="l">¿Lleva algo especial? <i>(si marcas algo, lo revisa Logística)</i></label>
       <div class="checks" style="margin-bottom:12px">${Object.entries(ESPECIAL).map(([k, t]) => `<label><input type="checkbox" name="esp" value="${k}" ${ed && (ed.especial || []).includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div>
       <div class="ce-box" id="ce-w" hidden>
-        <label class="l">Medidas de cada bulto <i>(${U()}: largo × ancho × alto)</i></label>
-        <div class="f" style="margin-bottom:12px">
-          <div><input name="ce_l" type="number" min="0" step="any" inputmode="decimal" value="${esc(enU(cm.l, cm))}" placeholder="Largo"></div>
-          <div><input name="ce_a" type="number" min="0" step="any" inputmode="decimal" value="${esc(enU(cm.a, cm))}" placeholder="Ancho"></div>
-          <div><input name="ce_h" type="number" min="0" step="any" inputmode="decimal" value="${esc(enU(cm.h, cm))}" placeholder="Alto"></div>
-        </div>
+        <label class="l">Medidas de cada bulto <i>(una fila por bulto; el peso de cada uno es opcional)</i></label>
+        <div id="med-n-bul" class="med" style="margin-bottom:6px"></div><p class="muted" style="margin:0 0 12px;font-size:13px" id="med-n-n-bul"></p>
         <div class="f" style="margin-bottom:12px">
           <div class="s4"><label class="l">Transporte que hace falta</label><select name="ce_v">${optL(VEHICULOS, ce.vehiculo || VEHICULOS[0])}</select></div>
           <div class="s2"><label class="l">¿Cómo se carga en origen?</label><select name="ce_o">${optL(MEDIOS, ce.cargaO || 'No lo sé')}</select></div>
           <div class="s2"><label class="l">¿Cómo se descarga en destino?</label><select name="ce_d">${optL(MEDIOS, ce.cargaD || 'No lo sé')}</select></div>
           <div class="s4"><label class="l">Notas para Logística <i>(opcional)</i></label><input name="ce_n" value="${esc(ce.notas || '')}" placeholder="Ej.: armario de pie, no tumbar; acceso a obra con camión pequeño"></div>
         </div>
-        <p class="muted" style="margin:0">El peso es obligatorio. Logística elige camión, grupaje o transitario y lo asigna a mano.</p>
+        <p class="muted" style="margin:0">Hace falta el peso: el total arriba o el de cada bulto (si dejas el total vacío, se suma solo). Logística elige camión, grupaje o transitario y lo asigna a mano.</p>
       </div>
       <details class="more"><summary>Cambiar fecha y hora</summary><div style="margin-top:10px"><input name="fecha" type="datetime-local" value="${now.toISOString().slice(0,16)}"></div></details>
     </div>
@@ -1407,7 +1404,8 @@ function vNuevo(ed = null){
   document.querySelectorAll('[data-port]').forEach(b => b.onclick = () => { F.llevadopor.value = b.dataset.port; marcaPort(); });
   F.llevadopor.addEventListener('input', marcaPort); marcaPort(); pintaAmbito();
   const chkCE = F.querySelector('input[name=esp][value=carga]');
-  const pintaCE = () => { const on = chkCE.checked; $('#ce-w').hidden = !on; F.peso.required = on; ['ce_l','ce_a','ce_h'].forEach(n => F[n].required = on); };
+  bindMedidas(ed && (ed.medidas || []).length ? ed : { medidas: ce.medidas ? [ce.medidas] : [] }, 'n-bul');
+  const pintaCE = () => { $('#ce-w').hidden = !chkCE.checked; };
   chkCE.onchange = pintaCE;
   F.querySelectorAll('input[name=tipo]').forEach(r => r.addEventListener('change', () => { if(r.checked && r.value === 'Armario eléctrico'){ chkCE.checked = true; pintaCE(); } }));
   pintaCE();
@@ -1418,7 +1416,7 @@ function vNuevo(ed = null){
   const marcaPuestos = () => ['o','d'].forEach(k => document.querySelectorAll(`.pq[data-k="${k}"]`).forEach(c => {
     const P = parsePuesto(c.dataset.p); c.classList.toggle('on', norm(F[k + '_se'].value) === norm(P.se) && norm(F[k + '_ed'].value) === norm(P.ed) && norm(F[k + '_pu'].value) === norm(P.pu)); }));
   ['o_se','o_ed','d_se','d_ed'].forEach(n => F[n].addEventListener('input', () => { F[n[0] + '_pu'].value = ''; marcaPuestos(); })); marcaPuestos();
-  document.querySelectorAll('.stepperN button').forEach(b => b.onclick = () => { const i = b.parentNode.querySelector('input'); i.value = Math.max(1, (Number(i.value) || 1) + Number(b.dataset.d)); });
+  document.querySelectorAll('.stepperN button').forEach(b => b.onclick = () => { const i = b.parentNode.querySelector('input'); i.value = Math.max(1, (Number(i.value) || 1) + Number(b.dataset.d)); i.dispatchEvent(new Event('input')); });
   const leer = f => {
     const origen = origenTipo() === 'ext'
       ? { externo:true, empresa:f.y_emp.trim(), persona:f.y_pe.trim(), direccion:f.y_dir.trim(), cp:f.y_cp.trim(), poblacion:f.y_pob.trim(), provincia:f.y_prov.trim(), pais:f.y_pais.trim() || 'España', telefono:f.y_tel.trim(), horario:f.y_hor.trim(), referencia:f.y_ref.trim() }
@@ -1432,8 +1430,10 @@ function vNuevo(ed = null){
       unidad:f.unidad, pedido:f.pedido.trim(), trazabilidad:(f.traz || '').trim(), entregaMax:f.entmax || '' };
     if(r.especial.includes('carga')){
       const n = x => Number(x) || '';
-      r.carga = { medidas:{ l:aMM(f.ce_l), a:aMM(f.ce_a), h:aMM(f.ce_h), mm:true }, vehiculo:f.ce_v, cargaO:f.ce_o, cargaD:f.ce_d, notas:(f.ce_n || '').trim() };
-      if(!(ed && ed.preparado)) r.medidas = Array.from({ length:r.bultos }, () => ({ ...r.carga.medidas })).slice(0, 20);
+      const med = leerMedidas('n-bul') || [];
+      r.carga = { medidas:med[0] || {}, vehiculo:f.ce_v, cargaO:f.ce_o, cargaD:f.ce_d, notas:(f.ce_n || '').trim() };
+      if(med.length) r.medidas = med;
+      const suma = med.reduce((t, x) => t + (x.kg || 0), 0); if(!r.peso && suma) r.peso = Math.round(suma * 10) / 10;
     } else r.carga = null;
     const sc = ambito() !== 'ext' && origenTipo() !== 'ext' && F.sincoste.checked;
     r.sinCoste = sc; r.llevadoPor = sc ? (f.llevadopor || '').trim() : '';
@@ -1443,6 +1443,11 @@ function vNuevo(ed = null){
   F.onsubmit = async ev => {
     ev.preventDefault(); const b = $('#go'); b.disabled = true; b.textContent = ed ? 'Guardando…' : 'Enviando…';
     const f = Object.fromEntries(new FormData(ev.target)), d = leer(f);
+    if((d.especial || []).includes('carga')){
+      const med = leerMedidas('n-bul') || [], filas = document.querySelectorAll('#med-n-bul .med-r').length;
+      const falta = !med.length || med.length < filas || med.some(x => !x.l || !x.a || !x.h) ? 'Carga especial: pon largo, ancho y alto de cada bulto.' : !d.peso ? 'Carga especial: pon el peso total o el de cada bulto.' : '';
+      if(falta){ alert(falta); b.disabled = false; b.innerHTML = ed ? icon('check') + ' Guardar cambios' : icon('printer') + ' Solicitar envío'; return; }
+    }
     // De fuera a fuera (p. ej. proveedor → taller) está permitido: lo gestiona Logística de principio a fin
     if(ed){
       try{
@@ -1567,23 +1572,23 @@ function faltanMedidas(e, bulId){
 }
 function bindMedidas(e, bulId){
   const box = $('#med-' + bulId), bul = $('#' + bulId); if(!box || !bul) return;
-  let vals = (e.medidas || []).map(x => ({ l:enU(x.l, x), a:enU(x.a, x), h:enU(x.h, x) }));
-  const leer = () => [...box.querySelectorAll('.med-r')].forEach((r, i) => { vals[i] = { l:r.querySelector('.m-l').value, a:r.querySelector('.m-a').value, h:r.querySelector('.m-h').value }; });
+  let vals = (e.medidas || []).map(x => ({ l:enU(x.l, x), a:enU(x.a, x), h:enU(x.h, x), kg:x.kg || '' }));
+  const leer = () => [...box.querySelectorAll('.med-r')].forEach((r, i) => { vals[i] = { l:r.querySelector('.m-l').value, a:r.querySelector('.m-a').value, h:r.querySelector('.m-h').value, kg:r.querySelector('.m-k').value }; });
   const pinta = () => {
     leer();
     const n = Math.max(1, Number(bul.value) || 1), filas = Math.min(n, MAX_FILAS_MED);
-    box.innerHTML = Array.from({ length:filas }, (_, i) => { const v = vals[i] || {};
-      return `<div class="med-r"><span>${filas === 1 && n > 1 ? 'Todos' : 'Bulto ' + (i + 1)}</span><input class="m-l" type="number" min="0" inputmode="decimal" placeholder="Largo" value="${esc(v.l || '')}"><input class="m-a" type="number" min="0" inputmode="decimal" placeholder="Ancho" value="${esc(v.a || '')}"><input class="m-h" type="number" min="0" inputmode="decimal" placeholder="Alto" value="${esc(v.h || '')}"></div>`; }).join('');
+    box.innerHTML = `<div class="med-h"><span></span><span>Largo (${U()})</span><span>Ancho (${U()})</span><span>Alto (${U()})</span><span>Peso (kg)</span></div>` + Array.from({ length:filas }, (_, i) => { const v = vals[i] || {};
+      return `<div class="med-r"><span>${filas === 1 && n > 1 ? 'Todos' : 'Bulto ' + (i + 1)}</span><input class="m-l" type="number" min="0" inputmode="decimal" placeholder="Largo" value="${esc(v.l || '')}"><input class="m-a" type="number" min="0" inputmode="decimal" placeholder="Ancho" value="${esc(v.a || '')}"><input class="m-h" type="number" min="0" inputmode="decimal" placeholder="Alto" value="${esc(v.h || '')}"><input class="m-k" type="number" min="0" step="any" inputmode="decimal" placeholder="kg" value="${esc(v.kg || '')}"></div>`; }).join('');
     $('#med-n-' + bulId).textContent = n > MAX_FILAS_MED ? `Hay ${n} bultos: rellena los ${MAX_FILAS_MED} primeros o pon la medida más habitual y explícalo en una nota.` : '';
   };
   bul.addEventListener('input', pinta); pinta();
 }
 function leerMedidas(bulId){
   const box = $('#med-' + bulId); if(!box) return null;
-  const l = [...box.querySelectorAll('.med-r')].map(r => ({ l:aMM(r.querySelector('.m-l').value), a:aMM(r.querySelector('.m-a').value), h:aMM(r.querySelector('.m-h').value), mm:true }));
+  const l = [...box.querySelectorAll('.med-r')].map(r => ({ l:aMM(r.querySelector('.m-l').value), a:aMM(r.querySelector('.m-a').value), h:aMM(r.querySelector('.m-h').value), kg:Number(String(r.querySelector('.m-k').value).replace(',', '.')) || 0, mm:true }));
   return l.some(x => x.l || x.a || x.h) ? l : [];
 }
-const textoMedidas = (e, u = U()) => (e.medidas || []).filter(x => x.l || x.a || x.h).map((x, i, arr) => (arr.length > 1 ? `B${i + 1}: ` : '') + medTxt(x, u)).join(' · ');
+const textoMedidas = (e, u = U()) => (e.medidas || []).filter(x => x.l || x.a || x.h).map((x, i, arr) => (arr.length > 1 ? `B${i + 1}: ` : '') + medTxt(x, u) + (x.kg ? ', ' + String(x.kg).replace('.', ',') + ' kg' : '')).join(' · ');
 
 /* ===== Etiqueta del transportista (modo manual: Logística o el almacén la sube y el almacén la imprime) ===== */
 const MAX_ETQ = 850 * 1024;   // Firebase admite ~1 MB por documento
