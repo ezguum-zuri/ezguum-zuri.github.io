@@ -148,6 +148,9 @@ details.more summary::-webkit-details-marker{display:none}
 .badge{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:99px;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--c) 13%,#fff);color:var(--c);white-space:nowrap}
 .badge::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
 .badge.urg{--c:var(--urg)}
+.badge.ce{--c:#c2410c}
+.ce-box{border:1.5px solid #fdba74;background:#fff7ed;border-radius:12px;padding:12px;margin-bottom:12px}
+.ce-box .l{color:#9a3412}
 .stepper{display:grid;grid-template-columns:repeat(var(--n,5),1fr);list-style:none;padding:0;margin:20px 0 4px}
 .stepper li{position:relative;text-align:center;font-size:12px;color:var(--mute);padding:0 2px}
 .stepper li::before{content:"";position:absolute;top:20px;right:50%;width:100%;height:3px;background:var(--line);z-index:0}
@@ -594,7 +597,13 @@ function proximaSalida(r, desde = Date.now()){
 const esNacional = d => !d.pais || ['espana','es','spain'].includes(norm(d.pais));
 const transDe = n => (cfg.transportistas || []).find(t => norm(t.nombre) === norm(n));
 const urlSeguimiento = (trans, n) => { const t = transDe(trans); if(!t || !t.url) return ''; return t.url.includes('{n}') ? t.url.replace('{n}', encodeURIComponent(n || '')) : t.url; };
-const ESPECIAL = { peligrosa:'Mercancía peligrosa', fragil:'Frágil', volumen:'Gran volumen' };
+const ESPECIAL = { carga:'Carga especial (armario, camión)', peligrosa:'Mercancía peligrosa', fragil:'Frágil', volumen:'Gran volumen' };
+/* Carga especial: armarios eléctricos, palés grandes… Siempre la asigna Logística a mano (camión, grupaje, transitario…) */
+const VEHICULOS = ['Lo decide Logística','Camión completo','Grupaje','Camión con pluma / grúa','Furgoneta dedicada','Contenedor / marítimo','Aéreo'];
+const MEDIOS = ['Muelle de carga','Carretilla elevadora','Transpaleta','Grúa puente','Grúa / camión pluma','A mano','No lo sé'];
+const esCE = e => (e.especial || []).includes('carga');
+const fdia = d => d ? new Date(d + 'T12:00').toLocaleDateString('es-ES', { day:'2-digit', month:'2-digit', year:'numeric' }) : '';
+const textoCE = e => { const c = e.carga || {}, m = c.medidas || {}; return [m.l || m.a || m.h ? `${m.l || '?'}×${m.a || '?'}×${m.h || '?'} cm por bulto` : '', c.vehiculo, c.cargaO ? 'Carga: ' + c.cargaO : '', c.cargaD ? 'Descarga: ' + c.cargaD : '', c.notas].filter(Boolean).join(' · '); };
 /* Devuelve { modo, ruta?, trans? } o { manual:'motivo' } */
 function reglas(e){
   const esp = Object.keys(ESPECIAL).filter(k => (e.especial || []).includes(k));
@@ -994,7 +1003,7 @@ function stepper(e){
 }
 const mini = e => { const O = ordenDe(e), idx = O.indexOf(e.estado); return `<div class="mini" style="--c:${col(e.estado)};--n:${O.length}">${O.map((k,i) => `<span class="${i <= idx ? 'on' : ''}"></span>`).join('')}</div>`; };
 const badge = e => `<span class="badge" style="--c:${col(e.estado)}">${labelDe(e)}</span>`;
-const urgB = e => e.prioridad === 'urgente' ? '<span class="badge urg">Urgente</span>' : '';
+const urgB = e => (esCE(e) ? '<span class="badge ce">Carga especial</span>' : '') + (e.prioridad === 'urgente' ? '<span class="badge urg">Urgente</span>' : '');
 const tagAsig = e => e.asig ? `<span class="tag">${icon(iconAsig(e.asig))}${esc(e.asig.modo === 'valija' ? 'Valija' : e.asig.modo === 'transportista' ? e.asig.trans : 'En mano')}</span>` : '';
 const itemHTML = e => `<a class="item ${e.prioridad === 'urgente' && e.estado !== 'entregado' ? 'urg' : ''}" href="#/envio/${encodeURIComponent(e.id)}">
     <div class="r1"><span class="idm">${esc(e.id)}</span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${tagAsig(e)}${urgB(e)}${badge(e)}</span></div>
@@ -1210,7 +1219,9 @@ function vNuevo(ed = null){
   const ext = !!ds.externo;
   const now = new Date(ed ? ed.fecha : Date.now()); now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
   const dl = `<datalist id="edifs">${cfg.edificios.map(e => `<option value="${esc(e)}">`).join('')}</datalist><datalist id="sedes">${(cfg.sedes || []).map(e => `<option value="${esc(e)}">`).join('')}</datalist>`;
-  const tipos = ['Documentos','Material','Muestras','Herramienta','Repuesto','Otro'];
+  const tipos = ['Documentos','Material','Muestras','Herramienta','Repuesto','Armario eléctrico','Otro'];
+  const ce = (ed && ed.carga) || {}, cm = ce.medidas || {};
+  const opts = (l, v) => l.map(x => `<option ${v === x ? 'selected' : ''}>${esc(x)}</option>`).join('');
   const v = (k, d = '') => esc(ext ? (ds[k] ?? d) : d);
   $('#app').innerHTML = `${dl}
   ${ed ? `<a class="back" href="#/envio/${encodeURIComponent(ed.id)}">${icon('back')} ${esc(ed.id)}</a>` : ''}
@@ -1273,6 +1284,7 @@ function vNuevo(ed = null){
           <div><label class="l">País</label><input name="x_pais" value="${v('pais', 'España')}"></div>
           <div class="s2"><label class="l">Teléfono</label><input name="x_tel" value="${v('telefono')}" inputmode="tel"></div>
           <div class="s2"><label class="l">Email <i>(opcional)</i></label><input name="x_mail" value="${v('email')}" inputmode="email"></div>
+          <div class="s4"><label class="l">Horario de entrega <i>(opcional)</i></label><input name="x_hor" value="${v('horario')}" placeholder="Ej.: de 8 a 14 h, con cita previa"></div>
         </div>
       </div>
     </div>
@@ -1281,6 +1293,7 @@ function vNuevo(ed = null){
       <div class="pills" style="margin-bottom:16px">${tipos.map((t,i) => `<label class="pill"><input type="radio" name="tipo" value="${t}" ${(ed ? ed.tipo === t : i === 0) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
       <div class="f" style="margin-bottom:16px">
         <div class="s4"><label class="l">Descripción <i>(opcional)</i></label><input name="desc" value="${esc(ed ? ed.descripcion : '')}" placeholder="Ej.: contratos firmados, 2 tarjetas…"></div>
+        <div class="s4"><label class="l">Proyecto, OF o nº de serie <i>(opcional, para la trazabilidad)</i></label><input name="traz" value="${esc(ed ? ed.trazabilidad || '' : '')}" placeholder="Ej.: OF-24518 · armario S/N 1234"></div>
         <div class="s2"><label class="l">Bultos</label><div class="stepperN"><button type="button" data-d="-1">−</button><input name="bultos" type="number" min="1" value="${ed ? ed.bultos : 1}" inputmode="numeric"><button type="button" data-d="1">+</button></div></div>
         <div class="s2"><label class="l">Peso aproximado <i>(kg, opcional)</i></label><input name="peso" type="number" min="0" step="0.1" inputmode="decimal" value="${esc(ed && ed.peso ? ed.peso : '')}" placeholder="Ej.: 2,5"></div>
       </div>
@@ -1289,8 +1302,24 @@ function vNuevo(ed = null){
         <label><input type="radio" name="prio" value="normal" ${ed && ed.prioridad === 'urgente' ? '' : 'checked'}><span>${icon('clock')} Normal</span></label>
         <label><input type="radio" name="prio" value="urgente" ${ed && ed.prioridad === 'urgente' ? 'checked' : ''}><span>${icon('flame')} Urgente</span></label>
       </div>
+      <div class="f" style="margin-bottom:14px"><div class="s2"><label class="l">Entregar como tarde el <i>(opcional)</i></label><input name="entmax" type="date" value="${esc(ed ? ed.entregaMax || '' : '')}"></div></div>
       <label class="l">¿Lleva algo especial? <i>(si marcas algo, lo revisa Logística)</i></label>
       <div class="checks" style="margin-bottom:12px">${Object.entries(ESPECIAL).map(([k, t]) => `<label><input type="checkbox" name="esp" value="${k}" ${ed && (ed.especial || []).includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+      <div class="ce-box" id="ce-w" hidden>
+        <label class="l">Medidas de cada bulto <i>(cm: largo × ancho × alto)</i></label>
+        <div class="f" style="margin-bottom:12px">
+          <div><input name="ce_l" type="number" min="0" inputmode="numeric" value="${esc(cm.l || '')}" placeholder="Largo"></div>
+          <div><input name="ce_a" type="number" min="0" inputmode="numeric" value="${esc(cm.a || '')}" placeholder="Ancho"></div>
+          <div><input name="ce_h" type="number" min="0" inputmode="numeric" value="${esc(cm.h || '')}" placeholder="Alto"></div>
+        </div>
+        <div class="f" style="margin-bottom:12px">
+          <div class="s4"><label class="l">Transporte que hace falta</label><select name="ce_v">${opts(VEHICULOS, ce.vehiculo || VEHICULOS[0])}</select></div>
+          <div class="s2"><label class="l">¿Cómo se carga en origen?</label><select name="ce_o">${opts(MEDIOS, ce.cargaO || 'No lo sé')}</select></div>
+          <div class="s2"><label class="l">¿Cómo se descarga en destino?</label><select name="ce_d">${opts(MEDIOS, ce.cargaD || 'No lo sé')}</select></div>
+          <div class="s4"><label class="l">Notas para Logística <i>(opcional)</i></label><input name="ce_n" value="${esc(ce.notas || '')}" placeholder="Ej.: armario de pie, no tumbar; acceso a obra con camión pequeño"></div>
+        </div>
+        <p class="muted" style="margin:0">El peso es obligatorio. Logística elige camión, grupaje o transitario y lo asigna a mano.</p>
+      </div>
       <details class="more"><summary>Cambiar fecha y hora</summary><div style="margin-top:10px"><input name="fecha" type="datetime-local" value="${now.toISOString().slice(0,16)}"></div></details>
     </div>
     <div class="card"><div class="card-t"><span class="num">4</span>¿A quién se factura?</div>
@@ -1328,6 +1357,11 @@ function vNuevo(ed = null){
   const marcaPort = () => document.querySelectorAll('[data-port]').forEach(b => b.classList.toggle('on', norm(b.dataset.port) === norm(F.llevadopor.value)));
   document.querySelectorAll('[data-port]').forEach(b => b.onclick = () => { F.llevadopor.value = b.dataset.port; marcaPort(); });
   F.llevadopor.addEventListener('input', marcaPort); marcaPort(); pintaAmbito();
+  const chkCE = F.querySelector('input[name=esp][value=carga]');
+  const pintaCE = () => { const on = chkCE.checked; $('#ce-w').hidden = !on; F.peso.required = on; ['ce_l','ce_a','ce_h'].forEach(n => F[n].required = on); };
+  chkCE.onchange = pintaCE;
+  F.querySelectorAll('input[name=tipo]').forEach(r => r.addEventListener('change', () => { if(r.checked && r.value === 'Armario eléctrico'){ chkCE.checked = true; pintaCE(); } }));
+  pintaCE();
   document.querySelectorAll('.pq').forEach(c => c.onclick = () => {
     const P = parsePuesto(c.dataset.p), k = c.dataset.k;
     F[k + '_se'].value = P.se; F[k + '_ed'].value = P.ed; F[k + '_pu'].value = P.pu; marcaPuestos();
@@ -1341,12 +1375,17 @@ function vNuevo(ed = null){
       ? { externo:true, empresa:f.y_emp.trim(), persona:f.y_pe.trim(), direccion:f.y_dir.trim(), cp:f.y_cp.trim(), poblacion:f.y_pob.trim(), provincia:f.y_prov.trim(), pais:f.y_pais.trim() || 'España', telefono:f.y_tel.trim(), horario:f.y_hor.trim(), referencia:f.y_ref.trim() }
       : { sede:f.o_se.trim(), edificio:f.o_ed.trim(), punto:f.o_pu || '', planta:f.o_pl.trim(), persona:f.o_pe.trim() };
     const destino = ambito() === 'ext'
-      ? { externo:true, empresa:f.x_emp.trim(), persona:f.x_pe.trim(), direccion:f.x_dir.trim(), cp:f.x_cp.trim(), poblacion:f.x_pob.trim(), provincia:f.x_prov.trim(), pais:f.x_pais.trim() || 'España', telefono:f.x_tel.trim(), email:f.x_mail.trim() }
+      ? { externo:true, empresa:f.x_emp.trim(), persona:f.x_pe.trim(), direccion:f.x_dir.trim(), cp:f.x_cp.trim(), poblacion:f.x_pob.trim(), provincia:f.x_prov.trim(), pais:f.x_pais.trim() || 'España', telefono:f.x_tel.trim(), email:f.x_mail.trim(), horario:(f.x_hor || '').trim() }
       : f.dtipo === 'stock' ? { sede:f.d_se.trim(), edificio:f.d_ed.trim(), punto:f.d_pu || '', planta:f.d_pl.trim(), persona:'', stock:true }
       : { sede:f.d_se.trim(), edificio:f.d_ed.trim(), punto:f.d_pu || '', planta:f.d_pl.trim(), persona:f.d_pe.trim() };
     const r = { origen, destino, tipo:f.tipo, descripcion:f.desc.trim(), bultos:Number(f.bultos) || 1, peso:Number(String(f.peso).replace(',', '.')) || 0,
       prioridad:f.prio, especial:[...F.querySelectorAll('input[name=esp]:checked')].map(c => c.value),
-      unidad:f.unidad, pedido:f.pedido.trim() };
+      unidad:f.unidad, pedido:f.pedido.trim(), trazabilidad:(f.traz || '').trim(), entregaMax:f.entmax || '' };
+    if(r.especial.includes('carga')){
+      const n = x => Number(x) || '';
+      r.carga = { medidas:{ l:n(f.ce_l), a:n(f.ce_a), h:n(f.ce_h) }, vehiculo:f.ce_v, cargaO:f.ce_o, cargaD:f.ce_d, notas:(f.ce_n || '').trim() };
+      if(!(ed && ed.preparado)) r.medidas = Array.from({ length:r.bultos }, () => ({ ...r.carga.medidas })).slice(0, 20);
+    } else r.carga = null;
     const sc = ambito() !== 'ext' && origenTipo() !== 'ext' && F.sincoste.checked;
     r.sinCoste = sc; r.llevadoPor = sc ? (f.llevadopor || '').trim() : '';
     if(sc){ r.unidad = ''; r.pedido = ''; }
@@ -1413,13 +1452,13 @@ function etiquetaHTML(e, n = 1){
     <div class="etq-info">
       <div class="etq-emp">${esc(cfg.empresa)} · ${esRec(e) ? 'Recogida' : esExt(e) ? 'Envío externo' : 'Envío interno'}</div>
       <div class="etq-idr"><span class="etq-id">${esc(e.id)}</span></div>
-      ${e.prioridad === 'urgente' ? '<div class="etq-urg">URGENTE</div>' : ''}
+      ${e.prioridad === 'urgente' ? '<div class="etq-urg">URGENTE</div>' : ''}${esCE(e) ? '<div class="etq-urg">CARGA ESPECIAL</div>' : ''}
       <div class="etq-modo">${e.asig ? esc(e.asig.modo === 'valija' ? 'VALIJA' : e.asig.modo === 'transportista' ? e.asig.trans.toUpperCase() : 'EN MANO') : 'TRANSPORTE: LO ASIGNA LOGÍSTICA'}</div>
       <div class="etq-l">PARA</div>
       <div class="etq-dest">${esExt(e) ? `${esc(e.destino.empresa)}${e.destino.persona ? ' · ' + esc(e.destino.persona) : ''}<br><span style="font-size:8.5pt;font-weight:400">${esc(dirExt(e.destino))}</span>` : `${esc(esStock(e) ? 'ALMACÉN' + (e.pedido ? ' · ' + e.pedido : '') : e.destino.persona)}<br>${esc(lugar(e.destino))}`}</div>
       <div class="etq-l">DE</div>
       <div>${esc(e.origen.persona)} · ${esc(lugar(e.origen))}</div>
-      <div class="etq-desc">${esc(e.tipo)}${e.descripcion ? ' – ' + esc(e.descripcion) : ''} · ${e.bultos} bulto${e.bultos > 1 ? 's' : ''} · ${fmt(e.fecha)}</div>
+      <div class="etq-desc">${esc(e.tipo)}${e.descripcion ? ' – ' + esc(e.descripcion) : ''}${e.trazabilidad ? ' · ' + esc(e.trazabilidad) : ''} · ${e.bultos} bulto${e.bultos > 1 ? 's' : ''}${e.peso ? ' · ' + String(e.peso).replace('.', ',') + ' kg' : ''} · ${fmt(e.fecha)}</div>
     </div></div>
     ${bar ? `<div class="etq-bar">${bar}<span>${esc(codBarras(e.id))}</span></div>` : ''}</div>`;
 }
@@ -1563,6 +1602,7 @@ function bloqueDirs(e){
   const abrir = web && ['asignado','transito'].includes(e.estado) && puedePaso(e, 'transito') ? `<a class="btn" href="${esc(web)}" target="_blank" rel="noopener" style="padding:8px 14px;font-size:14px">${icon('link')} Abrir ${esc(e.asig.trans)}</a>` : '';
   return `<div class="modo" style="display:block;background:var(--soft)"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:14px;font-weight:700">Datos para ${esc(e.asig.trans)}</span>${abrir}</div>
     <div style="font-size:14px;margin-top:6px"><span style="font-weight:700">${e.bultos} bulto${e.bultos === 1 ? '' : 's'}</span>${e.peso ? ' · ' + String(e.peso).replace('.', ',') + ' kg' : ''}${textoMedidas(e) ? ' · ' + esc(textoMedidas(e)) : ''}${e.preparado ? ` <span class="muted">· preparado por ${esc(e.preparado.por)}</span>` : ''}</div>
+    ${esCE(e) ? `<div style="font-size:14px;margin-top:6px;color:#9a3412"><b>Carga especial:</b> ${esc(textoCE(e))}</div>` : ''}${e.entregaMax ? `<div style="font-size:14px;margin-top:4px"><b>Entregar como tarde:</b> ${fdia(e.entregaMax)}</div>` : ''}
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">${caja(esRec(e) ? 'Recoger en' : 'Remitente', e.origen, 'dir-o')}${caja(esRec(e) ? 'Entregar en' : 'Destinatario', e.destino, 'dir-d')}</div></div>`;
 }
 function bloqueAsig(e){
@@ -1729,13 +1769,15 @@ async function vFicha(id, nuevo){
     <div class="card"><div class="card-t">Historial</div><ul class="tl">${hist}</ul></div>
     <div class="card"><details class="box"><summary>Detalles</summary><dl class="kv">
       <dt>Origen</dt><dd>${esc(lugar(e.origen))}<br><span class="muted">${esc(e.origen.persona)}${e.origen.telefono ? ' · ' + esc(e.origen.telefono) : ''}${e.origen.horario ? ' · ' + esc(e.origen.horario) : ''}</span>${e.origen.referencia ? `<br><span class="muted">Ref. ${esc(e.origen.referencia)}</span>` : ''}</dd>
-      <dt>Destino</dt><dd>${esc(lugar(dest))}<br><span class="muted">${esc(dest.persona || '')}${dest.telefono ? ' · ' + esc(dest.telefono) : ''}${dest.email ? ' · ' + esc(dest.email) : ''}</span></dd>
+      <dt>Destino</dt><dd>${esc(lugar(dest))}<br><span class="muted">${esc(dest.persona || '')}${dest.telefono ? ' · ' + esc(dest.telefono) : ''}${dest.email ? ' · ' + esc(dest.email) : ''}${dest.horario ? ' · ' + esc(dest.horario) : ''}</span></dd>
       <dt>Transporte</dt><dd>${esc(textoAsig(e))}</dd>
       <dt>Factura a</dt><dd>${esc(e.unidad || '—')}${e.pedido ? ' · ' + esc(e.pedido) : porTrans(e) ? ' · <b style="color:var(--urg)">falta el pedido o asunto</b>' : ''}${e.facturado ? `<br><span class="muted">Incluido en la facturación de ${esc(e.facturado)}</span>` : ''}</dd>
       <dt>Contenido</dt><dd>${esc(e.tipo)}${e.descripcion ? ' – ' + esc(e.descripcion) : ''}</dd>
       <dt>Bultos</dt><dd>${e.bultos}${e.peso ? ' · ' + String(e.peso).replace('.', ',') + ' kg' : ''}${textoMedidas(e) ? '<br><span class="muted">' + esc(textoMedidas(e)) + '</span>' : ''}</dd>
-      ${(e.especial || []).length ? `<dt>Especial</dt><dd>${e.especial.map(k => esc(ESPECIAL[k] || k)).join(', ')}</dd>` : ''}
+      ${e.trazabilidad ? `<dt>Proyecto / OF</dt><dd>${esc(e.trazabilidad)}</dd>` : ''}
+      ${(e.especial || []).length ? `<dt>Especial</dt><dd>${e.especial.map(k => esc(ESPECIAL[k] || k)).join(', ')}${esCE(e) && textoCE(e) ? '<br><span class="muted">' + esc(textoCE(e)) + '</span>' : ''}</dd>` : ''}
       <dt>Prioridad</dt><dd>${e.prioridad === 'urgente' ? 'Urgente' : 'Normal'}</dd>
+      ${e.entregaMax ? `<dt>Entregar antes de</dt><dd>${fdia(e.entregaMax)}</dd>` : ''}
       <dt>Fecha</dt><dd>${fmt(e.fecha)}</dd>
       ${e.modificado ? `<dt>Modificado</dt><dd>${fmt(e.modificado)}</dd>` : ''}
     </dl></details></div>`;
@@ -1891,9 +1933,9 @@ async function vLista(){
 }
 function exportCSV(l){
   const f = ts => ts ? fmt(ts) : '';
-  const cols = ['ID','Nº expedición','Unidad de negocio','Pedido / asunto','Estado','Prioridad','Fecha','Origen sede','Origen edificio','Origen planta','Envía','Destino','Destino dirección','Recibe','Transporte','Asignado por','Nº seguimiento','Tipo','Descripción','Bultos','Peso kg','Salida','Salida por','Recibido','Recibido por','Entregado','Entregado a'];
+  const cols = ['ID','Nº expedición','Unidad de negocio','Pedido / asunto','Estado','Prioridad','Fecha','Origen sede','Origen edificio','Origen planta','Envía','Destino','Destino dirección','Recibe','Transporte','Asignado por','Nº seguimiento','Tipo','Descripción','Bultos','Peso kg','Proyecto / OF / serie','Entregar antes de','Carga especial','Salida','Salida por','Recibido','Recibido por','Entregado','Entregado a'];
   const rows = l.map(e => { const t = ultimo(e,'transito'), r = ultimo(e,'recibido'), d = ultimo(e,'entregado');
-    return [e.id, e.expedicion || '', e.unidad || '', e.pedido || '', labelDe(e), e.prioridad, f(e.fecha), esRec(e) ? donde(e.origen) : e.origen.sede || '', esRec(e) ? dirExt(e.origen) : e.origen.edificio, e.origen.planta || '', e.origen.persona, donde(e.destino), esExt(e) ? dirExt(e.destino) : lugar(e.destino), e.destino.persona, textoAsig(e), e.asig ? (e.asig.auto ? 'Reglas' : e.asig.por) : '', t.seguimiento || '', e.tipo, e.descripcion, e.bultos, e.peso ? String(e.peso).replace('.', ',') : '', f(t.ts), t.por || '', f(r.ts), r.por || '', f(d.ts), d.receptor || '']; });
+    return [e.id, e.expedicion || '', e.unidad || '', e.pedido || '', labelDe(e), e.prioridad, f(e.fecha), esRec(e) ? donde(e.origen) : e.origen.sede || '', esRec(e) ? dirExt(e.origen) : e.origen.edificio, e.origen.planta || '', e.origen.persona, donde(e.destino), esExt(e) ? dirExt(e.destino) : lugar(e.destino), e.destino.persona, textoAsig(e), e.asig ? (e.asig.auto ? 'Reglas' : e.asig.por) : '', t.seguimiento || '', e.tipo, e.descripcion, e.bultos, e.peso ? String(e.peso).replace('.', ',') : '', e.trazabilidad || '', fdia(e.entregaMax), esCE(e) ? textoCE(e) || 'Sí' : '', f(t.ts), t.por || '', f(r.ts), r.por || '', f(d.ts), d.receptor || '']; });
   const csv = '﻿' + [cols, ...rows].map(r => r.map(v => '"' + String(v ?? '').replace(/"/g,'""') + '"').join(';')).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'}));
   a.download = 'logistica-' + new Date().toISOString().slice(0,10) + '.csv'; a.click();
@@ -2459,7 +2501,7 @@ function cardReglas(){
     <div class="checks" style="margin-top:14px"><label><input type="checkbox" id="rg-urg" ${cfg.manualUrgInt ? 'checked' : ''}> Los urgentes internos los asigna Logística a mano</label></div>
   </div>
   <div class="card"><div class="card-t">${icon('truck')} Reglas para envíos fuera de la empresa</div>
-    <p class="muted" style="margin:-6px 0 12px">Se mira de arriba abajo y se aplica la primera que encaja. Si ninguna encaja, o el envío lleva algo especial (peligroso, frágil, gran volumen), lo asigna Logística a mano.</p>
+    <p class="muted" style="margin:-6px 0 12px">Se mira de arriba abajo y se aplica la primera que encaja. Si ninguna encaja, o el envío lleva algo especial (carga especial, peligroso, frágil, gran volumen), lo asigna Logística a mano.</p>
     <div class="rule-row hd" style="display:grid"><span>Destino</span><span>Prioridad</span><span>Peso hasta (kg)</span><span>Transportista</span><span></span></div>
     <div id="rg-list">${(cfg.reglas || []).map(filaRegla).join('')}</div>
     <button type="button" class="btn ghost" id="rg-add" style="width:100%;margin-top:4px">${icon('plus')} Añadir regla</button>
