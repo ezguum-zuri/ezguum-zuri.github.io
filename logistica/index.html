@@ -87,7 +87,7 @@ main{max-width:980px;margin:0 auto;padding:18px}
 /* ---- Formularios ---- */
 .f{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
 .f .s2{grid-column:span 2}.f .s4{grid-column:1/-1}
-@media(max-width:620px){.car-row{grid-template-columns:1fr 44px}.car-row .tr-u,.car-row .tr-w,.car-row .tr-m{grid-column:1/-1}.f{grid-template-columns:1fr 1fr}.f .s2,.f .s4{grid-column:1/-1}}
+@media(max-width:620px){.car-row{grid-template-columns:1fr 44px}.car-row .tr-u,.car-row .tr-w,.car-row .tr-us,.car-row .tr-m{grid-column:1/-1}.f{grid-template-columns:1fr 1fr}.f .s2,.f .s4{grid-column:1/-1}}
 label.l{display:block;font-size:14px;font-weight:700;color:var(--ink);margin:0 0 6px}
 label.l i{font-style:normal;font-weight:400;color:var(--mute)}
 input,select,textarea{width:100%;padding:13px 14px;border:1.5px solid var(--line);border-radius:12px;font:inherit;font-size:16px;background:#fff;color:var(--ink);outline:none;transition:border-color .15s,box-shadow .15s}
@@ -282,6 +282,13 @@ input.pin:not(:placeholder-shown){-webkit-text-security:disc;text-security:disc;
 .pu-head span{font-size:13px;font-weight:600;color:#334155}
 
 /* ---- Logística ---- */
+.cpf{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.cpf button{display:grid;grid-template-columns:78px 1fr 18px;align-items:center;gap:8px;text-align:left;background:var(--soft);border:1px solid transparent;border-radius:9px;padding:7px 9px;font:inherit;font-size:14px;color:inherit;cursor:pointer}
+.cpf button:hover{border-color:var(--pri);background:var(--pri-soft)}
+.cpf button.ok{border-color:var(--c-entregado);background:#ecfdf5}
+.cpf small{color:var(--mute);font-size:12px;font-weight:600}
+.cpf span{min-width:0;overflow-wrap:anywhere}
+.cpf svg.i{width:15px;height:15px;color:var(--mute)}
 [hidden]{display:none!important}
 .pill-b{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;color:inherit}
 .pill-b.on{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -319,7 +326,7 @@ input.pin:not(:placeholder-shown){-webkit-text-security:disc;text-security:disc;
 .checks input{width:auto;padding:0;margin:0}
 .rule-row{display:grid;grid-template-columns:1fr 1fr .8fr 1fr 44px;gap:8px;margin-bottom:8px;align-items:center}
 .ruta-row{display:grid;grid-template-columns:1fr 1fr .8fr .7fr 44px;gap:8px;margin-bottom:8px;align-items:center}
-.car-row{display:grid;grid-template-columns:.6fr 1.4fr 1.4fr auto 44px;gap:8px;margin-bottom:8px;align-items:center}
+.car-row{display:grid;grid-template-columns:.6fr 1.2fr 1.2fr .9fr auto 44px;gap:8px;margin-bottom:8px;align-items:center}
 .rule-row>*,.ruta-row>*,.car-row>*{min-width:0}
 .rule-row input,.rule-row select,.ruta-row input,.ruta-row select,.car-row input{padding:12px 10px}
 .rule-row .x,.ruta-row .x,.car-row .x{padding:12px 0}
@@ -384,6 +391,20 @@ input.pin:not(:placeholder-shown){-webkit-text-security:disc;text-security:disc;
   #etiqueta-print.a4 .etq{break-after:auto;page-break-after:auto;break-inside:avoid;page-break-inside:avoid;margin:0 auto 6mm;border:1px dashed #999}
   .etq{border:none;box-shadow:none}
 }
+/* Casillas y botones de selección más marcados (mejor contraste en pantallas de PC) */
+:root{--edge:#b8c2d0}
+input,select,textarea{border-color:var(--edge)}
+input:hover,select:hover,textarea:hover{border-color:#94a3b8}
+input:focus,select:focus,textarea:focus{border-color:var(--pri)}
+input::placeholder,textarea::placeholder{color:#94a3b8}
+.chip{border:1.5px solid var(--edge);box-shadow:none}
+.chip:hover{border-color:#94a3b8;background:#f8fafc}
+.chip.on,.chip.on:hover{background:var(--ink);border-color:var(--ink);color:#fff}
+.pill span,.prio span,.seg span,.checks label,.pill-b{border-color:var(--edge)}
+.pill span:hover,.prio span:hover,.seg span:hover,.checks label:hover,.pill-b:hover{border-color:#94a3b8}
+.pill input:checked+span{border-color:var(--ink)}
+.stepperN{border-color:var(--edge)}
+.seg input:checked+span{border-color:var(--pri)}
 </style>
 <style id="page-style">@page{size:100mm 70mm;margin:0}</style>
 </head>
@@ -547,7 +568,7 @@ const labelDe = e => {
     if(esRec(e)) return 'En camino';
     if(esExt(e)){
       if(e.recogidoTrans) return 'En camino';                 // ya se lo ha llevado el repartidor
-      if(tr && e.etiqueta) return 'Etiqueta lista';           // falta imprimirla y dársela al repartidor
+      if(tr && e.etiqueta) return e.etqImpresa ? 'Etiqueta impresa' : 'Etiqueta lista';           // falta imprimirla y dársela al repartidor
       if(tr && centralizado(e)) return 'Falta etiqueta';      // Logística lo ha creado en la web, falta subir la etiqueta
       return 'Expedido';
     }
@@ -856,7 +877,7 @@ function puedePaso(e, nx){
   if(r !== 'almacen') return false;
   if(nx === 'transito' && centralizado(e)) return esLogistica();
   if(nx === 'transito') return esRec(e) ? esLogistica() || enPuesto(e.destino, miPuesto()) : enPuesto(e.origen, miPuesto());   // la recogida la pide Logística o el almacén que la va a recibir
-  if(esExt(e)) return esLogistica() || enPuesto(e.origen, miPuesto());   // la entrega fuera la confirma Logística o el almacén que lo expidió
+  if(esExt(e)) return esLogistica() || (!centralizado(e) && enPuesto(e.origen, miPuesto()));   // la entrega fuera la confirma Logística o el almacén que lo expidió
   return enPuesto(e.destino, miPuesto());
 }
 const misIds = () => LS.get('log_mis', []);
@@ -1083,7 +1104,7 @@ function pintaPendientes(todos){
   const box = $('#pend'); if(!box) return;
   const hoy0 = new Date(); hoy0.setHours(0, 0, 0, 0);
   const llegados = todos.filter(e => e.estado === 'recibido');
-  const enCamino = todos.filter(e => e.estado === 'transito' && porTrans(e) && e.asig && e.asig.modo === 'transportista');
+  const enCamino = todos.filter(e => e.estado === 'transito' && porTrans(e) && e.asig && e.asig.modo === 'transportista' && (esRec(e) || !!e.recogidoTrans || !esDeOrigen(e) || esLogistica()) && (esRec(e) || puedePaso(e, 'entregado') || esLogistica()));
   const valija = todos.filter(e => e.estado === 'transito' && e.asig && e.asig.modo === 'valija' && (esLogistica() || enPuesto(e.destino, miPuesto())));
   const hechosHoy = todos.filter(e => e.estado === 'entregado' && (ultimo(e, 'entregado').ts || 0) >= hoy0.getTime());
   const porGestionar = todos.filter(e => e.estado === 'asignado' && conTrans(e) && puedePaso(e, 'transito') && (!centralizado(e) || esRec(e) || e.preparado));
@@ -1108,9 +1129,9 @@ function pintaPendientes(todos){
     <p class="muted" style="margin:-6px 0 6px">Ya están creados en la web del transportista: sube su etiqueta para que el almacén la imprima.</p>
     ${faltaEtq.map(e => fila(e, esc(e.asig.trans), btnAbrir(e, 'Subir etiqueta'))).join('')}</div>`;
   if(paraRepartidor.length) html += `<div class="card"><div class="card-t">${icon('truck')} Para entregar al transportista <span class="badge" style="--c:${col('transito')}">${paraRepartidor.length}</span></div>
-    <p class="muted" style="margin:-6px 0 6px">Imprime la etiqueta, pégala y pulsa «Entregado» cuando el repartidor se lo lleve.</p>
-    ${paraRepartidor.map(e => fila(e, `${esc(e.asig.trans)} · ${e.etiqueta ? '<b style="color:var(--c-entregado)">etiqueta lista</b>' : '<span style="color:var(--urg)">sin etiqueta todavía</span>'}`,
-      (e.etiqueta ? `<button class="btn" data-etq="${esc(e.id)}" style="padding:8px 12px;font-size:14px">${icon('printer')} Imprimir</button>` : '') + `<button class="btn sec" data-rt="${esc(e.id)}" style="padding:8px 12px;font-size:14px">${icon('check')} Entregado</button>`)).join('')}</div>`;
+    <p class="muted" style="margin:-6px 0 6px">Imprime la etiqueta, pégala y pulsa «Dado al repartidor» cuando se lo lleve. Las ya impresas salen con ✓.</p>
+    ${paraRepartidor.sort((a, b) => !!a.etqImpresa - !!b.etqImpresa).map(e => fila(e, `${esc(e.asig.trans)} · ${!e.etiqueta ? '<span style="color:var(--urg)">sin etiqueta todavía</span>' : e.etqImpresa ? `<b style="color:var(--c-entregado)">✓ impresa ${haceTxt(e.etqImpresa.ts) === 'hoy' ? '' : haceTxt(e.etqImpresa.ts) + ' '}${hora(e.etqImpresa.ts)}</b>` : '<b style="color:var(--c-transito)">etiqueta lista, sin imprimir</b>'}`,
+      (e.etiqueta ? `<button class="btn ${e.etqImpresa ? 'ghost' : ''}" data-etq="${esc(e.id)}" style="padding:8px 12px;font-size:14px">${icon('printer')} ${e.etqImpresa ? 'Reimprimir' : 'Imprimir'}</button>` : '') + `<button class="btn sec" data-rt="${esc(e.id)}" style="padding:8px 12px;font-size:14px">${icon('truck')} Dado al repartidor</button>`)).join('')}</div>`;
   if(porPreparar.length) html += `<div class="card"><div class="card-t">${icon('package')} Por preparar para Logística <span class="badge" style="--c:${col('asignado')}">${porPreparar.length}</span></div>
     ${porPreparar.map(e => fila(e, esc(e.asig.trans), btnAbrir(e, 'Preparar'))).join('')}</div>`;
   if(llegados.length) html += `<div class="card"><div class="card-t">${icon('building')} Ha llegado: falta dar entrada o entregar <span class="badge" style="--c:${col('recibido')}">${llegados.length}</span></div>
@@ -1127,7 +1148,7 @@ function pintaPendientes(todos){
   if(hechosHoy.length) html += `<div class="card"><details class="box"><summary>${icon('check')} Completados hoy (${hechosHoy.length})</summary>
     ${hechosHoy.map(e => fila(e, `${esc(labelDe(e))} a las ${hora(ultimo(e, 'entregado').ts)}`, '')).join('')}</details></div>`;
   box.innerHTML = html;
-  box.querySelectorAll('[data-etq]').forEach(b => b.onclick = async () => { try{ const d = await Store.adjGet(b.dataset.etq); if(d) verAdjunto(d); else toast('No se encuentra la etiqueta'); }catch(err){ alert(err.message); } });
+  box.querySelectorAll('[data-etq]').forEach(b => b.onclick = async () => { await imprimirEtqTrans(b.dataset.etq); vInicio(); });
   box.querySelectorAll('[data-rt]').forEach(b => b.onclick = async () => {
     const e = todos.find(x => x.id === b.dataset.rt);
     if(!e.etiqueta && !confirm('Todavía no hay etiqueta subida en la app. ¿Lo ha recogido igualmente el repartidor?')) return;
@@ -1221,7 +1242,7 @@ function vNuevo(ed = null){
   const dl = `<datalist id="edifs">${cfg.edificios.map(e => `<option value="${esc(e)}">`).join('')}</datalist><datalist id="sedes">${(cfg.sedes || []).map(e => `<option value="${esc(e)}">`).join('')}</datalist>`;
   const tipos = ['Documentos','Material','Muestras','Herramienta','Repuesto','Armario eléctrico','Otro'];
   const ce = (ed && ed.carga) || {}, cm = ce.medidas || {};
-  const opts = (l, v) => l.map(x => `<option ${v === x ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  const optL = (l, v) => l.map(x => `<option ${v === x ? 'selected' : ''}>${esc(x)}</option>`).join('');
   const v = (k, d = '') => esc(ext ? (ds[k] ?? d) : d);
   $('#app').innerHTML = `${dl}
   ${ed ? `<a class="back" href="#/envio/${encodeURIComponent(ed.id)}">${icon('back')} ${esc(ed.id)}</a>` : ''}
@@ -1313,9 +1334,9 @@ function vNuevo(ed = null){
           <div><input name="ce_h" type="number" min="0" inputmode="numeric" value="${esc(cm.h || '')}" placeholder="Alto"></div>
         </div>
         <div class="f" style="margin-bottom:12px">
-          <div class="s4"><label class="l">Transporte que hace falta</label><select name="ce_v">${opts(VEHICULOS, ce.vehiculo || VEHICULOS[0])}</select></div>
-          <div class="s2"><label class="l">¿Cómo se carga en origen?</label><select name="ce_o">${opts(MEDIOS, ce.cargaO || 'No lo sé')}</select></div>
-          <div class="s2"><label class="l">¿Cómo se descarga en destino?</label><select name="ce_d">${opts(MEDIOS, ce.cargaD || 'No lo sé')}</select></div>
+          <div class="s4"><label class="l">Transporte que hace falta</label><select name="ce_v">${optL(VEHICULOS, ce.vehiculo || VEHICULOS[0])}</select></div>
+          <div class="s2"><label class="l">¿Cómo se carga en origen?</label><select name="ce_o">${optL(MEDIOS, ce.cargaO || 'No lo sé')}</select></div>
+          <div class="s2"><label class="l">¿Cómo se descarga en destino?</label><select name="ce_d">${optL(MEDIOS, ce.cargaD || 'No lo sé')}</select></div>
           <div class="s4"><label class="l">Notas para Logística <i>(opcional)</i></label><input name="ce_n" value="${esc(ce.notas || '')}" placeholder="Ej.: armario de pie, no tumbar; acceso a obra con camión pequeño"></div>
         </div>
         <p class="muted" style="margin:0">El peso es obligatorio. Logística elige camión, grupaje o transitario y lo asigna a mano.</p>
@@ -1544,10 +1565,11 @@ function bloqueEtiqueta(e){
   if(!esAlmacen() || !conTrans(e) || esRec(e) || !['transito','entregado'].includes(e.estado)) return '';
   const T = esc(e.asig.trans), et = e.etiqueta, rt = e.recogidoTrans;
   let h = `<div class="modo" style="display:block;background:#f0f9ff"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:14px;font-weight:700">Etiqueta de ${T}</span>
-    ${et ? `<button class="btn" id="etq-ver" style="padding:8px 14px;font-size:14px">${icon('printer')} Imprimir etiqueta</button>` : ''}</div>`;
+    ${et ? `<button class="btn ${e.etqImpresa ? 'ghost' : ''}" id="etq-ver" style="padding:8px 14px;font-size:14px">${icon('printer')} ${e.etqImpresa ? 'Reimprimir' : 'Imprimir etiqueta'}</button>` : ''}</div>`;
   h += et ? `<div style="font-size:13px;color:var(--mute);margin-top:4px">${esc(et.nombre)} · subida por ${esc(et.por)} ${haceTxt(et.ts)} a las ${hora(et.ts)}</div>`
           : `<div style="font-size:14px;margin-top:4px;${gestionaTrans(e) ? '' : 'color:var(--urg)'}">${gestionaTrans(e) ? `Descarga la etiqueta de ${T} (PDF o imagen) y súbela aquí para que el almacén la imprima.` : `Falta que ${centralizado(e) ? 'Logística' : 'quien gestiona ' + T} suba la etiqueta.`}</div>`;
   if(gestionaTrans(e) && e.estado === 'transito') h += `<label class="btn ${et ? 'ghost' : 'sec'}" style="margin-top:8px;padding:8px 14px;font-size:14px;cursor:pointer">${icon('plus')} ${et ? 'Cambiar etiqueta' : 'Subir etiqueta'}<input type="file" id="etq-file" accept="application/pdf,image/*" hidden></label>`;
+  if(et && e.etqImpresa) h += `<div style="font-size:14px;margin-top:6px;color:var(--c-entregado);font-weight:600">✓ Impresa por ${esc(e.etqImpresa.por)} ${haceTxt(e.etqImpresa.ts)} a las ${hora(e.etqImpresa.ts)}${e.etqImpresa.veces > 1 ? ' (' + e.etqImpresa.veces + ' veces)' : ''}</div>`;
   if(rt) h += `<div style="font-size:14px;margin-top:8px">${icon('check')} Entregado al repartidor de ${T} por <b>${esc(rt.por)}</b> ${haceTxt(rt.ts)} a las ${hora(rt.ts)}</div>`;
   else if(e.estado === 'transito' && esDeOrigen(e)) h += `<button class="btn" id="rt-go" style="margin-top:8px;width:100%;background:${col('transito')}">${icon('truck')} Entregado al repartidor de ${T}</button>`;
   return h + '</div>';
@@ -1555,15 +1577,25 @@ function bloqueEtiqueta(e){
 async function guardarSeguimiento(id, v){
   await Store.update(id, cur => { const h = [...cur.historial].reverse().find(x => x.estado === 'transito'); if(h) h.seguimiento = v; cur.actualizado = Date.now(); return cur; });
 }
-function verAdjunto(d){
+/* Abre la etiqueta del transportista para imprimir y apunta que ya se ha impreso (quién y cuándo) */
+async function imprimirEtqTrans(id){
+  let w = null; try{ w = window.open('', '_blank'); if(w) w.document.write('<p style="font:16px system-ui;padding:24px">Abriendo la etiqueta…</p>'); }catch(_){ w = null; }   // se abre en el mismo toque para que no lo bloquee el navegador
+  try{
+    const d = await Store.adjGet(id); if(!d){ if(w) w.close(); toast('No se encuentra la etiqueta'); return; }
+    verAdjunto(d, w);
+    const ts = Date.now(), por = porQuien();
+    await Store.update(id, cur => { cur.etqImpresa = { ts, por, veces:((cur.etqImpresa && cur.etqImpresa.veces) || 0) + 1 }; return cur; });
+  }catch(err){ if(w) try{ w.close(); }catch(_){} alert('No se pudo abrir: ' + err.message); }
+}
+function verAdjunto(d, w){
   const [meta, b64] = String(d.data).split(','), tipo = (meta.match(/data:([^;]+)/) || [])[1] || 'application/pdf';
   const bin = atob(b64), u8 = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   const url = URL.createObjectURL(new Blob([u8], { type:tipo }));
-  const w = window.open(url, '_blank'); if(!w) location.href = url;
+  if(w){ try{ w.location.href = url; return; }catch(_){} }
+  const w2 = window.open(url, '_blank'); if(!w2) toast('El navegador ha bloqueado la ventana: permite las ventanas emergentes para esta web');
 }
 function bindEtiqueta(e){
-  if($('#etq-ver')) $('#etq-ver').onclick = async () => {
-    try{ const d = await Store.adjGet(e.id); if(!d){ toast('No se encuentra la etiqueta'); return; } verAdjunto(d); }catch(err){ alert('No se pudo abrir: ' + err.message); } };
+  if($('#etq-ver')) $('#etq-ver').onclick = async () => { await imprimirEtqTrans(e.id); vFicha(e.id); };
   if($('#etq-file')) $('#etq-file').onchange = ev => {
     const f = ev.target.files[0]; if(!f) return;
     if(f.size > MAX_ETQ){ alert('El archivo es demasiado grande (' + Math.round(f.size / 1024) + ' KB). Máximo 850 KB: descarga la etiqueta en PDF, que ocupa poco.'); return; }
@@ -1590,17 +1622,26 @@ function bindEtiqueta(e){
   };
 }
 
+/* Datos de una dirección por campos, en el orden del formulario del transportista (para copiar uno a uno) */
+function camposDir(o){
+  if(o.externo) return [['C.P.', o.cp], ['Localidad', o.poblacion], ['Dirección', o.direccion], ['Nombre', o.empresa], ['Contacto', o.persona], ['Teléfono', o.telefono], ['Provincia', o.provincia], ['País', o.pais], ['Horario', o.horario]].filter(x => x[1]);
+  const d = dirInterna(o); if(!d) return null;
+  const extra = [o.edificio && !norm(d.direccion).includes(norm(o.edificio)) ? 'Edificio ' + o.edificio : '', o.planta ? 'Planta ' + o.planta : '', o.punto].filter(Boolean).join(', ');
+  return [['C.P.', d.cp], ['Localidad', d.poblacion], ['Dirección', d.direccion + (extra ? ' (' + extra + ')' : '')], ['Nombre', d.empresa || cfg.empresa], ['Contacto', o.persona], ['Teléfono', d.telefono], ['Provincia', d.provincia], ['País', d.pais], ['Horario', d.horario]].filter(x => x[1]);
+}
 function bloqueDirs(e){
   if(!porTrans(e) || !e.asig || e.asig.modo !== 'transportista' || e.estado === 'entregado') return '';
   if(!esAlmacen()) return '';   // el personal que pide el envío no necesita los datos del transportista
   const caja = (tit, o, id) => { const l = lineasDir(o);
     return `<div style="flex:1;min-width:220px;background:#fff;border-radius:12px;padding:10px 12px;border:1px solid var(--line)">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><small style="font-weight:700;color:var(--mute);text-transform:uppercase;font-size:11px;letter-spacing:.04em">${tit}</small>${l ? `<button class="btn ghost" data-copy="${id}" style="padding:6px 10px;font-size:13px">${icon('link')} Copiar</button>` : ''}</div>
-      ${l ? `<div id="${id}" style="font-size:14px;line-height:1.45;margin-top:4px">${l.map(esc).join('<br>')}</div>` : `<div style="font-size:14px;color:var(--urg);margin-top:4px">Falta la dirección completa de ${esc(donde(o))}. Logística la añade en Ajustes → Direcciones de los almacenes.</div>`}</div>`; };
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><small style="font-weight:700;color:var(--mute);text-transform:uppercase;font-size:11px;letter-spacing:.04em">${tit}</small>${l ? `<button class="btn ghost" data-copy="${id}" style="padding:6px 10px;font-size:13px">${icon('link')} Copiar todo</button>` : ''}</div>
+      ${l ? `<div id="${id}" hidden>${l.map(esc).join('\n')}</div><div class="cpf">${camposDir(o).map(([k, v]) => `<button type="button" data-cpv="${esc(v)}" title="Copiar ${esc(k)}"><small>${esc(k)}</small><span>${esc(v)}</span>${icon('link')}</button>`).join('')}</div>` : `<div style="font-size:14px;color:var(--urg);margin-top:4px">Falta la dirección completa de ${esc(donde(o))}. Logística la añade en Ajustes → Direcciones de los almacenes.</div>`}</div>`; };
   const web = (transDe(e.asig.trans) || {}).web;
   // «Abrir» solo para quien crea el envío o pide la recogida (según el ajuste «¿Quién gestiona el transportista?»)
+  const usu = (transDe(e.asig.trans) || {}).usuario;
+  const verUsu = usu && ['asignado','transito'].includes(e.estado) && puedePaso(e, 'transito') ? `<button type="button" class="btn ghost" data-cpv="${esc(usu)}" style="padding:8px 12px;font-size:14px" title="Copiar el usuario de ${esc(e.asig.trans)}">${icon('userCheck')} Usuario: <b style="font-family:ui-monospace,Menlo,monospace;margin-left:4px">${esc(usu)}</b></button>` : '';
   const abrir = web && ['asignado','transito'].includes(e.estado) && puedePaso(e, 'transito') ? `<a class="btn" href="${esc(web)}" target="_blank" rel="noopener" style="padding:8px 14px;font-size:14px">${icon('link')} Abrir ${esc(e.asig.trans)}</a>` : '';
-  return `<div class="modo" style="display:block;background:var(--soft)"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:14px;font-weight:700">Datos para ${esc(e.asig.trans)}</span>${abrir}</div>
+  return `<div class="modo" style="display:block;background:var(--soft)"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:14px;font-weight:700">Datos para ${esc(e.asig.trans)}</span><span style="display:flex;gap:8px;flex-wrap:wrap">${verUsu}${abrir}</span></div>
     <div style="font-size:14px;margin-top:6px"><span style="font-weight:700">${e.bultos} bulto${e.bultos === 1 ? '' : 's'}</span>${e.peso ? ' · ' + String(e.peso).replace('.', ',') + ' kg' : ''}${textoMedidas(e) ? ' · ' + esc(textoMedidas(e)) : ''}${e.preparado ? ` <span class="muted">· preparado por ${esc(e.preparado.por)}</span>` : ''}</div>
     ${esCE(e) ? `<div style="font-size:14px;margin-top:6px;color:#9a3412"><b>Carga especial:</b> ${esc(textoCE(e))}</div>` : ''}${e.entregaMax ? `<div style="font-size:14px;margin-top:4px"><b>Entregar como tarde:</b> ${fdia(e.entregaMax)}</div>` : ''}
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">${caja(esRec(e) ? 'Recoger en' : 'Remitente', e.origen, 'dir-o')}${caja(esRec(e) ? 'Entregar en' : 'Destinatario', e.destino, 'dir-d')}</div></div>`;
@@ -1787,7 +1828,9 @@ async function vFicha(id, nuevo){
   if($('#b-follow')) $('#b-follow').onclick = () => { if(sigo(e.id)){ dejar(e.id); toast('Ya no lo sigues'); } else { seguir(e.id); toast('Lo verás en Mis envíos'); } pintaFollow(); };
   if($('#as-go')) bindAsig(e);
   if(!puede && !$('#as-go')) unsubs.push(Store.watch([e.id], l => { if(l[0] && l[0].actualizado !== e.actualizado){ toast('Estado actualizado: ' + labelDe(l[0])); vFicha(e.id); } }));
-  document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { const t = $('#' + b.dataset.copy).innerText; try{ await navigator.clipboard.writeText(t); toast('Dirección copiada'); }catch(_){ prompt('Copia la dirección:', t.replace(/\n/g, ', ')); } });
+  document.querySelectorAll('[data-cpv]').forEach(b => b.onclick = async () => { const v = b.dataset.cpv;
+    try{ await navigator.clipboard.writeText(v); document.querySelectorAll('.cpf button.ok').forEach(x => x.classList.remove('ok')); b.classList.add('ok'); toast('Copiado: ' + v); }catch(_){ prompt('Copia:', v); } });
+  document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { const t = $('#' + b.dataset.copy).textContent; try{ await navigator.clipboard.writeText(t); toast('Dirección copiada'); }catch(_){ prompt('Copia la dirección:', t.replace(/\n/g, ', ')); } });
   bindEtiqueta(e);
   if($('#b-exp')) $('#b-exp').onclick = async () => { try{ await navigator.clipboard.writeText(e.expedicion); toast('Copiado: ' + e.expedicion); }catch(_){ prompt('Copia el nº de expedición:', e.expedicion); } };
   if($('#seg-save')){
@@ -2470,7 +2513,7 @@ const filaRegla = (r = {}) => `<div class="rule-row"><select class="rg-am w">${o
   <input class="rg-kg" type="number" min="0" step="0.5" value="${esc(r.pesoMax || '')}" placeholder="Sin límite">
   <select class="rg-tr">${opts([...(cfg.transportistas || []).map(t => [t.nombre, t.nombre]), ['Manual','Lo decide Logística']], r.trans || ((cfg.transportistas || [])[0] || {}).nombre)}</select>
   <button type="button" class="btn ghost x" title="Quitar">✕</button></div>`;
-const filaTrans = (t = {}) => `<div class="car-row"><input class="tr-n" value="${esc(t.nombre || '')}" placeholder="Nombre"><input class="tr-u" value="${esc(t.url || '')}" placeholder="Web de seguimiento, con {n} donde va el número"><input class="tr-w" value="${esc(t.web || '')}" placeholder="Web para crear envíos y recogidas"><label class="tr-m" title="Pide medidas de los bultos"><input type="checkbox" ${t.medidas ? 'checked' : ''}> Pide medidas</label><button type="button" class="btn ghost x" title="Quitar">✕</button></div>`;
+const filaTrans = (t = {}) => `<div class="car-row"><input class="tr-n" value="${esc(t.nombre || '')}" placeholder="Nombre"><input class="tr-u" value="${esc(t.url || '')}" placeholder="Web de seguimiento, con {n} donde va el número"><input class="tr-w" value="${esc(t.web || '')}" placeholder="Web para crear envíos y recogidas"><input class="tr-us" value="${esc(t.usuario || '')}" placeholder="Usuario de acceso (opcional)" autocomplete="off"><label class="tr-m" title="Pide medidas de los bultos"><input type="checkbox" ${t.medidas ? 'checked' : ''}> Pide medidas</label><button type="button" class="btn ghost x" title="Quitar">✕</button></div>`;
 function cardReglas(){
   const D = cfg.direcciones || {};
   const dirs = ALMACENES().map(p => { const d = D[p] || {};
@@ -2513,7 +2556,7 @@ function cardReglas(){
       <label><input type="radio" name="gt" value="logistica" ${cfg.gestionTrans === 'logistica' ? 'checked' : ''}><span>Logística<small>El almacén prepara; Logística lo hace en la web</small></span></label>
     </div>
     <p class="muted" style="margin:0 0 14px">Las recogidas: con «Cada almacén» las puede pedir Logística o el almacén que lo recibe; con «Logística», solo Logística.</p>
-    <p class="muted" style="margin:0 0 12px">Por cada transportista: nombre, página de seguimiento y página para crear envíos (sale como botón «Abrir» en la ficha). Si pones <code>{n}</code> en la dirección, se abre directamente con el número del envío. Guarda antes de usarlos en las reglas.</p>
+    <p class="muted" style="margin:0 0 12px">Por cada transportista: nombre, página de seguimiento, página para crear envíos (sale como botón «Abrir» en la ficha) y usuario de acceso (sale con un botón Copiar a quien gestiona el envío). La contraseña no se guarda aquí: la rellena el navegador o el gestor de contraseñas de la empresa; con el servidor de la empresa irá guardada allí. Si pones <code>{n}</code> en la dirección, se abre directamente con el número del envío. Guarda antes de usarlos en las reglas.</p>
     <div id="tr-list">${(cfg.transportistas || []).map(filaTrans).join('')}</div>
     <button type="button" class="btn ghost" id="tr-add" style="width:100%;margin-top:4px">${icon('plus')} Añadir transportista</button>
   </div>`;
@@ -2544,7 +2587,7 @@ function bindReglas(){
 function leerReglas(){
   cfg.rutas = [...document.querySelectorAll('#ru-list .ruta-row')].map(r => ({ id:r.dataset.id, a:r.querySelector('.ru-a').value, b:r.querySelector('.ru-b').value, dias:r.querySelector('.ru-d').value.trim().toUpperCase(), hora:r.querySelector('.ru-h').value.trim() })).filter(r => r.a && r.b && r.a !== r.b);
   cfg.reglas = [...document.querySelectorAll('#rg-list .rule-row')].map(r => ({ ambito:r.querySelector('.rg-am').value, prio:r.querySelector('.rg-pr').value, pesoMax:r.querySelector('.rg-kg').value.trim(), trans:r.querySelector('.rg-tr').value })).filter(r => r.trans);
-  cfg.transportistas = [...document.querySelectorAll('#tr-list .car-row')].map(r => ({ nombre:r.querySelector('.tr-n').value.trim(), url:r.querySelector('.tr-u').value.trim(), web:r.querySelector('.tr-w').value.trim(), medidas:r.querySelector('.tr-m input').checked })).filter(t => t.nombre);
+  cfg.transportistas = [...document.querySelectorAll('#tr-list .car-row')].map(r => ({ nombre:r.querySelector('.tr-n').value.trim(), url:r.querySelector('.tr-u').value.trim(), web:r.querySelector('.tr-w').value.trim(), usuario:r.querySelector('.tr-us').value.trim(), medidas:r.querySelector('.tr-m input').checked })).filter(t => t.nombre);
   cfg.manualUrgInt = $('#rg-urg').checked;
   const gt = document.querySelector('input[name=gt]:checked'); if(gt) cfg.gestionTrans = gt.value;
   if(document.querySelector('[data-dir]')){
