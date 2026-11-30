@@ -1662,49 +1662,71 @@ function bloqueOrden(e){
       <div><label class="l">Hora o franja <i>(opcional)</i></label><input id="ot-hora" value="${esc(o.hora || '')}" placeholder="Ej.: a partir de las 9"></div></div>
     <div style="margin-top:10px"><label class="l">Instrucciones para el transportista <i>(opcional)</i></label><input id="ot-notas" value="${esc(o.notas || '')}" placeholder="Ej.: llamar 1 h antes; descarga con grúa del cliente"></div>
     ${t.email ? '' : `<p class="muted" style="margin:8px 0 0;color:#9a3412">No hay email de ${T}: añádelo en Ajustes → Transportistas para que salga ya puesto.</p>`}
-    <div class="btns" style="margin-top:10px"><button type="button" class="btn" id="ot-pdf">${icon('printer')} 1. Sacar PDF</button><button type="button" class="btn sec" id="ot-mail">${icon('mail')} 2. Enviar por email</button></div>
-    <p class="muted" style="margin:8px 0 0;font-size:13px">En la ventana de imprimir elige «Guardar como PDF». Después pulsa «Enviar por email» y adjunta ese PDF.</p>`;
+    <div class="btns" style="margin-top:10px">${puedeCompartir() ? `<button type="button" class="btn" id="ot-share">${icon('mail')} Enviar con el PDF adjunto</button>` : ''}<button type="button" class="btn ${puedeCompartir() ? 'ghost' : ''}" id="ot-pdf">${icon('download')} Descargar PDF</button><button type="button" class="btn ghost" id="ot-mail">${icon('mail')} Abrir email</button></div>
+    <p class="muted" style="margin:8px 0 0;font-size:13px">${puedeCompartir() ? `«Enviar con el PDF adjunto» abre el menú Compartir: elige <b>Mail</b> y te sale el correo con el PDF ya puesto. El email de ${T} se copia solo: pégalo en «Para».` : 'Descarga el PDF y luego pulsa «Abrir email»: adjunta el PDF desde la carpeta Descargas.'}</p>`;
   if(env) h += `<div style="font-size:14px;margin-top:8px;color:var(--c-entregado);font-weight:600">✓ Email preparado por ${esc(env.por)} ${haceTxt(env.ts)} a las ${hora(env.ts)}${t.email ? ' para ' + esc(t.email) : ''}</div>`;
   else if(!puede) h += `<div style="font-size:14px;margin-top:4px">La manda ${centralizado(e) ? 'Logística' : 'el almacén de ' + esc(donde(e.origen))}.</div>`;
   return h + '</div>';
 }
 const leeOrden = () => ({ recogida:$('#ot-fecha') ? $('#ot-fecha').value : '', hora:$('#ot-hora') ? $('#ot-hora').value.trim() : '', notas:$('#ot-notas') ? $('#ot-notas').value.trim() : '' });
-function ordenHTML(e){
-  const o = e.orden || {}, T = e.asig.trans, dirO = lineasDir(e.origen) || [donde(e.origen)], dirD = lineasDir(e.destino) || [donde(e.destino)];
-  const c = esCE(e) ? (e.carga || {}) : {}, emp = ((esRec(e) ? dirInterna(e.destino) : dirInterna(e.origen)) || {}).empresa || cfg.empresa;
-  const fila = (k, v) => v ? `<tr><th>${esc(k)}</th><td>${v}</td></tr>` : '';
-  return `<div class="ot">
-    <div class="cab"><div><h1>ORDEN DE TRANSPORTE</h1><div style="margin-top:1.5mm">${esc(emp)} · emitida el ${new Date().toLocaleDateString('es-ES')}</div><div style="margin-top:1mm">Transportista: <b>${esc(T)}</b></div></div>
-      <div class="exp"><small>Nº DE EXPEDICIÓN</small><b>${esc(e.expedicion)}</b></div></div>
-    <div class="dos" style="margin-top:5mm">
-      <div class="caja"><small>RECOGER EN</small>${dirO.map(esc).join('<br>')}</div>
-      <div class="caja"><small>ENTREGAR EN</small>${dirD.map(esc).join('<br>')}</div>
-    </div>
-    <h2>Fechas</h2><table>
-      ${fila('Recogida', o.recogida ? fdia(o.recogida) + (o.hora ? ' · ' + esc(o.hora) : '') : 'A convenir' + (o.hora ? ' · ' + esc(o.hora) : ''))}
-      ${fila('Entregar como tarde', e.entregaMax ? '<b>' + fdia(e.entregaMax) + '</b>' : '')}
-    </table>
-    <h2>Mercancía</h2><table>
-      ${fila('Contenido', esc(e.tipo) + (e.descripcion ? ' – ' + esc(e.descripcion) : ''))}
-      ${fila('Bultos', String(e.bultos))}
-      ${fila('Peso total', e.peso ? String(e.peso).replace('.', ',') + ' kg' : '')}
-      ${fila('Medidas', esc(textoMedidas(e)))}
-      ${fila('Vehículo', c.vehiculo && c.vehiculo !== 'Lo decide Logística' ? esc(c.vehiculo) : '')}
-      ${fila('Carga en origen', c.cargaO && c.cargaO !== 'No lo sé' ? esc(c.cargaO) : '')}
-      ${fila('Descarga en destino', c.cargaD && c.cargaD !== 'No lo sé' ? esc(c.cargaD) : '')}
-      ${fila('Proyecto / OF', esc(e.trazabilidad || ''))}
-      ${fila('Observaciones', esc([c.notas, o.notas].filter(Boolean).join(' · ')))}
-    </table>
-    <div class="ot-av">Indiquen el nº de expedición ${esc(e.expedicion)} en el albarán y en la factura. Sin este número no podemos tramitar la factura.</div>
-    <div class="firmas"><div>Entrega (${esc(emp)})</div><div>Conductor y matrícula</div><div>Fecha y hora de recogida</div></div>
-  </div>`;
+/* PDF de la orden, hecho en el propio navegador (no depende de la ventana de imprimir) */
+const JSPDF = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js';
+const cargaPDF = () => window.jspdf ? Promise.resolve() : loadScript(JSPDF);
+const puedeCompartir = () => { try{ return !!(navigator.canShare && navigator.canShare({ files:[new File(['x'], 'x.pdf', { type:'application/pdf' })] })); }catch(_){ return false; } };
+const nombreOrden = e => `Orden de transporte ${e.expedicion} ${e.asig.trans}.pdf`.replace(/[\\/:*?"<>|]/g, '-');
+function ordenPDF(e){
+  const { jsPDF } = window.jspdf, d = new jsPDF({ unit:'mm', format:'a4' });
+  const o = e.orden || {}, T = e.asig.trans, c = esCE(e) ? (e.carga || {}) : {};
+  const emp = ((esRec(e) ? dirInterna(e.destino) : dirInterna(e.origen)) || {}).empresa || cfg.empresa;
+  const L = 15, W = 180, txt = v => String(v ?? '').replace(/→/g, '->').replace(/[✓✕]/g, '');
+  let y = 22;
+  d.setFont('helvetica', 'bold'); d.setFontSize(18); d.text('ORDEN DE TRANSPORTE', L, y);
+  d.setFont('helvetica', 'normal'); d.setFontSize(9.5);
+  d.text(txt(`${emp} · emitida el ${new Date().toLocaleDateString('es-ES')}`), L, y + 7);
+  d.text('Transportista: ', L, y + 12); d.setFont('helvetica', 'bold'); d.text(txt(T), L + d.getTextWidth('Transportista: '), y + 12);
+  d.setLineWidth(.7); d.rect(135, 12, 60, 19);
+  d.setFontSize(7.5); d.text('Nº DE EXPEDICIÓN', 165, 18, { align:'center' });
+  d.setFont('courier', 'bold'); d.setFontSize(15); d.text(txt(e.expedicion), 165, 26.5, { align:'center' });
+  d.setLineWidth(1); d.line(L, 38, L + W, 38);
+  // Recoger / entregar
+  y = 44; const caja = (x, tit, lin) => { d.setFont('helvetica', 'bold'); d.setFontSize(7.5); d.text(tit, x + 3, y + 5);
+    d.setFont('helvetica', 'normal'); d.setFontSize(9.5); let yy = y + 10;
+    lin.forEach(l => d.splitTextToSize(txt(l), 81).forEach(t => { d.text(t, x + 3, yy); yy += 4.4; })); return yy; };
+  const h1 = caja(L, 'RECOGER EN', lineasDir(e.origen) || [donde(e.origen)]), h2 = caja(L + 93, 'ENTREGAR EN', lineasDir(e.destino) || [donde(e.destino)]);
+  const hb = Math.max(h1, h2, y + 34) - y; d.setLineWidth(.3); d.rect(L, y, 87, hb); d.rect(L + 93, y, 87, hb);
+  y += hb + 8;
+  const seccion = t => { d.setFont('helvetica', 'bold'); d.setFontSize(10); d.text(t, L, y); d.setLineWidth(.5); d.line(L, y + 1.5, L + W, y + 1.5); y += 4; };
+  const fila = (k, v, negrita) => { if(!v) return; const ls = d.splitTextToSize(txt(v), W - 50), h = Math.max(7, ls.length * 4.4 + 3);
+    if(y + h > 270){ d.addPage(); y = 20; }
+    d.setFillColor(238, 238, 238); d.setLineWidth(.25); d.rect(L, y, 45, h, 'FD'); d.rect(L + 45, y, W - 45, h);
+    d.setFont('helvetica', 'bold'); d.setFontSize(9.5); d.text(txt(k), L + 2, y + 4.8);
+    d.setFont('helvetica', negrita ? 'bold' : 'normal'); ls.forEach((t, i) => d.text(t, L + 47, y + 4.8 + i * 4.4)); y += h; };
+  seccion('FECHAS');
+  fila('Recogida', (o.recogida ? fdia(o.recogida) : 'A convenir') + (o.hora ? ' · ' + o.hora : ''));
+  fila('Entregar como tarde', e.entregaMax ? fdia(e.entregaMax) : '', true);
+  y += 6; seccion('MERCANCÍA');
+  fila('Contenido', e.tipo + (e.descripcion ? ' – ' + e.descripcion : ''));
+  fila('Bultos', String(e.bultos));
+  fila('Peso total', e.peso ? String(e.peso).replace('.', ',') + ' kg' : '');
+  fila('Medidas', textoMedidas(e));
+  fila('Vehículo', c.vehiculo && c.vehiculo !== 'Lo decide Logística' ? c.vehiculo : '');
+  fila('Carga en origen', c.cargaO && c.cargaO !== 'No lo sé' ? c.cargaO : '');
+  fila('Descarga en destino', c.cargaD && c.cargaD !== 'No lo sé' ? c.cargaD : '');
+  fila('Proyecto / OF', e.trazabilidad || '');
+  fila('Observaciones', [c.notas, o.notas].filter(Boolean).join(' · '));
+  y += 7; if(y > 245){ d.addPage(); y = 20; }
+  d.setFont('helvetica', 'bold'); d.setFontSize(10);
+  const av = d.splitTextToSize(txt(`Indiquen el nº de expedición ${e.expedicion} en el albarán y en la factura. Sin este número no podemos tramitar la factura.`), W - 8);
+  d.setLineWidth(.7); d.rect(L, y, W, av.length * 4.6 + 5); d.setFont('helvetica', 'bold'); d.setFontSize(10); av.forEach((t, i) => d.text(t, L + 4, y + 6 + i * 4.6));
+  y = Math.max(y + av.length * 4.6 + 28, 255); if(y > 285){ d.addPage(); y = 40; }
+  d.setLineWidth(.3); d.setFont('helvetica', 'normal'); d.setFontSize(8.5);
+  [['Entrega (' + emp + ')', L], ['Conductor y matrícula', L + 62], ['Fecha y hora de recogida', L + 124]].forEach(([t, x]) => { d.line(x, y, x + 56, y); d.text(txt(t), x, y + 4); });
+  return d;
 }
-function imprimirOrden(e){
-  const p = $('#etiqueta-print'); p.className = 'a4';
-  $('#page-style').textContent = '@page{size:A4;margin:14mm}';
-  p.innerHTML = ordenHTML(e);
-  const t0 = document.title; document.title = 'Orden de transporte ' + e.expedicion + ' ' + e.asig.trans;   // nombre del PDF al guardarlo
-  setTimeout(() => { window.print(); setTimeout(() => { document.title = t0; pintaModo(); }, 500); }, 150);
+const ficheroOrden = e => new File([ordenPDF(e).output('blob')], nombreOrden(e), { type:'application/pdf' });
+function descargaOrden(e){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(ficheroOrden(e)); a.download = nombreOrden(e);
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 function mailOrden(e){
   const t = transDe(e.asig.trans) || {}, o = e.orden || {};
@@ -1714,10 +1736,24 @@ function mailOrden(e){
 }
 function bindOrden(e){
   if(!$('#ot-pdf')) return;
+  cargaPDF().catch(() => {});   // se carga ya, para que al pulsar el PDF salga al momento
   const guarda = async extra => { const o = leeOrden(), ts = Date.now();
     try{ await Store.update(e.id, cur => { cur.orden = o; Object.assign(cur, extra || {}); cur.actualizado = ts; return cur; }); e.orden = o; Object.assign(e, extra || {}); }catch(err){ alert(err.message); } };
-  $('#ot-pdf').onclick = async () => { e.orden = leeOrden(); imprimirOrden(e); guarda(); };
-  $('#ot-mail').onclick = async () => { e.orden = leeOrden(); location.href = mailOrden(e); await guarda({ ordenEnviada:{ ts:Date.now(), por:porQuien() } }); toast('Se ha abierto el correo: adjunta el PDF de la orden y envíalo'); setTimeout(() => vFicha(e.id), 1200); };
+  const listo = () => { if(window.jspdf) return true; toast('Cargando el generador de PDF… vuelve a pulsar en un momento'); cargaPDF().catch(() => toast('No se pudo cargar el generador de PDF. Revisa la conexión.')); return false; };
+  const enviada = () => ({ ordenEnviada:{ ts:Date.now(), por:porQuien() } });
+  $('#ot-pdf').onclick = () => { e.orden = leeOrden(); if(!listo()) return;
+    try{ descargaOrden(e); toast('PDF descargado: ' + nombreOrden(e)); }catch(err){ alert('No se pudo crear el PDF: ' + err.message); } guarda(); };
+  $('#ot-mail').onclick = async () => { e.orden = leeOrden(); location.href = mailOrden(e); await guarda(enviada()); toast('Correo abierto: adjunta el PDF de la orden y envíalo'); setTimeout(() => vFicha(e.id), 1200); };
+  if($('#ot-share')) $('#ot-share').onclick = () => {
+    e.orden = leeOrden(); if(!listo()) return;
+    const t = transDe(e.asig.trans) || {}, m = decodeURIComponent((mailOrden(e).split('body=')[1] || ''));
+    let f; try{ f = ficheroOrden(e); }catch(err){ alert('No se pudo crear el PDF: ' + err.message); return; }
+    // share() tiene que llamarse en el mismo toque; después se copia el email del transportista
+    navigator.share({ files:[f], title:`Orden de transporte ${e.expedicion}`, text:m }).then(async () => {
+      await guarda(enviada()); toast(t.email ? 'Pega el email de ' + e.asig.trans + ' en «Para» (ya está copiado)' : 'Orden compartida'); setTimeout(() => vFicha(e.id), 2500);
+    }).catch(err => { if(err && err.name !== 'AbortError') alert('No se pudo compartir: ' + err.message); });
+    if(t.email) navigator.clipboard.writeText(t.email).catch(() => {});
+  };
 }
 function bloqueDirs(e){
   if(!porTrans(e) || !e.asig || e.asig.modo !== 'transportista' || e.estado === 'entregado') return '';
