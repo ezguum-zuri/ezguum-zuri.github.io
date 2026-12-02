@@ -325,7 +325,7 @@ input.pin:not(:placeholder-shown){-webkit-text-security:disc;text-security:disc;
 .checks{display:flex;flex-wrap:wrap;gap:8px}
 .checks label{display:flex;gap:7px;align-items:center;background:#fff;padding:9px 12px;border-radius:10px;font-size:14px;cursor:pointer;border:1.5px solid var(--line)}
 .checks input{width:auto;padding:0;margin:0}
-.rule-row{display:grid;grid-template-columns:1fr 1fr .8fr 1fr 44px;gap:8px;margin-bottom:8px;align-items:center}
+.rule-row{display:grid;grid-template-columns:1fr 1fr .7fr .9fr 1fr 44px;gap:8px;margin-bottom:8px;align-items:center}
 .ruta-row{display:grid;grid-template-columns:1fr 1fr .8fr .7fr 44px;gap:8px;margin-bottom:8px;align-items:center}
 .car-row{display:grid;grid-template-columns:.6fr 1.2fr 1.2fr .9fr auto 44px;gap:8px;margin-bottom:8px;align-items:center}
 .car-row .tr-g{grid-column:1/3}.car-row .tr-e{grid-column:3/4}.car-row .tr-o{grid-column:4/6}
@@ -345,8 +345,8 @@ input.pin:not(:placeholder-shown){-webkit-text-security:disc;text-security:disc;
 .hd span{font-size:13px;font-weight:600;color:#334155}
 @media(max-width:620px){
   .rule-row,.ruta-row{grid-template-columns:1fr 1fr 44px;padding-bottom:10px;border-bottom:1px solid var(--line)}
-  .rule-row{grid-template-areas:"am am x" "pr kg kg" "tr tr tr"}
-  .rule-row .rg-am{grid-area:am}.rule-row .rg-pr{grid-area:pr}.rule-row .rg-kg{grid-area:kg}.rule-row .rg-tr{grid-area:tr}.rule-row .x{grid-area:x}
+  .rule-row{grid-template-areas:"am am x" "pr pr pr" "kg po po" "tr tr tr"}
+  .rule-row .rg-am{grid-area:am}.rule-row .rg-pr{grid-area:pr}.rule-row .rg-kg{grid-area:kg}.rule-row .rg-po{grid-area:po}.rule-row .rg-tr{grid-area:tr}.rule-row .x{grid-area:x}
   .ruta-row{grid-template-areas:"a a x" "b b b" "d h h"}
   .ruta-row .ru-a{grid-area:a}.ruta-row .ru-b{grid-area:b}.ruta-row .ru-d{grid-area:d}.ruta-row .ru-h{grid-area:h}.ruta-row .x{grid-area:x}
   .hd{display:none!important}}
@@ -417,6 +417,7 @@ input::placeholder,textarea::placeholder{color:#94a3b8}
 .pill input:checked+span{border-color:var(--ink)}
 .stepperN{border-color:var(--edge)}
 .seg input:checked+span{border-color:var(--pri)}
+.rep{width:100%;border-collapse:collapse;font-size:14px}.rep th,.rep td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}.rep th:first-child,.rep td:first-child{text-align:left;white-space:normal}.rep th{font-size:12px;color:var(--mute);font-weight:700}.rep tr.tot td{font-weight:800;border-top:2px solid var(--ink);border-bottom:0}
 </style>
 <style id="page-style">@page{size:100mm 70mm;margin:0}</style>
 </head>
@@ -657,10 +658,12 @@ function reglas(e){
     return r ? { modo:'valija', ruta:r.id } : { manual:'No hay ruta de valija entre ' + donde(e.origen) + ' y ' + donde(e.destino) };
   }
   const nac = esNacional(esRec(e) ? e.origen : e.destino), kg = Number(e.peso) || 0;
+  // Peso del bulto más pesado: el de cada bulto si se ha puesto; si no, el total repartido entre los bultos
+  const kgB = Math.max(0, ...(e.medidas || []).map(x => Number(x.kg) || 0)) || (kg ? kg / Math.max(1, e.bultos || 1) : 0);
   const r = (cfg.reglas || []).find(x =>
     (x.ambito === 'cualquiera' || (x.ambito === 'nacional') === nac) &&
     (x.prio === 'cualquiera' || x.prio === e.prioridad) &&
-    (!Number(x.pesoMax) || !kg || kg <= Number(x.pesoMax)));
+    (!Number(x.pesoMax) || (kg > 0 && (x.porBulto ? kgB : kg) <= Number(x.pesoMax))));   // sin peso no encaja en una regla con límite
   if(!r) return { manual:'Ninguna regla encaja (' + (nac ? 'nacional' : 'internacional') + (kg ? ', ' + kg + ' kg' : '') + ')' };
   if(norm(r.trans) === 'manual') return { manual:'La regla dice que lo decida Logística' };
   return { modo:'transportista', trans:r.trans };
@@ -1074,7 +1077,7 @@ async function vInicio(){
       <a class="act a1" href="#/nuevo"><span class="ic">${icon('plus')}</span><div><b>Nuevo envío</b><small>${alm ? 'Solicitar e imprimir etiqueta' : 'Te damos un código de seguimiento'}</small></div></a>
       <a class="act a2" href="#/escanear"><span class="ic">${icon(alm ? 'scan' : 'search')}</span><div><b>${alm ? 'Escanear' : 'Consultar'}</b><small>${alm ? 'Actualizar un paquete' : 'Escribe el código del envío'}</small></div></a>
     </div>
-    ${esLogistica() ? `<a class="card info-card" href="#/facturacion" style="text-decoration:none;color:inherit"><span class="ic">${icon('download')}</span><div><b>Facturación</b><p class="muted" style="margin:2px 0 0">Envíos por unidad de negocio y pedido, mes a mes</p></div><span style="margin-left:auto;color:var(--mute)">${icon('arrow')}</span></a>` : ''}
+    ${esLogistica() ? `<a class="card info-card" href="#/facturacion" style="text-decoration:none;color:inherit"><span class="ic">${icon('download')}</span><div><b>Facturación e informes</b><p class="muted" style="margin:2px 0 0">Por mes o año, unidad de negocio y transportista</p></div><span style="margin-left:auto;color:var(--mute)">${icon('arrow')}</span></a>` : ''}
     ${alm ? '<div id="stats" class="stats"></div><div id="pend"></div>' : ''}
     <div class="card"><div class="card-t">Cómo funciona</div>
       <div class="how" style="grid-template-columns:repeat(${pasos.length},1fr)">
@@ -2231,55 +2234,124 @@ async function vValija(){
   });
 }
 
-/* ===== Vista: facturación (Logística) ===== */
+/* ===== Vista: facturación e informes (Logística) ===== */
 /* No hay precios: se reparte por unidad de negocio y pedido, con el nº de seguimiento para cruzar con la factura del transportista. */
-let factMes = '', factTodo = false;
+let F_ = { tipo:'mes', mes:'', anio:'', desde:'', hasta:'', unidad:'', trans:'', todo:false };
 async function vFacturacion(){
   limpiar();
   $('#app').innerHTML = '<div class="empty">Cargando…</div>';
   let todos; try{ todos = await Store.list(); }catch(err){ $('#app').innerHTML = `<div class="card">Error al cargar: ${esc(err.message)}</div>`; return; }
-  const mesDe = e => { const t = ultimo(e, 'transito').ts; return t ? new Date(t).toISOString().slice(0, 7) : ''; };
-  const salidos = todos.filter(e => mesDe(e));
-  const meses = [...new Set(salidos.map(mesDe))].sort().reverse();
-  if(!factMes) factMes = meses[0] || new Date().toISOString().slice(0, 7);
+  const tsSal = e => ultimo(e, 'transito').ts || 0;
+  const ym = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+  const salidos = todos.filter(e => tsSal(e) && !e.sinCoste);
+  const meses = [...new Set(salidos.map(e => ym(tsSal(e))))].sort().reverse();
+  const anios = [...new Set(meses.map(m => m.slice(0, 4)))];
+  const hoy = ym(Date.now());
+  if(!F_.mes) F_.mes = meses[0] || hoy;
+  if(!F_.anio) F_.anio = (anios[0] || hoy.slice(0, 4));
   const nomMes = m => { const [y, n] = m.split('-').map(Number); return new Date(y, n - 1, 1).toLocaleDateString('es-ES', { month:'long', year:'numeric' }); };
-  const l = salidos.filter(e => mesDe(e) === factMes && !e.sinCoste && (factTodo || (porTrans(e) && e.asig && e.asig.modo === 'transportista')));
-  const grupos = {};
-  l.forEach(e => { const u = e.unidad || 'Sin unidad', pd = e.pedido || 'Sin pedido'; ((grupos[u] = grupos[u] || {})[pd] = grupos[u][pd] || []).push(e); });
+  const nomMesC = m => { const [y, n] = m.split('-').map(Number); return new Date(y, n - 1, 1).toLocaleDateString('es-ES', { month:'short' }).replace('.', '') + ' ' + y; };
+  // Periodo
+  let d1, d2, titulo;
+  if(F_.tipo === 'anio'){ d1 = new Date(+F_.anio, 0, 1).getTime(); d2 = new Date(+F_.anio + 1, 0, 1).getTime() - 1; titulo = 'el año ' + F_.anio; }
+  else if(F_.tipo === 'rango'){ d1 = F_.desde ? new Date(F_.desde + 'T00:00').getTime() : 0; d2 = F_.hasta ? new Date(F_.hasta + 'T23:59:59').getTime() : Date.now(); titulo = (F_.desde ? 'del ' + fdia(F_.desde) : 'desde el principio') + (F_.hasta ? ' al ' + fdia(F_.hasta) : ' hasta hoy'); }
+  else { const [y, n] = F_.mes.split('-').map(Number); d1 = new Date(y, n - 1, 1).getTime(); d2 = new Date(y, n, 1).getTime() - 1; titulo = nomMes(F_.mes); }
+  const transDeE = e => e.asig ? (e.asig.modo === 'transportista' ? e.asig.trans : e.asig.modo === 'valija' ? 'Valija' : 'En mano') : 'Sin asignar';
+  const enPeriodo = salidos.filter(e => { const t = tsSal(e); return t >= d1 && t <= d2 && (F_.todo || (porTrans(e) && e.asig && e.asig.modo === 'transportista')); });
+  const unidadesP = [...new Set(enPeriodo.map(e => e.unidad || 'Sin unidad'))].sort((a, b) => (a === 'Sin unidad') - (b === 'Sin unidad') || a.localeCompare(b, 'es'));
+  const transP = [...new Set(enPeriodo.map(transDeE))].sort((a, b) => a.localeCompare(b, 'es'));
+  const l = enPeriodo.filter(e => (!F_.unidad || (e.unidad || 'Sin unidad') === F_.unidad) && (!F_.trans || transDeE(e) === F_.trans));
+  // Sumas
   const suma = arr => ({ n:arr.length, b:arr.reduce((x, e) => x + (e.bultos || 1), 0), kg:arr.reduce((x, e) => x + (Number(e.peso) || 0), 0) });
+  const nf = v => Math.round(v).toLocaleString('es-ES');
   const fkg = v => v ? String(Math.round(v * 10) / 10).replace('.', ',') + ' kg' : '';
   const resumen = s => `${s.n} envío${s.n === 1 ? '' : 's'} · ${s.b} bulto${s.b === 1 ? '' : 's'}${s.kg ? ' · ' + fkg(s.kg) : ''}`;
+  const porClave = (arr, k) => { const m = {}; arr.forEach(e => { const c = k(e); (m[c] = m[c] || []).push(e); }); return m; };
+  const S = suma(l), sinPed = l.filter(e => !e.pedido && porTrans(e)).length;
+  const tabla = (tit, m, orden) => { const ks = orden || Object.keys(m).sort((a, b) => suma(m[b]).n - suma(m[a]).n || a.localeCompare(b, 'es'));
+    return `<div class="card"><div class="card-t">${tit}</div><div style="overflow-x:auto"><table class="rep"><thead><tr><th></th><th>Envíos</th><th>%</th><th>Bultos</th><th>Kg</th></tr></thead><tbody>
+      ${ks.map(k => { const s = suma(m[k] || []); return `<tr><td>${esc(k)}</td><td>${nf(s.n)}</td><td>${S.n ? Math.round(s.n * 100 / S.n) : 0}%</td><td>${nf(s.b)}</td><td>${s.kg ? nf(s.kg) : '—'}</td></tr>`; }).join('')}
+      <tr class="tot"><td>${F_.unidad ? 'Total ' + esc(F_.unidad) : 'Total grupo'}</td><td>${nf(S.n)}</td><td>100%</td><td>${nf(S.b)}</td><td>${S.kg ? nf(S.kg) : '—'}</td></tr></tbody></table></div></div>`; };
+  const mU = porClave(l, e => e.unidad || 'Sin unidad'), mT = porClave(l, transDeE), mM = porClave(l, e => ym(tsSal(e)));
+  const mesesL = Object.keys(mM).sort();
+  // Cruce unidad × transportista
+  const tsL = Object.keys(mT).sort((a, b) => a.localeCompare(b, 'es'));
+  const cruce = !F_.unidad && !F_.trans && Object.keys(mU).length > 1 && tsL.length > 1 ? `<div class="card"><div class="card-t">Unidad × transportista <span class="muted" style="font-weight:400;font-size:13px">(nº de envíos)</span></div><div style="overflow-x:auto"><table class="rep"><thead><tr><th></th>${tsL.map(t => `<th>${esc(t)}</th>`).join('')}<th>Total</th></tr></thead><tbody>
+    ${Object.keys(mU).sort((a, b) => a.localeCompare(b, 'es')).map(u => `<tr><td>${esc(u)}</td>${tsL.map(t => { const n = mU[u].filter(e => transDeE(e) === t).length; return `<td>${n || '—'}</td>`; }).join('')}<td><b>${mU[u].length}</b></td></tr>`).join('')}
+    <tr class="tot"><td>Total</td>${tsL.map(t => `<td>${mT[t].length}</td>`).join('')}<td>${S.n}</td></tr></tbody></table></div></div>` : '';
+  const mesAMes = mesesL.length > 1 ? `<div class="card"><div class="card-t">Mes a mes</div><div style="overflow-x:auto"><table class="rep"><thead><tr><th></th><th>Envíos</th><th>Bultos</th><th>Kg</th>${!F_.unidad && Object.keys(mU).length > 1 ? Object.keys(mU).sort((a, b) => a.localeCompare(b, 'es')).map(u => `<th>${esc(u)}</th>`).join('') : ''}</tr></thead><tbody>
+    ${mesesL.map(m => { const s = suma(mM[m]); return `<tr><td>${esc(nomMesC(m))}</td><td>${nf(s.n)}</td><td>${nf(s.b)}</td><td>${s.kg ? nf(s.kg) : '—'}</td>${!F_.unidad && Object.keys(mU).length > 1 ? Object.keys(mU).sort((a, b) => a.localeCompare(b, 'es')).map(u => { const n = mM[m].filter(e => (e.unidad || 'Sin unidad') === u).length; return `<td>${n || '—'}</td>`; }).join('') : ''}</tr>`; }).join('')}
+    <tr class="tot"><td>Total</td><td>${nf(S.n)}</td><td>${nf(S.b)}</td><td>${S.kg ? nf(S.kg) : '—'}</td>${!F_.unidad && Object.keys(mU).length > 1 ? Object.keys(mU).sort((a, b) => a.localeCompare(b, 'es')).map(u => `<td>${mU[u].length}</td>`).join('') : ''}</tr></tbody></table></div></div>` : '';
+  // Detalle por unidad y pedido (como antes)
+  const grupos = {};
+  l.forEach(e => { const u = e.unidad || 'Sin unidad', pd = e.pedido || 'Sin pedido'; ((grupos[u] = grupos[u] || {})[pd] = grupos[u][pd] || []).push(e); });
   const unidades = Object.keys(grupos).sort((a, b) => (a === 'Sin unidad') - (b === 'Sin unidad') || a.localeCompare(b, 'es'));
+  const marca = F_.tipo === 'mes';   // «facturado» se marca por mes
+  const detalle = unidades.map(u => {
+    const peds = grupos[u], todosU = Object.values(peds).flat(), fact = todosU.every(e => e.facturado === F_.mes);
+    return `<div class="card"><div class="vg-h"><div class="card-t" style="margin:0">${esc(u)}</div><span class="muted">${resumen(suma(todosU))}</span></div>
+      ${Object.keys(peds).sort().map(pd => `<div class="vg"><div class="vg-h"><b style="${pd === 'Sin pedido' ? 'color:var(--urg)' : ''}">${pd === 'Sin pedido' ? 'Sin pedido ni asunto' : esc(pd)}</b><span class="muted">${resumen(suma(peds[pd]))}</span></div>
+        ${peds[pd].map(e => { const t = ultimo(e, 'transito'); return `<div class="vrow"><div><a href="#/envio/${encodeURIComponent(e.id)}">${esc(e.id)}</a> <span class="tag">${esc(textoAsig(e))}</span>${e.expedicion ? ` <span class="tag">${esc(e.expedicion)}</span>` : ''}${t.seguimiento ? ` <span class="muted">nº ${esc(t.seguimiento)}</span>` : ''}
+          <small>${corto(t.ts)} · ${esc(donde(e.origen))} → ${esc(donde(e.destino))} · ${e.bultos} bulto${e.bultos > 1 ? 's' : ''}${e.peso ? ' · ' + fkg(e.peso) : ''}</small></div>${e.facturado ? `<span class="badge" style="--c:var(--c-entregado)">Facturado${e.facturado !== F_.mes ? ' ' + esc(e.facturado) : ''}</span>` : ''}</div>`; }).join('')}</div>`).join('')}
+      ${marca ? `<div class="btns" style="margin-top:10px"><button class="btn ${fact ? 'ghost' : ''} f-mark" data-u="${esc(u)}" ${u === 'Sin unidad' ? 'disabled' : ''}>${icon('check')} ${fact ? 'Quitar marca de facturado' : 'Marcar como facturado'}</button></div>` : ''}
+    </div>`; }).join('');
+  const optU = ['', ...unidadesP.concat(F_.unidad && !unidadesP.includes(F_.unidad) ? [F_.unidad] : [])].map(u => `<option value="${esc(u)}" ${u === F_.unidad ? 'selected' : ''}>${u ? esc(u) : 'Todas (grupo)'}</option>`).join('');
+  const optT = ['', ...transP.concat(F_.trans && !transP.includes(F_.trans) ? [F_.trans] : [])].map(t => `<option value="${esc(t)}" ${t === F_.trans ? 'selected' : ''}>${t ? esc(t) : 'Todos'}</option>`).join('');
   $('#app').innerHTML = `<a class="back" href="#/inicio">${icon('back')} Inicio</a>
-    <div class="h1">Facturación</div><p class="sub">Envíos que han salido o se han recogido en el mes, por unidad de negocio y pedido. Con el nº de seguimiento se cruza cada línea con la factura del transportista.</p>
-    <div class="card"><div class="grid2">
-      <div><label class="l">Mes</label><select id="fm">${(meses.length ? meses : [factMes]).map(m => `<option value="${m}" ${m === factMes ? 'selected' : ''}>${esc(nomMes(m))}</option>`).join('')}</select></div>
-      <div><label class="l">Qué envíos</label><select id="ft"><option value="0" ${factTodo ? '' : 'selected'}>Solo los de transportista</option><option value="1" ${factTodo ? 'selected' : ''}>Todos (también valija y en mano)</option></select></div>
+    <div class="h1">Facturación e informes</div><p class="sub">Envíos que han salido o se han recogido en el periodo, por unidad de negocio, transportista y pedido. No hay precios: con el nº de expedición y de seguimiento se cruza con la factura del transportista.</p>
+    <div class="card"><div class="f">
+      <div class="s2"><label class="l">Periodo</label><select id="fp"><option value="mes" ${F_.tipo === 'mes' ? 'selected' : ''}>Un mes</option><option value="anio" ${F_.tipo === 'anio' ? 'selected' : ''}>Un año</option><option value="rango" ${F_.tipo === 'rango' ? 'selected' : ''}>Entre fechas</option></select></div>
+      ${F_.tipo === 'mes' ? `<div class="s2"><label class="l">Mes</label><select id="fm">${(meses.length ? meses : [F_.mes]).map(m => `<option value="${m}" ${m === F_.mes ? 'selected' : ''}>${esc(nomMes(m))}</option>`).join('')}</select></div>`
+        : F_.tipo === 'anio' ? `<div class="s2"><label class="l">Año</label><select id="fa">${(anios.length ? anios : [F_.anio]).map(y => `<option ${y === F_.anio ? 'selected' : ''}>${y}</option>`).join('')}</select></div>`
+        : `<div><label class="l">Desde</label><input type="date" id="fd1" value="${esc(F_.desde)}"></div><div><label class="l">Hasta</label><input type="date" id="fd2" value="${esc(F_.hasta)}"></div>`}
+      <div class="s2"><label class="l">Unidad de negocio</label><select id="fu">${optU}</select></div>
+      <div><label class="l">Transportista</label><select id="ftr">${optT}</select></div>
+      <div><label class="l">Qué envíos</label><select id="ft"><option value="0" ${F_.todo ? '' : 'selected'}>De transportista</option><option value="1" ${F_.todo ? 'selected' : ''}>Todos (también valija y en mano)</option></select></div>
     </div></div>
-    ${!l.length ? `<div class="empty"><div class="ic">${icon('package')}</div>No hay envíos en ${esc(nomMes(factMes))}.</div>` : unidades.map(u => {
-      const peds = grupos[u], todosU = Object.values(peds).flat(), fact = todosU.every(e => e.facturado === factMes);
-      return `<div class="card"><div class="vg-h"><div class="card-t" style="margin:0">${esc(u)}</div><span class="muted">${resumen(suma(todosU))}</span></div>
-        ${Object.keys(peds).sort().map(pd => `<div class="vg"><div class="vg-h"><b style="${pd === 'Sin pedido' ? 'color:var(--urg)' : ''}">${pd === 'Sin pedido' ? 'Sin pedido ni asunto' : esc(pd)}</b><span class="muted">${resumen(suma(peds[pd]))}</span></div>
-          ${peds[pd].map(e => { const t = ultimo(e, 'transito'); return `<div class="vrow"><div><a href="#/envio/${encodeURIComponent(e.id)}">${esc(e.id)}</a> <span class="tag">${esc(textoAsig(e))}</span>${e.expedicion ? ` <span class="tag">${esc(e.expedicion)}</span>` : ''}${t.seguimiento ? ` <span class="muted">nº ${esc(t.seguimiento)}</span>` : ''}
-            <small>${corto(t.ts)} · ${esc(donde(e.origen))} → ${esc(donde(e.destino))} · ${e.bultos} bulto${e.bultos > 1 ? 's' : ''}${e.peso ? ' · ' + fkg(e.peso) : ''}</small></div>${e.facturado ? `<span class="badge" style="--c:var(--c-entregado)">Facturado</span>` : ''}</div>`; }).join('')}</div>`).join('')}
-        <div class="btns" style="margin-top:10px"><button class="btn ${fact ? 'ghost' : ''} f-mark" data-u="${esc(u)}" ${u === 'Sin unidad' ? 'disabled' : ''}>${icon('check')} ${fact ? 'Quitar marca de facturado' : 'Marcar como facturado'}</button></div>
-      </div>`; }).join('')}
-    ${l.length ? `<div class="btns"><button class="btn sec" id="f-csv">${icon('download')} Exportar a Excel (CSV)</button></div>` : ''}`;
-  $('#fm').onchange = ev => { factMes = ev.target.value; vFacturacion(); };
-  $('#ft').onchange = ev => { factTodo = ev.target.value === '1'; vFacturacion(); };
+    ${!l.length ? `<div class="empty"><div class="ic">${icon('package')}</div>No hay envíos en ${esc(titulo)}${F_.unidad ? ' para ' + esc(F_.unidad) : ''}${F_.trans ? ' con ' + esc(F_.trans) : ''}.</div>` : `
+    <div class="stats" style="grid-template-columns:repeat(4,1fr)">
+      <div class="stat" style="--c:var(--pri);cursor:default"><b>${nf(S.n)}</b><span>Envíos</span></div>
+      <div class="stat" style="--c:var(--c-asignado);cursor:default"><b>${nf(S.b)}</b><span>Bultos</span></div>
+      <div class="stat" style="--c:var(--c-transito);cursor:default"><b>${S.kg ? nf(S.kg) : '—'}</b><span>Kg</span></div>
+      <div class="stat" style="--c:${sinPed ? 'var(--urg)' : 'var(--c-entregado)'};cursor:default"><b>${sinPed}</b><span>Sin pedido</span></div>
+    </div>
+    <p class="muted" style="margin:-4px 0 12px">${esc(titulo.charAt(0).toUpperCase() + titulo.slice(1))}${F_.unidad ? ' · ' + esc(F_.unidad) : ' · todo el grupo'}${F_.trans ? ' · ' + esc(F_.trans) : ''}</p>
+    <div class="grid2">${F_.unidad ? '' : tabla('Por unidad de negocio', mU)}${F_.trans ? '' : tabla('Por transportista', mT)}</div>
+    ${cruce}${mesAMes}
+    <div class="btns" style="margin-bottom:14px"><button class="btn sec" id="f-csv">${icon('download')} Excel: detalle de envíos</button><button class="btn ghost" id="f-csv2">${icon('download')} Excel: resumen</button></div>
+    ${marca ? '' : '<p class="muted" style="margin:0 0 10px">Para marcar como facturado, elige «Un mes».</p>'}
+    <details class="card more" ${F_.tipo === 'mes' ? 'open' : ''} style="padding:14px 18px"><summary style="font-size:16px">Detalle por unidad y pedido (${l.length})</summary><div style="margin-top:12px">${detalle}</div></details>`}`;
+  const re = () => vFacturacion();
+  $('#fp').onchange = ev => { F_.tipo = ev.target.value; re(); };
+  if($('#fm')) $('#fm').onchange = ev => { F_.mes = ev.target.value; re(); };
+  if($('#fa')) $('#fa').onchange = ev => { F_.anio = ev.target.value; re(); };
+  if($('#fd1')) $('#fd1').onchange = ev => { F_.desde = ev.target.value; re(); };
+  if($('#fd2')) $('#fd2').onchange = ev => { F_.hasta = ev.target.value; re(); };
+  $('#fu').onchange = ev => { F_.unidad = ev.target.value; re(); };
+  $('#ftr').onchange = ev => { F_.trans = ev.target.value; re(); };
+  $('#ft').onchange = ev => { F_.todo = ev.target.value === '1'; re(); };
+  const bajaCSV = (cols, rows, nombre) => {
+    const csv = '﻿' + [cols, ...rows].map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' })); a.download = nombre; a.click();
+  };
+  const sufijo = (F_.tipo === 'mes' ? F_.mes : F_.tipo === 'anio' ? F_.anio : (F_.desde || 'inicio') + '_' + (F_.hasta || 'hoy')) + (F_.unidad ? '-' + F_.unidad.replace(/[^\w-]+/g, '') : '') + (F_.trans ? '-' + F_.trans.replace(/[^\w-]+/g, '') : '');
   if($('#f-csv')) $('#f-csv').onclick = () => {
     const cols = ['Mes','Unidad de negocio','Pedido / asunto','Nº expedición','ID','Fecha salida','Transporte','Nº seguimiento','Origen','Destino','Destino dirección','Bultos','Peso kg','Facturado'];
-    const rows = l.slice().sort((a, b) => String(a.unidad).localeCompare(String(b.unidad), 'es') || String(a.pedido).localeCompare(String(b.pedido)))
-      .map(e => { const t = ultimo(e, 'transito'); return [factMes, e.unidad || '', e.pedido || '', e.expedicion || '', e.id, fmt(t.ts), textoAsig(e), t.seguimiento || '', donde(e.origen), donde(e.destino), porTrans(e) ? (esExt(e) ? dirExt(e.destino) : dirExt(e.origen)) : '', e.bultos, e.peso ? String(e.peso).replace('.', ',') : '', e.facturado ? 'Sí' : '']; });
-    const csv = '\ufeff' + [cols, ...rows].map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
-    a.download = 'facturacion-' + factMes + '.csv'; a.click();
+    const rows = l.slice().sort((a, b) => String(a.unidad).localeCompare(String(b.unidad), 'es') || String(a.pedido).localeCompare(String(b.pedido)) || tsSal(a) - tsSal(b))
+      .map(e => { const t = ultimo(e, 'transito'); return [ym(t.ts), e.unidad || '', e.pedido || '', e.expedicion || '', e.id, fmt(t.ts), textoAsig(e), t.seguimiento || '', donde(e.origen), donde(e.destino), porTrans(e) ? (esExt(e) ? dirExt(e.destino) : dirExt(e.origen)) : '', e.bultos, e.peso ? String(e.peso).replace('.', ',') : '', e.facturado || '']; });
+    bajaCSV(cols, rows, 'facturacion-' + sufijo + '.csv');
+  };
+  if($('#f-csv2')) $('#f-csv2').onclick = () => {
+    const filas = {};
+    l.forEach(e => { const k = [ym(tsSal(e)), e.unidad || 'Sin unidad', transDeE(e)].join('|'); (filas[k] = filas[k] || []).push(e); });
+    const rows = Object.keys(filas).sort().map(k => { const [m, u, t] = k.split('|'), s = suma(filas[k]); return [m, u, t, s.n, s.b, s.kg ? String(Math.round(s.kg * 10) / 10).replace('.', ',') : '']; });
+    bajaCSV(['Mes','Unidad de negocio','Transportista','Envíos','Bultos','Peso kg'], rows, 'resumen-' + sufijo + '.csv');
   };
   document.querySelectorAll('.f-mark').forEach(b => b.onclick = async () => {
-    const u = b.dataset.u, arr = Object.values(grupos[u]).flat(), quitar = arr.every(e => e.facturado === factMes);
+    const u = b.dataset.u, arr = Object.values(grupos[u]).flat(), quitar = arr.every(e => e.facturado === F_.mes);
     if(!quitar && arr.some(e => !e.pedido) && !confirm('Hay envíos de ' + u + ' sin pedido o asunto. ¿Marcar igualmente?')) return;
     b.disabled = true; b.textContent = 'Guardando…';
-    for(const e of arr){ try{ await Store.update(e.id, cur => { cur.facturado = quitar ? '' : factMes; return cur; }); }catch(_){} }
+    for(const e of arr){ try{ await Store.update(e.id, cur => { cur.facturado = quitar ? '' : F_.mes; return cur; }); }catch(_){} }
     toast(quitar ? 'Marca quitada' : u + ': marcado como facturado');
     vFacturacion();
   });
@@ -2703,6 +2775,7 @@ const filaRuta = (r = {}) => { const al = ALMACENES().map(p => [p, p]); const o 
 const filaRegla = (r = {}) => `<div class="rule-row"><select class="rg-am w">${opts([['nacional','España'],['internacional','Internacional'],['cualquiera','Cualquiera']], r.ambito || 'nacional')}</select>
   <select class="rg-pr">${opts([['cualquiera','Cualquier prioridad'],['normal','Normal'],['urgente','Urgente']], r.prio || 'cualquiera')}</select>
   <input class="rg-kg" type="number" min="0" step="0.5" value="${esc(r.pesoMax || '')}" placeholder="Sin límite">
+  <select class="rg-po">${opts([['total','del envío (total)'],['bulto','de cada bulto']], r.porBulto ? 'bulto' : 'total')}</select>
   <select class="rg-tr">${opts([...(cfg.transportistas || []).map(t => [t.nombre, t.nombre]), ['Manual','Lo decide Logística']], r.trans || ((cfg.transportistas || [])[0] || {}).nombre)}</select>
   <button type="button" class="btn ghost x" title="Quitar">✕</button></div>`;
 const filaTrans = (t = {}) => `<div class="car-row"><input class="tr-n" value="${esc(t.nombre || '')}" placeholder="Nombre"><input class="tr-u" value="${esc(t.url || '')}" placeholder="Web de seguimiento, con {n} donde va el número"><input class="tr-w" value="${esc(t.web || '')}" placeholder="Web para crear envíos y recogidas"><input class="tr-us" value="${esc(t.usuario || '')}" placeholder="Usuario de acceso (opcional)" autocomplete="off"><label class="tr-m" title="Pide medidas de los bultos"><input type="checkbox" ${t.medidas ? 'checked' : ''}> Pide medidas</label><button type="button" class="btn ghost x" title="Quitar">✕</button><select class="tr-g" title="Quién crea los envíos con este transportista">${[['', 'Lo gestiona: según el ajuste general'], ['almacen', 'Lo gestiona: cada almacén'], ['logistica', 'Lo gestiona: Logística']].map(([v, l]) => `<option value="${v}" ${(t.gestiona || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select><input class="tr-e" type="email" value="${esc(t.email || '')}" placeholder="Email para mandar las órdenes (opcional)" autocomplete="off"><label class="tr-m tr-o" title="No tiene web: se le manda una orden de transporte en PDF"><input type="checkbox" ${t.orden ? 'checked' : ''}> Sin web: orden de transporte (PDF)</label></div>`;
@@ -2736,8 +2809,8 @@ function cardReglas(){
     <div class="checks" style="margin-top:14px"><label><input type="checkbox" id="rg-urg" ${cfg.manualUrgInt ? 'checked' : ''}> Los urgentes internos los asigna Logística a mano</label></div>
   </div>
   <div class="card"><div class="card-t">${icon('truck')} Reglas para envíos fuera de la empresa</div>
-    <p class="muted" style="margin:-6px 0 12px">Se mira de arriba abajo y se aplica la primera que encaja. Si ninguna encaja, o el envío lleva algo especial (carga especial, peligroso, frágil, gran volumen), lo asigna Logística a mano.</p>
-    <div class="rule-row hd" style="display:grid"><span>Destino</span><span>Prioridad</span><span>Peso hasta (kg)</span><span>Transportista</span><span></span></div>
+    <p class="muted" style="margin:-6px 0 12px">Se mira de arriba abajo y se aplica la primera que encaja. El límite de peso puede ser del envío entero o de cada bulto (el más pesado; si no se ha puesto el peso de cada bulto, se reparte el total). Si un envío no tiene peso, no entra en las reglas con límite. Si ninguna encaja, o el envío lleva algo especial (carga especial, peligroso, frágil, gran volumen), lo asigna Logística a mano.</p>
+    <div class="rule-row hd" style="display:grid"><span>Destino</span><span>Prioridad</span><span>Peso hasta (kg)</span><span>El peso es…</span><span>Transportista</span><span></span></div>
     <div id="rg-list">${(cfg.reglas || []).map(filaRegla).join('')}</div>
     <button type="button" class="btn ghost" id="rg-add" style="width:100%;margin-top:4px">${icon('plus')} Añadir regla</button>
   </div>
@@ -2784,7 +2857,7 @@ function bindReglas(){
 }
 function leerReglas(){
   cfg.rutas = [...document.querySelectorAll('#ru-list .ruta-row')].map(r => ({ id:r.dataset.id, a:r.querySelector('.ru-a').value, b:r.querySelector('.ru-b').value, dias:r.querySelector('.ru-d').value.trim().toUpperCase(), hora:r.querySelector('.ru-h').value.trim() })).filter(r => r.a && r.b && r.a !== r.b);
-  cfg.reglas = [...document.querySelectorAll('#rg-list .rule-row')].map(r => ({ ambito:r.querySelector('.rg-am').value, prio:r.querySelector('.rg-pr').value, pesoMax:r.querySelector('.rg-kg').value.trim(), trans:r.querySelector('.rg-tr').value })).filter(r => r.trans);
+  cfg.reglas = [...document.querySelectorAll('#rg-list .rule-row')].map(r => ({ ambito:r.querySelector('.rg-am').value, prio:r.querySelector('.rg-pr').value, pesoMax:r.querySelector('.rg-kg').value.trim(), porBulto:(r.querySelector('.rg-po') || {}).value === 'bulto', trans:r.querySelector('.rg-tr').value })).filter(r => r.trans);
   cfg.transportistas = [...document.querySelectorAll('#tr-list .car-row')].map(r => ({ nombre:r.querySelector('.tr-n').value.trim(), url:r.querySelector('.tr-u').value.trim(), web:r.querySelector('.tr-w').value.trim(), usuario:r.querySelector('.tr-us').value.trim(), medidas:r.querySelector('.tr-m:not(.tr-o) input').checked, email:(r.querySelector('.tr-e') || {}).value ? r.querySelector('.tr-e').value.trim() : '', orden:!!(r.querySelector('.tr-o input') || {}).checked, gestiona:(r.querySelector('.tr-g') || {}).value || '' })).filter(t => t.nombre);
   cfg.manualUrgInt = $('#rg-urg').checked;
   const gt = document.querySelector('input[name=gt]:checked'); if(gt) cfg.gestionTrans = gt.value;
