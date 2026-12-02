@@ -462,7 +462,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v48';
+const VERSION = 'v49';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1360,7 +1360,7 @@ function vNuevo(ed = null){
         <div class="s4"><label class="l">Descripción <i>(opcional)</i></label><input name="desc" value="${esc(ed ? ed.descripcion : '')}" placeholder="Ej.: contratos firmados, 2 tarjetas…"></div>
         <div class="s4"><label class="l">Proyecto, OF o nº de serie <i>(opcional, para la trazabilidad)</i></label><input name="traz" value="${esc(ed ? ed.trazabilidad || '' : '')}" placeholder="Ej.: OF-24518 · armario S/N 1234"></div>
         <div class="s2"><label class="l">Bultos</label><div class="stepperN"><button type="button" data-d="-1">−</button><input name="bultos" id="n-bul" type="number" min="1" value="${ed ? ed.bultos : 1}" inputmode="numeric"><button type="button" data-d="1">+</button></div></div>
-        <div class="s2"><label class="l">Peso aproximado <i>(kg, opcional)</i></label><input name="peso" type="number" min="0" step="0.1" inputmode="decimal" value="${esc(ed && ed.peso ? ed.peso : '')}" placeholder="Ej.: 2,5"></div>
+        <div class="s2"><label class="l">Peso aproximado <i id="peso-i">(kg, opcional)</i></label><input name="peso" type="number" min="0" step="0.1" inputmode="decimal" value="${esc(ed && ed.peso ? ed.peso : '')}" placeholder="Ej.: 2,5"></div>
       </div>
       <div style="margin-bottom:16px"><label class="l">Medidas de cada bulto <i id="med-oblig">(opcional; el peso de cada bulto también)</i></label>
         <div id="med-n-bul" class="med" style="margin-bottom:6px"></div><p class="muted" style="margin:0;font-size:13px" id="med-n-n-bul"></p>
@@ -1432,6 +1432,17 @@ function vNuevo(ed = null){
     $('#med-palet').innerHTML = t.length && !palet() ? `<span style="color:#0e7490;font-weight:600">Estas medidas son de palet ${esc(t[0])}: se tratará como palet.</span>` : ''; };
   F.querySelectorAll('input[name=formato]').forEach(r => r.onchange = () => { proponPalet(); pintaCE(); avisaPalet(); });
   $('#med-n-bul').addEventListener('input', avisaPalet);
+  // Peso total = suma de los pesos de cada bulto (mientras no se escriba otro a mano)
+  const sumaPesos = () => { const suma = Math.round([...document.querySelectorAll('#med-n-bul .m-k')].reduce((t, i) => t + (Number(String(i.value).replace(',', '.')) || 0), 0) * 10) / 10;
+    const auto = F.peso.dataset.auto === '1' || !F.peso.value;
+    if(suma && auto){ F.peso.value = suma; F.peso.dataset.auto = '1'; }
+    else if(!suma && F.peso.dataset.auto === '1'){ F.peso.value = ''; F.peso.dataset.auto = ''; }
+    const man = Number(String(F.peso.value).replace(',', '.')) || 0;
+    $('#peso-i').innerHTML = F.peso.dataset.auto === '1' && suma ? '(kg, suma de los bultos)' : suma && man && Math.abs(man - suma) > 0.05 ? `(kg) <span style="color:var(--urg)">· los bultos suman ${String(suma).replace('.', ',')} kg</span>` : '(kg, opcional)'; };
+  F.peso.addEventListener('input', () => { F.peso.dataset.auto = ''; sumaPesos(); });
+  $('#med-n-bul').addEventListener('input', sumaPesos);
+  $('#n-bul').addEventListener('input', () => setTimeout(sumaPesos, 0));
+  sumaPesos();
   $('#n-bul').addEventListener('input', () => setTimeout(() => { proponPalet(); avisaPalet(); }, 0));
   chkCE.onchange = pintaCE;
   F.querySelectorAll('input[name=tipo]').forEach(r => r.addEventListener('change', () => { if(r.checked && r.value === 'Armario eléctrico'){ chkCE.checked = true; pintaCE(); } }));
