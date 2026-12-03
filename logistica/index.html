@@ -462,7 +462,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v50';
+const VERSION = 'v51';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -772,7 +772,7 @@ function parseFirebase(txt){
 }
 const loadScript = src => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('No se pudo cargar ' + src)); document.head.appendChild(s); });
 let compartida = {};
-const COMPARTIDOS = ['empresa','sedes','edificios','puestos','rutas','reglas','transportistas','manualUrgInt','unidades','direcciones','gestionTrans','portadores','unidadMed','logUnidades'];
+const COMPARTIDOS = ['empresa','sedes','edificios','puestos','rutas','reglas','transportistas','manualUrgInt','unidades','direcciones','gestionTrans','portadores','unidadMed','logUnidades','sociedades','socDe'];
 function aplicarCompartida(){ COMPARTIDOS.forEach(k => { if(compartida[k] !== undefined && !(k in FIJO)) cfg[k] = compartida[k]; }); cfg.puestos = (cfg.puestos || []).map(fmtPuesto).filter(Boolean); }
 async function cargarCompartida(){
   if(Store !== Cloud) return;
@@ -822,6 +822,10 @@ const hayPinAdmin = () => !!(SEG.adminHash || cfg.pinAdmin);
 const hayPin = () => hayPinAdmin() || usaPersonas() || !!cfg.pin || !!cfg.pinLog;
 const LOGI = 'Logística';
 /* Logística de unidad (p. ej. Navarra): ve y gestiona solo los envíos de su unidad de negocio */
+/* Sociedades que facturan: cada unidad de negocio pertenece a una (Technology, IRI, Navarra…) */
+const sociedadDe = u => (cfg.socDe || {})[u] || '';
+const datosSoc = n => (cfg.sociedades || []).find(x => x.nombre === n) || null;
+const socEnvio = e => sociedadDe(e.unidad || '') || 'Sin sociedad';
 const LOGU = 'Logística (';
 const puestoLogU = u => LOGU + u + ')';
 const puestosTodos = () => [...(cfg.puestos || []), LOGI, ...(cfg.logUnidades || []).map(puestoLogU)];
@@ -1783,6 +1787,7 @@ function ordenPDF(e){
   fila('Carga en origen', c.cargaO && c.cargaO !== 'No lo sé' ? c.cargaO : '');
   fila('Descarga en destino', c.cargaD && c.cargaD !== 'No lo sé' ? c.cargaD : '');
   fila('Proyecto / OF', e.trazabilidad || '');
+  { const so = datosSoc(sociedadDe(e.unidad)); if(so) fila('Facturar a', so.nombre + (so.cif ? ' · CIF ' + so.cif : ''), true); }
   fila('Observaciones', [c.notas, o.notas].filter(Boolean).join(' · '));
   y += 7; if(y > 245){ d.addPage(); y = 20; }
   d.setFont('helvetica', 'bold'); d.setFontSize(10);
@@ -1801,7 +1806,7 @@ function descargaOrden(e){
 function mailOrden(e){
   const t = transDe(e.asig.trans) || {}, o = e.orden || {};
   const s = `Orden de transporte ${e.expedicion} · ${donde(e.origen)} → ${donde(e.destino)}`;
-  const b = `Buenos días:\n\nOs adjuntamos la orden de transporte ${e.expedicion}.\n\nRecogida: ${donde(e.origen)}${o.recogida ? ' · ' + fdia(o.recogida) : ''}${o.hora ? ' · ' + o.hora : ''}\nEntrega: ${donde(e.destino)}${e.entregaMax ? ' · como tarde el ' + fdia(e.entregaMax) : ''}\nMercancía: ${e.bultos} bulto${e.bultos > 1 ? 's' : ''}${e.peso ? ', ' + String(e.peso).replace('.', ',') + ' kg' : ''}${textoMedidas(e) ? ' (' + textoMedidas(e) + ')' : ''}\n${o.notas ? '\n' + o.notas + '\n' : ''}\nPor favor, indicad el nº de expedición ${e.expedicion} en el albarán y en la factura.\n\nGracias,\n${miNombre() || cfg.usuario || ''}\n${cfg.empresa}\n`;
+  const b = `Buenos días:\n\nOs adjuntamos la orden de transporte ${e.expedicion}.\n\nRecogida: ${donde(e.origen)}${o.recogida ? ' · ' + fdia(o.recogida) : ''}${o.hora ? ' · ' + o.hora : ''}\nEntrega: ${donde(e.destino)}${e.entregaMax ? ' · como tarde el ' + fdia(e.entregaMax) : ''}\nMercancía: ${e.bultos} bulto${e.bultos > 1 ? 's' : ''}${e.peso ? ', ' + String(e.peso).replace('.', ',') + ' kg' : ''}${textoMedidas(e) ? ' (' + textoMedidas(e) + ')' : ''}\n${o.notas ? '\n' + o.notas + '\n' : ''}${(so => so ? 'Facturar a: ' + so.nombre + (so.cif ? ' (CIF ' + so.cif + ')' : '') + '\n' : '')(datosSoc(sociedadDe(e.unidad)))}\nPor favor, indicad el nº de expedición ${e.expedicion} en el albarán y en la factura.\n\nGracias,\n${miNombre() || cfg.usuario || ''}\n${cfg.empresa}\n`;
   return `mailto:${encodeURIComponent(t.email || '')}?subject=${encodeURIComponent(s)}&body=${encodeURIComponent(b)}`;
 }
 /* Borrador de correo (.eml) con el PDF adjunto: Outlook lo abre como mensaje nuevo listo para enviar (X-Unsent) */
@@ -2060,7 +2065,7 @@ async function vFicha(id, nuevo){
       <dt>Origen</dt><dd>${esc(lugar(e.origen))}<br><span class="muted">${esc(e.origen.persona)}${e.origen.telefono ? ' · ' + esc(e.origen.telefono) : ''}${e.origen.horario ? ' · ' + esc(e.origen.horario) : ''}</span>${e.origen.referencia ? `<br><span class="muted">Ref. ${esc(e.origen.referencia)}</span>` : ''}</dd>
       <dt>Destino</dt><dd>${esc(lugar(dest))}<br><span class="muted">${esc(dest.persona || '')}${dest.telefono ? ' · ' + esc(dest.telefono) : ''}${dest.email ? ' · ' + esc(dest.email) : ''}${dest.horario ? ' · ' + esc(dest.horario) : ''}</span></dd>
       <dt>Transporte</dt><dd>${esc(textoAsig(e))}</dd>
-      <dt>Factura a</dt><dd>${esc(e.unidad || '—')}${e.pedido ? ' · ' + esc(e.pedido) : porTrans(e) ? ' · <b style="color:var(--urg)">falta el pedido o asunto</b>' : ''}${e.facturado ? `<br><span class="muted">Incluido en la facturación de ${esc(e.facturado)}</span>` : ''}</dd>
+      <dt>Factura a</dt><dd>${sociedadDe(e.unidad) ? esc(sociedadDe(e.unidad)) + ' · ' : ''}${esc(e.unidad || '—')}${e.pedido ? ' · ' + esc(e.pedido) : porTrans(e) ? ' · <b style="color:var(--urg)">falta el pedido o asunto</b>' : ''}${e.facturado ? `<br><span class="muted">Incluido en la facturación de ${esc(e.facturado)}</span>` : ''}</dd>
       <dt>Contenido</dt><dd>${esc(e.tipo)}${e.descripcion ? ' – ' + esc(e.descripcion) : ''}</dd>
       <dt>Bultos</dt><dd>${esPalet(e) ? esc(textoPalet(e)) + ' · ' : ''}${e.bultos}${e.peso ? ' · ' + String(e.peso).replace('.', ',') + ' kg' : ''}${textoMedidas(e) ? '<br><span class="muted">' + esc(textoMedidas(e)) + '</span>' : ''}</dd>
       ${e.trazabilidad ? `<dt>Proyecto / OF</dt><dd>${esc(e.trazabilidad)}</dd>` : ''}
@@ -2289,7 +2294,7 @@ async function vValija(){
 
 /* ===== Vista: facturación e informes (Logística) ===== */
 /* No hay precios: se reparte por unidad de negocio y pedido, con el nº de seguimiento para cruzar con la factura del transportista. */
-let F_ = { tipo:'mes', mes:'', anio:'', desde:'', hasta:'', unidad:'', trans:'', todo:false };
+let F_ = { tipo:'mes', mes:'', anio:'', desde:'', hasta:'', unidad:'', trans:'', todo:false, soc:'' };
 async function vFacturacion(){
   limpiar();
   if(esLogU()) F_.unidad = miUnidad();
@@ -2314,7 +2319,8 @@ async function vFacturacion(){
   const enPeriodo = salidos.filter(e => { const t = tsSal(e); return t >= d1 && t <= d2 && (F_.todo || (porTrans(e) && e.asig && e.asig.modo === 'transportista')); });
   const unidadesP = [...new Set(enPeriodo.map(e => e.unidad || 'Sin unidad'))].sort((a, b) => (a === 'Sin unidad') - (b === 'Sin unidad') || a.localeCompare(b, 'es'));
   const transP = [...new Set(enPeriodo.map(transDeE))].sort((a, b) => a.localeCompare(b, 'es'));
-  const l = enPeriodo.filter(e => (!F_.unidad || (e.unidad || 'Sin unidad') === F_.unidad) && (!F_.trans || transDeE(e) === F_.trans));
+  const l = enPeriodo.filter(e => (!F_.soc || socEnvio(e) === F_.soc) && (!F_.unidad || (e.unidad || 'Sin unidad') === F_.unidad) && (!F_.trans || transDeE(e) === F_.trans));
+  const socP = [...new Set(enPeriodo.map(socEnvio))].sort((a, b) => (a === 'Sin sociedad') - (b === 'Sin sociedad') || a.localeCompare(b, 'es'));
   // Sumas
   const suma = arr => ({ n:arr.length, b:arr.reduce((x, e) => x + (e.bultos || 1), 0), kg:arr.reduce((x, e) => x + (Number(e.peso) || 0), 0) });
   const nf = v => Math.round(v).toLocaleString('es-ES');
@@ -2325,7 +2331,7 @@ async function vFacturacion(){
   const tabla = (tit, m, orden) => { const ks = orden || Object.keys(m).sort((a, b) => suma(m[b]).n - suma(m[a]).n || a.localeCompare(b, 'es'));
     return `<div class="card"><div class="card-t">${tit}</div><div style="overflow-x:auto"><table class="rep"><thead><tr><th></th><th>Envíos</th><th>%</th><th>Bultos</th><th>Kg</th></tr></thead><tbody>
       ${ks.map(k => { const s = suma(m[k] || []); return `<tr><td>${esc(k)}</td><td>${nf(s.n)}</td><td>${S.n ? Math.round(s.n * 100 / S.n) : 0}%</td><td>${nf(s.b)}</td><td>${s.kg ? nf(s.kg) : '—'}</td></tr>`; }).join('')}
-      <tr class="tot"><td>${F_.unidad ? 'Total ' + esc(F_.unidad) : 'Total grupo'}</td><td>${nf(S.n)}</td><td>100%</td><td>${nf(S.b)}</td><td>${S.kg ? nf(S.kg) : '—'}</td></tr></tbody></table></div></div>`; };
+      <tr class="tot"><td>${F_.unidad ? 'Total ' + esc(F_.unidad) : F_.soc ? 'Total ' + esc(F_.soc) : 'Total grupo'}</td><td>${nf(S.n)}</td><td>100%</td><td>${nf(S.b)}</td><td>${S.kg ? nf(S.kg) : '—'}</td></tr></tbody></table></div></div>`; };
   const mU = porClave(l, e => e.unidad || 'Sin unidad'), mT = porClave(l, transDeE), mM = porClave(l, e => ym(tsSal(e)));
   const mesesL = Object.keys(mM).sort();
   // Cruce unidad × transportista
@@ -2343,7 +2349,7 @@ async function vFacturacion(){
   const marca = F_.tipo === 'mes';   // «facturado» se marca por mes
   const detalle = unidades.map(u => {
     const peds = grupos[u], todosU = Object.values(peds).flat(), fact = todosU.every(e => e.facturado === F_.mes);
-    return `<div class="card"><div class="vg-h"><div class="card-t" style="margin:0">${esc(u)}</div><span class="muted">${resumen(suma(todosU))}</span></div>
+    return `<div class="card"><div class="vg-h"><div class="card-t" style="margin:0">${esc(u)}${sociedadDe(u) ? ` <span class="tag">${esc(sociedadDe(u))}</span>` : ''}</div><span class="muted">${resumen(suma(todosU))}</span></div>
       ${Object.keys(peds).sort().map(pd => `<div class="vg"><div class="vg-h"><b style="${pd === 'Sin pedido' ? 'color:var(--urg)' : ''}">${pd === 'Sin pedido' ? 'Sin pedido ni asunto' : esc(pd)}</b><span class="muted">${resumen(suma(peds[pd]))}</span></div>
         ${peds[pd].map(e => { const t = ultimo(e, 'transito'); return `<div class="vrow"><div><a href="#/envio/${encodeURIComponent(e.id)}">${esc(e.id)}</a> <span class="tag">${esc(textoAsig(e))}</span>${e.expedicion ? ` <span class="tag">${esc(e.expedicion)}</span>` : ''}${t.seguimiento ? ` <span class="muted">nº ${esc(t.seguimiento)}</span>` : ''}
           <small>${corto(t.ts)} · ${esc(donde(e.origen))} → ${esc(donde(e.destino))} · ${e.bultos} bulto${e.bultos > 1 ? 's' : ''}${e.peso ? ' · ' + fkg(e.peso) : ''}</small></div>${e.facturado ? `<span class="badge" style="--c:var(--c-entregado)">Facturado${e.facturado !== F_.mes ? ' ' + esc(e.facturado) : ''}</span>` : ''}</div>`; }).join('')}</div>`).join('')}
@@ -2359,6 +2365,7 @@ async function vFacturacion(){
         : F_.tipo === 'anio' ? `<div class="s2"><label class="l">Año</label><select id="fa">${(anios.length ? anios : [F_.anio]).map(y => `<option ${y === F_.anio ? 'selected' : ''}>${y}</option>`).join('')}</select></div>`
         : `<div><label class="l">Desde</label><input type="date" id="fd1" value="${esc(F_.desde)}"></div><div><label class="l">Hasta</label><input type="date" id="fd2" value="${esc(F_.hasta)}"></div>`}
       <div class="s2"><label class="l">Unidad de negocio</label><select id="fu" ${esLogU() ? 'disabled title="Solo ves tu unidad"' : ''}>${optU}</select></div>
+      ${esLogU() || !(cfg.sociedades || []).length ? '' : `<div class="s2"><label class="l">Sociedad que factura</label><select id="fs">${['', ...socP.concat(F_.soc && !socP.includes(F_.soc) ? [F_.soc] : [])].map(x => `<option value="${esc(x)}" ${x === F_.soc ? 'selected' : ''}>${x ? esc(x) : 'Todas'}</option>`).join('')}</select></div>`}
       <div><label class="l">Transportista</label><select id="ftr">${optT}</select></div>
       <div><label class="l">Qué envíos</label><select id="ft"><option value="0" ${F_.todo ? '' : 'selected'}>De transportista</option><option value="1" ${F_.todo ? 'selected' : ''}>Todos (también valija y en mano)</option></select></div>
     </div></div>
@@ -2369,8 +2376,8 @@ async function vFacturacion(){
       <div class="stat" style="--c:var(--c-transito);cursor:default"><b>${S.kg ? nf(S.kg) : '—'}</b><span>Kg</span></div>
       <div class="stat" style="--c:${sinPed ? 'var(--urg)' : 'var(--c-entregado)'};cursor:default"><b>${sinPed}</b><span>Sin pedido</span></div>
     </div>
-    <p class="muted" style="margin:-4px 0 12px">${esc(titulo.charAt(0).toUpperCase() + titulo.slice(1))}${F_.unidad ? ' · ' + esc(F_.unidad) : ' · todo el grupo'}${F_.trans ? ' · ' + esc(F_.trans) : ''}</p>
-    <div class="grid2">${F_.unidad ? '' : tabla('Por unidad de negocio', mU)}${F_.trans ? '' : tabla('Por transportista', mT)}</div>
+    <p class="muted" style="margin:-4px 0 12px">${esc(titulo.charAt(0).toUpperCase() + titulo.slice(1))}${F_.soc ? ' · ' + esc(F_.soc) : ''}${F_.unidad ? ' · ' + esc(F_.unidad) : F_.soc ? '' : ' · todo el grupo'}${F_.trans ? ' · ' + esc(F_.trans) : ''}</p>
+    ${F_.soc || F_.unidad || !(cfg.sociedades || []).length ? '' : tabla('Por sociedad que factura', porClave(l, socEnvio))}<div class="grid2">${F_.unidad ? '' : tabla('Por unidad de negocio', mU)}${F_.trans ? '' : tabla('Por transportista', mT)}</div>
     ${cruce}${mesAMes}
     <div class="btns" style="margin-bottom:14px"><button class="btn sec" id="f-csv">${icon('download')} Excel: detalle de envíos</button><button class="btn ghost" id="f-csv2">${icon('download')} Excel: resumen</button></div>
     ${marca ? '' : '<p class="muted" style="margin:0 0 10px">Para marcar como facturado, elige «Un mes».</p>'}
@@ -2383,23 +2390,24 @@ async function vFacturacion(){
   if($('#fd2')) $('#fd2').onchange = ev => { F_.hasta = ev.target.value; re(); };
   $('#fu').onchange = ev => { F_.unidad = ev.target.value; re(); };
   $('#ftr').onchange = ev => { F_.trans = ev.target.value; re(); };
+  if($('#fs')) $('#fs').onchange = ev => { F_.soc = ev.target.value; F_.unidad = ''; re(); };
   $('#ft').onchange = ev => { F_.todo = ev.target.value === '1'; re(); };
   const bajaCSV = (cols, rows, nombre) => {
     const csv = '﻿' + [cols, ...rows].map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' })); a.download = nombre; a.click();
   };
-  const sufijo = (F_.tipo === 'mes' ? F_.mes : F_.tipo === 'anio' ? F_.anio : (F_.desde || 'inicio') + '_' + (F_.hasta || 'hoy')) + (F_.unidad ? '-' + F_.unidad.replace(/[^\w-]+/g, '') : '') + (F_.trans ? '-' + F_.trans.replace(/[^\w-]+/g, '') : '');
+  const sufijo = (F_.soc ? F_.soc.replace(/[^\w-]+/g, '') + '-' : '') + (F_.tipo === 'mes' ? F_.mes : F_.tipo === 'anio' ? F_.anio : (F_.desde || 'inicio') + '_' + (F_.hasta || 'hoy')) + (F_.unidad ? '-' + F_.unidad.replace(/[^\w-]+/g, '') : '') + (F_.trans ? '-' + F_.trans.replace(/[^\w-]+/g, '') : '');
   if($('#f-csv')) $('#f-csv').onclick = () => {
-    const cols = ['Mes','Unidad de negocio','Pedido / asunto','Nº expedición','ID','Fecha salida','Transporte','Nº seguimiento','Origen','Destino','Destino dirección','Bultos','Peso kg','Facturado'];
+    const cols = ['Mes','Sociedad','Unidad de negocio','Pedido / asunto','Nº expedición','ID','Fecha salida','Transporte','Nº seguimiento','Origen','Destino','Destino dirección','Bultos','Peso kg','Facturado'];
     const rows = l.slice().sort((a, b) => String(a.unidad).localeCompare(String(b.unidad), 'es') || String(a.pedido).localeCompare(String(b.pedido)) || tsSal(a) - tsSal(b))
-      .map(e => { const t = ultimo(e, 'transito'); return [ym(t.ts), e.unidad || '', e.pedido || '', e.expedicion || '', e.id, fmt(t.ts), textoAsig(e), t.seguimiento || '', donde(e.origen), donde(e.destino), porTrans(e) ? (esExt(e) ? dirExt(e.destino) : dirExt(e.origen)) : '', e.bultos, e.peso ? String(e.peso).replace('.', ',') : '', e.facturado || '']; });
+      .map(e => { const t = ultimo(e, 'transito'); return [ym(t.ts), sociedadDe(e.unidad) || '', e.unidad || '', e.pedido || '', e.expedicion || '', e.id, fmt(t.ts), textoAsig(e), t.seguimiento || '', donde(e.origen), donde(e.destino), porTrans(e) ? (esExt(e) ? dirExt(e.destino) : dirExt(e.origen)) : '', e.bultos, e.peso ? String(e.peso).replace('.', ',') : '', e.facturado || '']; });
     bajaCSV(cols, rows, 'facturacion-' + sufijo + '.csv');
   };
   if($('#f-csv2')) $('#f-csv2').onclick = () => {
     const filas = {};
     l.forEach(e => { const k = [ym(tsSal(e)), e.unidad || 'Sin unidad', transDeE(e)].join('|'); (filas[k] = filas[k] || []).push(e); });
-    const rows = Object.keys(filas).sort().map(k => { const [m, u, t] = k.split('|'), s = suma(filas[k]); return [m, u, t, s.n, s.b, s.kg ? String(Math.round(s.kg * 10) / 10).replace('.', ',') : '']; });
-    bajaCSV(['Mes','Unidad de negocio','Transportista','Envíos','Bultos','Peso kg'], rows, 'resumen-' + sufijo + '.csv');
+    const rows = Object.keys(filas).sort().map(k => { const [m, u, t] = k.split('|'), s = suma(filas[k]); return [m, sociedadDe(u) || '', u, t, s.n, s.b, s.kg ? String(Math.round(s.kg * 10) / 10).replace('.', ',') : '']; });
+    bajaCSV(['Mes','Sociedad','Unidad de negocio','Transportista','Envíos','Bultos','Peso kg'], rows, 'resumen-' + sufijo + '.csv');
   };
   document.querySelectorAll('.f-mark').forEach(b => b.onclick = async () => {
     const u = b.dataset.u, arr = Object.values(grupos[u]).flat(), quitar = arr.every(e => e.facturado === F_.mes);
@@ -2856,6 +2864,13 @@ function cardReglas(){
     <div class="checks" id="lu-list">${(cfg.unidades || []).map(u => `<label><input type="checkbox" value="${esc(u)}" ${(cfg.logUnidades || []).includes(u) ? 'checked' : ''}> ${esc(u)}</label>`).join('')}</div>
     <p class="muted" style="margin:8px 0 0;font-size:13px">Al marcar una, aparece el puesto «Logística (unidad)» en Personas: da de alta allí a la gente de esa unidad. Si añades una unidad nueva, guarda primero para que salga aquí.</p>
   </div>
+  <div class="card"><div class="card-t">${icon('tag')} Facturación: sociedades</div>
+    <p class="muted" style="margin:-6px 0 12px">Las empresas que reciben las facturas de transporte, una por línea: <b>nombre | CIF</b> (el CIF es opcional). Ej.: <i>Ingeteam Power Technology | A12345678</i>.</p>
+    <textarea id="soc-list" style="min-height:90px">${esc((cfg.sociedades || []).map(x => x.nombre + (x.cif ? ' | ' + x.cif : '')).join('\n'))}</textarea>
+    <label class="l" style="margin-top:14px">Qué sociedad factura cada unidad de negocio</label>
+    <div id="socde" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px">${(cfg.unidades || []).map(u => `<div style="display:flex;gap:8px;align-items:center"><span style="flex:1;font-weight:600;font-size:14px">${esc(u)}</span><select data-u="${esc(u)}" style="flex:1.4;padding:10px">${['', ...(cfg.sociedades || []).map(x => x.nombre)].map(n => `<option value="${esc(n)}" ${sociedadDe(u) === n ? 'selected' : ''}>${n ? esc(n) : '—'}</option>`).join('')}</select></div>`).join('')}</div>
+    <p class="muted" style="margin:8px 0 0;font-size:13px">Si cambias las sociedades o las unidades, guarda primero para que salgan en los desplegables. En Facturación e informes se puede filtrar y agrupar por sociedad, y la orden de transporte dice a quién facturar.</p>
+  </div>
   <div class="card"><div class="card-t">${icon('hand')} Personas que llevan cosas en mano</div>
     <p class="muted" style="margin:-6px 0 12px">Las que suelen llevar documentación o paquetes pequeños entre edificios (por ejemplo, el autónomo de los papeleos). Salen como botón en «Sin coste: lo lleva una persona». Una por línea.</p>
     <textarea id="port-list" style="min-height:90px" placeholder="Ej.: Jon (papeleos)">${esc((cfg.portadores || []).join('\n'))}</textarea>
@@ -2929,6 +2944,11 @@ function leerReglas(){
   }
   if($('#port-list')) cfg.portadores = [...new Set($('#port-list').value.split('\n').map(x => x.trim()).filter(Boolean))];
   cfg.unidades = [...new Set($('#un-list').value.split('\n').map(x => x.trim()).filter(Boolean))];
+  if($('#soc-list')){
+    cfg.sociedades = $('#soc-list').value.split('\n').map(x => x.trim()).filter(Boolean).map(x => { const [n, c] = x.split('|').map(y => y.trim()); return { nombre:n, cif:c || '' }; }).filter(x => x.nombre);
+    const m = {}; document.querySelectorAll('#socde select').forEach(sel => { if(sel.value && cfg.sociedades.some(x => x.nombre === sel.value)) m[sel.dataset.u] = sel.value; });
+    cfg.socDe = m;
+  }
   if($('#lu-list')) cfg.logUnidades = [...document.querySelectorAll('#lu-list input:checked')].map(c => c.value).filter(u => cfg.unidades.includes(u));
 }
 
