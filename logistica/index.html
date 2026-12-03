@@ -462,7 +462,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v51';
+const VERSION = 'v53';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -719,12 +719,15 @@ const Local = {
   async save(e){ this.put(e); },
   async get(id){ return this.all()[id] || null; },
   async list(){ return Object.values(this.all()).sort((a,b) => b.creado - a.creado); },
+  async listDesde(){ return this.list(); },
+  recientes:false,
   async update(id, fn){ const e = await this.get(id); if(!e) throw new Error('El envío no existe'); const n = fn(e); this.put(n); return n; },
   watch(ids, cb){ const run = () => { const a = this.all(); cb(ids.map(i => a[i]).filter(Boolean)); }; run();
     const h = ev => { if(ev.key === 'log_data') run(); }; addEventListener('storage', h); return () => removeEventListener('storage', h); },
   watchAll(cb){ const run = () => cb(Object.values(this.all())); run(); const h = ev => { if(ev.key === 'log_data') run(); }; addEventListener('storage', h);
     const t = setInterval(run, 5000); return () => { removeEventListener('storage', h); clearInterval(t); }; }
 };
+const DIAS_RECIENTES = 120;
 const Cloud = {
   db:null,
   async dirList(){ const q = await this.db.collection(C.direcciones).limit(2000).get(); return q.docs.map(d => d.data()); },
@@ -745,8 +748,37 @@ const Cloud = {
     return fmtExp(y, n);
   },
   async save(e){ await this.db.collection(C.envios).doc(e.id).set(e); },
-  async get(id){ const s = await this.db.collection(C.envios).doc(id).get(); return s.exists ? s.data() : null; },
-  async list(){ const q = await this.db.collection(C.envios).orderBy('creado','desc').limit(1000).get(); return q.docs.map(d => d.data()); },
+  /* Copia en vivo de los envíos en curso y de los movidos en los últimos DIAS_RECIENTES días.
+     Con la copia guardada en el equipo (persistencia de Firebase), las listas salen al momento
+     y de Firebase solo bajan los cambios. */
+  cache:null, cacheReady:null, cacheSubs:new Set(), recientes:true,
+  startCache(){
+    if(this.cacheReady) return this.cacheReady;
+    const m = this.cache = {}, listo = { a:false, b:false };
+    this.cacheReady = new Promise(ok => {
+      let hecho = false;
+      const fin = () => { if(!hecho && listo.a && listo.b){ hecho = true; ok(); } if(hecho) this.cacheSubs.forEach(f => { try{ f(); }catch(_){} }); };
+      const aplica = (k, q) => { q.docChanges().forEach(ch => { if(ch.type !== 'removed') m[ch.doc.id] = ch.doc.data(); }); listo[k] = true; fin(); };
+      const err = k => () => { listo[k] = true; fin(); };
+      this.db.collection(C.envios).where('actualizado', '>=', Date.now() - DIAS_RECIENTES * 864e5).onSnapshot(q => aplica('a', q), err('a'));
+      this.db.collection(C.envios).where('estado', 'in', ['solicitado','asignado','transito','recibido']).onSnapshot(q => aplica('b', q), err('b'));
+      setTimeout(() => { listo.a = listo.b = true; fin(); }, 15000);   // sin respuesta: se sigue con lo que haya
+    });
+    return this.cacheReady;
+  },
+  async get(id){
+    if(this.cache && this.cache[id]) return JSON.parse(JSON.stringify(this.cache[id]));   // al momento, desde la copia
+    const s = await this.db.collection(C.envios).doc(id).get(); return s.exists ? s.data() : null;
+  },
+  async list(){ await this.startCache(); return Object.values(this.cache).sort((a, b) => b.creado - a.creado); },
+  /* Para informes y búsquedas de envíos antiguos: lo movido desde ts (0 = todos), sumado a la copia */
+  async listDesde(ts){
+    await this.startCache();
+    if(ts && ts >= Date.now() - DIAS_RECIENTES * 864e5) return this.list();
+    const q = await (ts ? this.db.collection(C.envios).where('actualizado', '>=', ts) : this.db.collection(C.envios)).get();
+    const m = Object.assign({}, ...q.docs.map(d => ({ [d.id]:d.data() })), this.cache);
+    return Object.values(m).sort((a, b) => b.creado - a.creado);
+  },
   async update(id, fn){
     const ref = this.db.collection(C.envios).doc(id);
     return this.db.runTransaction(async t => { const s = await t.get(ref); if(!s.exists) throw new Error('El envío no existe'); const n = fn(s.data()); t.set(ref, n); return n; });
@@ -757,8 +789,10 @@ const Cloud = {
     const us = ids.map(id => this.db.collection(C.envios).doc(id).onSnapshot(s => { m[id] = s.exists ? s.data() : null; fire(); }, () => { m[id] = null; fire(); }));
     return () => us.forEach(u => u());
   },
-  watchAll(cb){   // los últimos envíos modificados, en vivo
-    return this.db.collection(C.envios).orderBy('actualizado', 'desc').limit(300).onSnapshot(q => cb(q.docs.map(d => d.data())), () => {});
+  watchAll(cb){   // en vivo, desde la misma copia (no gasta lecturas de más)
+    const f = () => cb(Object.values(this.cache || {}));
+    this.cacheSubs.add(f); this.startCache().then(f);
+    return () => this.cacheSubs.delete(f);
   }
 };
 let Store = Local, modoError = '';
@@ -791,7 +825,9 @@ async function initStore(){
     await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
     await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js');
     if(!firebase.apps.length) firebase.initializeApp(conf);
-    Cloud.db = firebase.firestore(); Store = Cloud;
+    Cloud.db = firebase.firestore();
+    try{ await Cloud.db.enablePersistence({ synchronizeTabs:true }); }catch(_){}   // si el navegador no la permite, funciona igual sin copia
+    Store = Cloud; Cloud.startCache();
   }catch(e){ modoError = e.message; }
 }
 function pintaModo(){
@@ -2179,12 +2215,13 @@ function firmaPad(c){
 }
 
 /* ===== Vista: lista de envíos ===== */
+let verAntiguos = false;
 async function vLista(){
   limpiar();
   if(!filtroPend) filtro = { estado:'activos', q:'', desde:'', hasta:'' };   // al volver a Envíos, búsqueda en blanco
   filtroPend = false;
   $('#app').innerHTML = '<div class="empty">Cargando envíos…</div>';
-  let todos; try{ todos = visibles(await Store.list()); }catch(err){ $('#app').innerHTML = `<div class="card">Error al cargar: ${esc(err.message)}</div>`; return; }
+  let todos; try{ todos = visibles(await (verAntiguos ? Store.listDesde(0) : Store.list())); }catch(err){ $('#app').innerHTML = `<div class="card">Error al cargar: ${esc(err.message)}</div>`; return; }
   const cnt = k => k === 'valija' ? todos.filter(e => e.asig && e.asig.modo === 'valija' && e.estado !== 'entregado').length : k === 'fuera' ? todos.filter(e => porTrans(e) && e.estado !== 'entregado').length : k === 'todos' ? todos.length : k === 'activos' ? todos.filter(e => e.estado !== 'entregado').length : k === 'urgentes' ? todos.filter(e => e.prioridad === 'urgente' && e.estado !== 'entregado').length : todos.filter(e => e.estado === k).length;
   const chips = [['activos','En curso'],['urgentes','Urgentes'],['solicitado','Por asignar'],['asignado','Por preparar'],['transito','En tránsito'],['recibido','En destino'],['entregado','Entregados'],['valija','Valija'],['fuera','Fuera / recogidas'],['todos','Todos']];
   $('#app').innerHTML = `
@@ -2196,7 +2233,8 @@ async function vLista(){
       <div class="grid2" style="margin-top:10px"><div><label class="l">Desde</label><input type="date" id="d1" value="${filtro.desde}"></div><div><label class="l">Hasta</label><input type="date" id="d2" value="${filtro.hasta}"></div></div>
     </details>
     <div id="lista"></div>
-    <div class="btns" style="margin-top:6px"><button class="btn ghost" id="csv">${icon('download')} Exportar a Excel (CSV)</button></div>`;
+    <div class="btns" style="margin-top:6px"><button class="btn ghost" id="csv">${icon('download')} Exportar a Excel (CSV)</button>${Store.recientes && !verAntiguos ? `<button class="btn ghost" id="antiguos">${icon('search')} Buscar también en los antiguos</button>` : ''}</div>
+    ${Store.recientes && !verAntiguos ? `<p class="muted" style="margin:8px 0 0;font-size:13px">Se muestran los envíos en curso y los movidos en los últimos ${DIAS_RECIENTES} días.</p>` : ''}`;
   const pinta = () => {
     const q = filtro.q.toLowerCase().trim();
     const d1 = filtro.desde ? new Date(filtro.desde + 'T00:00').getTime() : 0;
@@ -2225,6 +2263,7 @@ async function vLista(){
   $('#d2').onchange = ev => { filtro.hasta = ev.target.value; pinta(); };
   $('#rf').onclick = vLista;
   $('#csv').onclick = () => exportCSV(window._lista || []);
+  if($('#antiguos')) $('#antiguos').onclick = () => { verAntiguos = true; filtroPend = true; vLista(); };
   pinta();
 }
 function exportCSV(l){
@@ -2299,12 +2338,14 @@ async function vFacturacion(){
   limpiar();
   if(esLogU()) F_.unidad = miUnidad();
   $('#app').innerHTML = '<div class="empty">Cargando…</div>';
-  let todos; try{ todos = visibles(await Store.list()); }catch(err){ $('#app').innerHTML = `<div class="card">Error al cargar: ${esc(err.message)}</div>`; return; }
+  const yA = new Date().getFullYear(), y0 = Math.min(yA - 1, F_.tipo === 'anio' && F_.anio ? +F_.anio : 9999, F_.tipo === 'mes' && F_.mes ? +F_.mes.slice(0, 4) : 9999);
+  const desdeCarga = F_.tipo === 'rango' ? (F_.desde ? new Date(F_.desde + 'T00:00').getTime() : 0) : new Date(y0, 0, 1).getTime();
+  let todos; try{ todos = visibles(await Store.listDesde(desdeCarga)); }catch(err){ $('#app').innerHTML = `<div class="card">Error al cargar: ${esc(err.message)}</div>`; return; }
   const tsSal = e => ultimo(e, 'transito').ts || 0;
   const ym = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
   const salidos = todos.filter(e => tsSal(e) && !e.sinCoste);
   const meses = [...new Set(salidos.map(e => ym(tsSal(e))))].sort().reverse();
-  const anios = [...new Set(meses.map(m => m.slice(0, 4)))];
+  const anios = [...new Set([...meses.map(m => m.slice(0, 4)), ...Array.from({ length:Math.max(1, new Date().getFullYear() - 2025) }, (_, i) => String(new Date().getFullYear() - i))])].sort().reverse();
   const hoy = ym(Date.now());
   if(!F_.mes) F_.mes = meses[0] || hoy;
   if(!F_.anio) F_.anio = (anios[0] || hoy.slice(0, 4));
@@ -2946,7 +2987,9 @@ function leerReglas(){
   cfg.unidades = [...new Set($('#un-list').value.split('\n').map(x => x.trim()).filter(Boolean))];
   if($('#soc-list')){
     cfg.sociedades = $('#soc-list').value.split('\n').map(x => x.trim()).filter(Boolean).map(x => { const [n, c] = x.split('|').map(y => y.trim()); return { nombre:n, cif:c || '' }; }).filter(x => x.nombre);
-    const m = {}; document.querySelectorAll('#socde select').forEach(sel => { if(sel.value && cfg.sociedades.some(x => x.nombre === sel.value)) m[sel.dataset.u] = sel.value; });
+    const m = {}; document.querySelectorAll('#socde select').forEach(sel => { const v = sel.value; if(!v) return;
+      // si se ha renombrado la sociedad (p. ej. se le ha puesto nombre delante del CIF), se mantiene por el CIF
+      const so = cfg.sociedades.find(x => x.nombre === v) || cfg.sociedades.find(x => x.cif && norm(x.cif) === norm(v)); if(so) m[sel.dataset.u] = so.nombre; });
     cfg.socDe = m;
   }
   if($('#lu-list')) cfg.logUnidades = [...document.querySelectorAll('#lu-list input:checked')].map(c => c.value).filter(u => cfg.unidades.includes(u));
