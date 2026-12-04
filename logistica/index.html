@@ -468,7 +468,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v55';
+const VERSION = 'v56';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -753,7 +753,7 @@ const Cloud = {
     const n = await this.db.runTransaction(async t => { const s = await t.get(ref); const n = (s.exists ? s.data().n : 0) + 1; t.set(ref, {n}); return n; });
     return fmtExp(y, n);
   },
-  async save(e){ await this.db.collection(C.envios).doc(e.id).set(e); },
+  async save(e){ await this.db.collection(C.envios).doc(e.id).set(e); if(this.cache) this.cache[e.id] = JSON.parse(JSON.stringify(e)); },
   /* Copia en vivo de los envíos en curso y de los movidos en los últimos DIAS_RECIENTES días.
      Con la copia guardada en el equipo (persistencia de Firebase), las listas salen al momento
      y de Firebase solo bajan los cambios. */
@@ -787,7 +787,9 @@ const Cloud = {
   },
   async update(id, fn){
     const ref = this.db.collection(C.envios).doc(id);
-    return this.db.runTransaction(async t => { const s = await t.get(ref); if(!s.exists) throw new Error('El envío no existe'); const n = fn(s.data()); t.set(ref, n); return n; });
+    const n = await this.db.runTransaction(async t => { const s = await t.get(ref); if(!s.exists) throw new Error('El envío no existe'); const n = fn(s.data()); t.set(ref, n); return n; });
+    if(this.cache) this.cache[id] = JSON.parse(JSON.stringify(n));   // la copia queda al día al momento: la ficha que se abre después ya muestra el cambio
+    return n;
   },
   watch(ids, cb){
     if(!ids.length){ cb([]); return () => {}; }
