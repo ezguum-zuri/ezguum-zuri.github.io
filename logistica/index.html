@@ -9,9 +9,15 @@
 <link rel="apple-touch-icon" href="icono.png">
 <link rel="icon" href="icono.png">
 <meta name="apple-mobile-web-app-title" content="Logística">
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/barcodes/JsBarcode.code128.min.js"></script>
+<!-- Librerías guardadas junto a la app (archivos lib-…js de esta misma carpeta). Si faltara alguna, se coge de internet. -->
+<script src="lib-qrcode.js"></script>
+<script src="lib-jsQR.js"></script>
+<script src="lib-JsBarcode.code128.min.js"></script>
+<script>
+  if(!window.qrcode) document.write('<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"><\/script>');
+  if(!window.jsQR) document.write('<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"><\/script>');
+  if(!window.JsBarcode) document.write('<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/barcodes/JsBarcode.code128.min.js"><\/script>');
+</script>
 <style>
 :root{
   --bg:#f5f6fa;--card:#fff;--ink:#0f172a;--mute:#64748b;--line:#e5e7eb;--soft:#f1f5f9;
@@ -462,7 +468,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v53';
+const VERSION = 'v54';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -822,8 +828,9 @@ async function initStore(){
   try{
     const conf = CONFIG_FIJA.firebase || parseFirebase(cfg.firebase);
     if(!conf.apiKey || !conf.projectId) throw new Error('Faltan apiKey o projectId en la configuración');
-    await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
-    await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js');
+    // Firebase 10.12.2, guardado junto a la app; si faltan los archivos, se coge de Google
+    await loadScript('lib-firebase-app-compat.js').catch(() => loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js'));
+    await loadScript('lib-firebase-firestore-compat.js').catch(() => loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js'));
     if(!firebase.apps.length) firebase.initializeApp(conf);
     Cloud.db = firebase.firestore();
     try{ await Cloud.db.enablePersistence({ synchronizeTabs:true }); }catch(_){}   // si el navegador no la permite, funciona igual sin copia
@@ -1781,7 +1788,7 @@ function bloqueOrden(e){
 const leeOrden = () => ({ recogida:$('#ot-fecha') ? $('#ot-fecha').value : '', hora:$('#ot-hora') ? $('#ot-hora').value.trim() : '', notas:$('#ot-notas') ? $('#ot-notas').value.trim() : '' });
 /* PDF de la orden, hecho en el propio navegador (no depende de la ventana de imprimir) */
 const JSPDF = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js';
-const cargaPDF = () => window.jspdf ? Promise.resolve() : loadScript(JSPDF);
+const cargaPDF = () => window.jspdf ? Promise.resolve() : loadScript('lib-jspdf.umd.min.js').catch(() => loadScript(JSPDF));
 const puedeCompartir = () => { try{ return !!(navigator.canShare && navigator.canShare({ files:[new File(['x'], 'x.pdf', { type:'application/pdf' })] })); }catch(_){ return false; } };
 const nombreOrden = e => `Orden de transporte ${e.expedicion} ${e.asig.trans}.pdf`.replace(/[\\/:*?"<>|]/g, '-');
 function ordenPDF(e){
