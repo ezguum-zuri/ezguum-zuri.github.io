@@ -468,7 +468,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v54';
+const VERSION = 'v55';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -956,7 +956,7 @@ function campoPor(e, nx){
   if(e.sinCoste && nx === 'transito'){   // en mano: quien lo lleva (habituales como sugerencia)
     return `<input id="a-por" value="${esc(e.llevadoPor || '')}" placeholder="Nombre de quien lo lleva" autocomplete="off" list="a-por-l"><datalist id="a-por-l">${(cfg.portadores || []).map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
   }
-  const l = personasPaso(e, nx), yo = nx !== 'transito' ? miNombre() : '';
+  const l = personasPaso(e, nx), yo = nx !== 'transito' || conTrans(e) ? miNombre() : '';   // con transportista lo prepara quien ha entrado; en valija se pone quién la lleva
   const inp = (val, oculto, list) => `<input id="a-por" value="${esc(val)}" placeholder="Nombre y apellido" autocomplete="off"${list ? ' list="a-por-l"' : ''}${oculto ? ' hidden style="margin-top:8px"' : ''}>`;
   if(nx === 'transito' || !l.length) return inp(yo, false, l.length) + (l.length ? `<datalist id="a-por-l">${l.map(n => `<option value="${esc(n)}">`).join('')}</datalist>` : '');
   return `<select id="a-por-sel">${yo && l.includes(yo) ? '' : '<option value="">Elige quién…</option>'}${l.map(n => `<option ${n === yo ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="__otro">Otra persona…</option></select>` + inp('', true);
@@ -1137,7 +1137,7 @@ const porActividad = (a,b) => (a.estado === 'entregado') - (b.estado === 'entreg
 async function vInicio(){
   limpiar();
   const alm = esAlmacen();
-  const hola = cfg.usuario ? `Hola, ${esc(cfg.usuario.split(' ')[0])}` : 'Logística';
+  const quien = miNombre() || cfg.usuario; const hola = quien ? `Hola, ${esc(quien.split(' ')[0])}` : 'Logística';
   const pasos = alm
     ? [['package','1. Solicitar','Sin elegir transporte',col('solicitado')],['route','2. Asignar','Reglas o Logística',col('asignado')],['truck','3. Salida','Valija o transportista',col('transito')],['building','4. Recibir','Almacén de destino',col('recibido')],['userCheck','5. Entregar','Escanea y firma',col('entregado')]]
     : [['package','1. Pide el envío','Dentro o fuera de la empresa',col('solicitado')],['route','2. Logística decide','Valija o transportista',col('asignado')],['star','3. Síguelo aquí','Sin preguntar a nadie',col('entregado')]];
@@ -2698,7 +2698,7 @@ function vAjustes(){
         if(!u){ toast($('#ac-user').disabled ? 'Pide a un compañero de este puesto o al administrador que te dé de alta' : 'Elige tu nombre'); return; }
         if(await hashPin(u.id, pin) !== u.pinHash){ fallo(); $('#ac-pin').select(); return; }
         acierto(); LS.set('log_rol', { rol:'almacen', uid:u.id, nombre:u.nombre, puesto, h:u.pinHash });
-        if(!cfg.usuario){ cfg.usuario = u.nombre; saveCfg(); }
+        if(cfg.usuario !== u.nombre){ cfg.usuario = u.nombre; saveCfg(); }
         Cloud.db.collection(C.usuarios).doc(u.id).set({ ultimoAcceso:Date.now() }, { merge:true }).catch(() => {});
         refresco('Hola, ' + u.nombre.split(' ')[0] + ' · ' + puesto);
       } else if(pin && pin === (puesto === LOGI ? cfg.pinLog : cfg.pin)){ acierto(); LS.set('log_rol', { rol:'almacen', pin, puesto }); refresco((puesto === LOGI ? 'Modo Logística' : 'Modo almacén: ' + puesto)); }
