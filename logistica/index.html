@@ -450,6 +450,10 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 #tr-list .ed-plg>summary svg.i{color:var(--pri)}
 .ed-plg.ed-log{margin-top:14px}
 .emp-g{grid-template-columns:1fr 1.6fr 1fr}
+#ru-list .ruta-row{display:block;border:1.5px solid var(--edge);border-radius:14px;padding:0;margin:0 0 10px}
+#ru-list .ruta-row>*{min-width:0}
+.ru-g{grid-template-columns:1.3fr 1.3fr .7fr .7fr}.ru-g2{grid-template-columns:1.2fr 1.3fr 1fr 1fr;margin-bottom:0}
+@media(max-width:700px){.ru-g,.ru-g2{grid-template-columns:1fr 1fr}}
 .emp-eds{display:flex;flex-wrap:wrap;gap:6px 14px}
 .emp-eds label{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:500;background:var(--soft);padding:6px 10px;border-radius:9px}
 .emp-eds input{width:auto;margin:0}
@@ -554,7 +558,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v69';
+const VERSION = 'v71';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -705,7 +709,9 @@ function rutaPara(o, d){
 }
 const mismaSede = (o, d) => !!o && !!d && !o.externo && !d.externo && !!o.sede && norm(o.sede) === norm(d.sede);
 /* Valija con transbordo: p. ej. del 106 a Ortuella va primero al 108 (misma sede) y allí entra en la valija; o al revés, llega al 108 y se reparte */
+const mismoEdificio = (o, d) => mismaSede(o, d) && !!o.edificio && norm(o.edificio) === norm(d.edificio || '');
 function rutaVia(o, d){
+  if(mismoEdificio(o, d)) return null;
   for(const r of (cfg.rutas || [])) for(const [x, y] of [[r.a, r.b], [r.b, r.a]]){
     if(mismoSitio(d, y) && !mismoSitio(o, x) && mismaSede(o, { sede:parsePuesto(x).se })) return { r, via:x };
     if(mismoSitio(o, x) && !mismoSitio(d, y) && mismaSede(d, { sede:parsePuesto(y).se })) return { r, via:y };
@@ -713,6 +719,20 @@ function rutaVia(o, d){
   return null;
 }
 const KG_MANO = () => Number(cfg.kgMano) || 5;
+/* Valija hecha por un transportista externo (Lizutrans…): lleva nº de expedición y coste */
+const rutaEnvio = e => e && e.asig && e.asig.modo === 'valija' ? rutaDe(e.asig.ruta) : null;
+const valijaExt = e => !!(rutaEnvio(e) || {}).trans;
+const diaDe = t => { const d = new Date(t); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+/* Coste de un envío de valija. lista: todos los envíos (para repartir el viaje entre los de ese día) */
+function costeValija(e, lista){
+  const r = rutaEnvio(e); if(!r || !r.trans) return 0;
+  const t = (ultimo(e, 'transito') || {}).ts; if(!t) return 0;
+  if(r.cobro === 'bulto') return (Number(r.precioEnvio) || 0) + (Number(r.precioBulto) || 0) * (e.bultos || 1);
+  const pv = Number(r.precioViaje) || 0; if(!pv) return 0;
+  const k = diaDe(t), mismos = lista.filter(x => x.asig && x.asig.modo === 'valija' && x.asig.ruta === e.asig.ruta && (ultimo(x, 'transito') || {}).ts && diaDe(ultimo(x, 'transito').ts) === k);
+  const tot = mismos.reduce((n, x) => n + (x.bultos || 1), 0) || (e.bultos || 1);
+  return pv * (e.bultos || 1) / tot;
+}
 const DIAS = ['D','L','M','X','J','V','S'], NDIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
 function diasRuta(txt){
   const t = String(txt || '').toUpperCase().replace(/\s/g, ''); if(!t) return [1,2,3,4,5];
@@ -794,6 +814,7 @@ function reglas(e){
   if(e.sinCoste && !porTrans(e)) return { modo:'mano', quien:e.llevadoPor || '' };
   if(!porTrans(e)){
     if(e.prioridad === 'urgente' && cfg.manualUrgInt) return { manual:'Es urgente' };
+    if(mismoEdificio(e.origen, e.destino)) return { manual:'Sale y llega al mismo edificio (' + donde(e.origen) + '): revisa el destino' };
     const r = rutaPara(e.origen, e.destino);
     if(r) return { modo:'valija', ruta:r.id };
     const rv = rutaVia(e.origen, e.destino);
@@ -828,7 +849,7 @@ function autoAsignar(e, ts){
 }
 function textoAsig(e){
   const a = e.asig; if(!a) return 'Sin asignar';
-  if(a.modo === 'valija') return 'Valija ' + textoRuta(rutaDe(a.ruta)) + (a.via ? ' · vía ' + a.via : '');
+  if(a.modo === 'valija') return 'Valija ' + textoRuta(rutaDe(a.ruta)) + ((rutaDe(a.ruta) || {}).trans ? ' (' + rutaDe(a.ruta).trans + ')' : '') + (a.via ? ' · vía ' + a.via : '');
   if(a.modo === 'transportista') return a.trans;
   if(a.modo === 'interno') return 'Reparto interno';
   return 'En mano' + (a.quien ? ' · ' + a.quien : '');
@@ -2345,7 +2366,7 @@ async function vFicha(id, nuevo){
       const web = necesitaExp ? (transDe(e.asig.trans) || {}).web : '';
       let win = null; if(web){ try{ win = window.open('', '_blank'); if(win) win.document.write('<p style="font:16px system-ui;padding:24px">Abriendo ' + esc(e.asig.trans) + '…</p>'); }catch(_){ win = null; } }
       try{
-        if(necesitaExp && !e.expedicion){ ev.expedicion = extra.expedicion = await Store.nextExp(); }
+        if((necesitaExp || (nx === 'transito' && valijaExt(e))) && !e.expedicion){ ev.expedicion = extra.expedicion = await Store.nextExp(); }
         await Store.update(e.id, cur => {
           if(cur.estado !== e.estado) throw new Error('Otra persona ya actualizó este envío (' + labelDe(cur) + ').');
           Object.assign(cur, extra); cur.historial.push(ev); cur.estado = nx; cur.actualizado = ev.ts; return cur;
@@ -2478,7 +2499,8 @@ async function vValija(){
       for(const e of l){
         const ev = carga ? { estado:'transito', ts, por, lugar:donde(e.origen), viaje } : { estado:'recibido', ts, por, lugar:donde(e.destino) };
         if(reg) ev.registra = reg;
-        try{ await Store.update(e.id, cur => { if(cur.estado !== (carga ? 'asignado' : 'transito')) throw new Error(labelDe(cur)); cur.historial.push(ev); cur.estado = ev.estado; cur.actualizado = ts; return cur; }); ok++; }
+        if(carga && valijaExt(e) && !e.expedicion) ev.expedicion = await Store.nextExp();
+        try{ await Store.update(e.id, cur => { if(cur.estado !== (carga ? 'asignado' : 'transito')) throw new Error(labelDe(cur)); cur.historial.push(ev); cur.estado = ev.estado; cur.actualizado = ts; if(ev.expedicion && !cur.expedicion) cur.expedicion = ev.expedicion; return cur; }); ok++; }
         catch(err){ fallos.push(e.id + ' (' + err.message + ')'); }
       }
       if(navigator.vibrate) navigator.vibrate(60);
@@ -2498,7 +2520,7 @@ async function vFacturacion(){
   $('#app').innerHTML = '<div class="empty">Cargando…</div>';
   const yA = new Date().getFullYear(), y0 = Math.min(yA - 1, F_.tipo === 'anio' && F_.anio ? +F_.anio : 9999, F_.tipo === 'mes' && F_.mes ? +F_.mes.slice(0, 4) : 9999);
   const desdeCarga = F_.tipo === 'rango' ? (F_.desde ? new Date(F_.desde + 'T00:00').getTime() : 0) : new Date(y0, 0, 1).getTime();
-  let todos; try{ todos = visibles(await Store.listDesde(desdeCarga)); }catch(err){ $('#app').innerHTML = `<div class="card">Error al cargar: ${esc(err.message)}</div>`; return; }
+  let todos, crudos; try{ crudos = await Store.listDesde(desdeCarga); todos = visibles(crudos); }catch(err){ $('#app').innerHTML = `<div class="card">Error al cargar: ${esc(err.message)}</div>`; return; }
   const tsSal = e => ultimo(e, 'transito').ts || 0;
   const ym = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
   const salidos = todos.filter(e => tsSal(e) && !e.sinCoste);
@@ -2514,23 +2536,25 @@ async function vFacturacion(){
   if(F_.tipo === 'anio'){ d1 = new Date(+F_.anio, 0, 1).getTime(); d2 = new Date(+F_.anio + 1, 0, 1).getTime() - 1; titulo = 'el año ' + F_.anio; }
   else if(F_.tipo === 'rango'){ d1 = F_.desde ? new Date(F_.desde + 'T00:00').getTime() : 0; d2 = F_.hasta ? new Date(F_.hasta + 'T23:59:59').getTime() : Date.now(); titulo = (F_.desde ? 'del ' + fdia(F_.desde) : 'desde el principio') + (F_.hasta ? ' al ' + fdia(F_.hasta) : ' hasta hoy'); }
   else { const [y, n] = F_.mes.split('-').map(Number); d1 = new Date(y, n - 1, 1).getTime(); d2 = new Date(y, n, 1).getTime() - 1; titulo = nomMes(F_.mes); }
-  const transDeE = e => e.asig ? (e.asig.modo === 'transportista' ? e.asig.trans : e.asig.modo === 'valija' ? 'Valija' : e.asig.modo === 'interno' ? 'Reparto interno' : 'En mano') : 'Sin asignar';
-  const enPeriodo = salidos.filter(e => { const t = tsSal(e); return t >= d1 && t <= d2 && (F_.todo || (porTrans(e) && e.asig && e.asig.modo === 'transportista')); });
+  const transDeE = e => e.asig ? (e.asig.modo === 'transportista' ? e.asig.trans : e.asig.modo === 'valija' ? 'Valija' + (valijaExt(e) ? ' · ' + rutaEnvio(e).trans : '') : e.asig.modo === 'interno' ? 'Reparto interno' : 'En mano') : 'Sin asignar';
+  const enPeriodo = salidos.filter(e => { const t = tsSal(e); return t >= d1 && t <= d2 && (F_.todo || (porTrans(e) && e.asig && e.asig.modo === 'transportista') || valijaExt(e)); });
+  const CO = new Map(); salidos.forEach(e => { if(valijaExt(e)) CO.set(e.id, costeValija(e, crudos)); });
+  const coste = e => CO.get(e.id) || 0, feur = v => v.toLocaleString('es-ES', { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' €';
   const unidadesP = [...new Set(enPeriodo.map(e => e.unidad || 'Sin unidad'))].sort((a, b) => (a === 'Sin unidad') - (b === 'Sin unidad') || a.localeCompare(b, 'es'));
   const transP = [...new Set(enPeriodo.map(transDeE))].sort((a, b) => a.localeCompare(b, 'es'));
   const l = enPeriodo.filter(e => (!F_.soc || socEnvio(e) === F_.soc) && (!F_.unidad || (e.unidad || 'Sin unidad') === F_.unidad || sociedadDe(e.unidad) === F_.unidad) && (!F_.trans || transDeE(e) === F_.trans));
   const socP = [...new Set(enPeriodo.map(socEnvio))].sort((a, b) => (a === 'Sin sociedad') - (b === 'Sin sociedad') || a.localeCompare(b, 'es'));
   // Sumas
-  const suma = arr => ({ n:arr.length, b:arr.reduce((x, e) => x + (e.bultos || 1), 0), kg:arr.reduce((x, e) => x + (Number(e.peso) || 0), 0) });
+  const suma = arr => ({ n:arr.length, b:arr.reduce((x, e) => x + (e.bultos || 1), 0), kg:arr.reduce((x, e) => x + (Number(e.peso) || 0), 0), eur:arr.reduce((x, e) => x + coste(e), 0) });
   const nf = v => Math.round(v).toLocaleString('es-ES');
   const fkg = v => v ? String(Math.round(v * 10) / 10).replace('.', ',') + ' kg' : '';
-  const resumen = s => `${s.n} envío${s.n === 1 ? '' : 's'} · ${s.b} bulto${s.b === 1 ? '' : 's'}${s.kg ? ' · ' + fkg(s.kg) : ''}`;
+  const resumen = s => `${s.n} envío${s.n === 1 ? '' : 's'} · ${s.b} bulto${s.b === 1 ? '' : 's'}${s.kg ? ' · ' + fkg(s.kg) : ''}${s.eur ? ' · ' + feur(s.eur) : ''}`;
   const porClave = (arr, k) => { const m = {}; arr.forEach(e => { const c = k(e); (m[c] = m[c] || []).push(e); }); return m; };
-  const S = suma(l), sinPed = l.filter(e => !e.pedido && porTrans(e)).length;
+  const S = suma(l), hayEur = S.eur > 0, sinPed = l.filter(e => !e.pedido && porTrans(e)).length;
   const tabla = (tit, m, orden) => { const ks = orden || Object.keys(m).sort((a, b) => suma(m[b]).n - suma(m[a]).n || a.localeCompare(b, 'es'));
-    return `<div class="card"><div class="card-t">${tit}</div><div style="overflow-x:auto"><table class="rep"><thead><tr><th></th><th>Envíos</th><th>%</th><th>Bultos</th><th>Kg</th></tr></thead><tbody>
-      ${ks.map(k => { const s = suma(m[k] || []); return `<tr><td>${esc(k)}</td><td>${nf(s.n)}</td><td>${S.n ? Math.round(s.n * 100 / S.n) : 0}%</td><td>${nf(s.b)}</td><td>${s.kg ? nf(s.kg) : '—'}</td></tr>`; }).join('')}
-      <tr class="tot"><td>${F_.unidad ? 'Total ' + esc(F_.unidad) : F_.soc ? 'Total ' + esc(F_.soc) : 'Total grupo'}</td><td>${nf(S.n)}</td><td>100%</td><td>${nf(S.b)}</td><td>${S.kg ? nf(S.kg) : '—'}</td></tr></tbody></table></div></div>`; };
+    return `<div class="card"><div class="card-t">${tit}</div><div style="overflow-x:auto"><table class="rep"><thead><tr><th></th><th>Envíos</th><th>%</th><th>Bultos</th><th>Kg</th>${hayEur ? '<th>Coste</th>' : ''}</tr></thead><tbody>
+      ${ks.map(k => { const s = suma(m[k] || []); return `<tr><td>${esc(k)}</td><td>${nf(s.n)}</td><td>${S.n ? Math.round(s.n * 100 / S.n) : 0}%</td><td>${nf(s.b)}</td><td>${s.kg ? nf(s.kg) : '—'}</td>${hayEur ? `<td>${s.eur ? feur(s.eur) : '—'}</td>` : ''}</tr>`; }).join('')}
+      <tr class="tot"><td>${F_.unidad ? 'Total ' + esc(F_.unidad) : F_.soc ? 'Total ' + esc(F_.soc) : 'Total grupo'}</td><td>${nf(S.n)}</td><td>100%</td><td>${nf(S.b)}</td><td>${S.kg ? nf(S.kg) : '—'}</td>${hayEur ? `<td>${feur(S.eur)}</td>` : ''}</tr></tbody></table></div></div>`; };
   const mU = porClave(l, e => e.unidad || 'Sin unidad'), mT = porClave(l, transDeE), mM = porClave(l, e => ym(tsSal(e)));
   const mesesL = Object.keys(mM).sort();
   // Cruce unidad × transportista
@@ -2551,13 +2575,13 @@ async function vFacturacion(){
     return `<div class="card"><div class="vg-h"><div class="card-t" style="margin:0">${esc(u)}${sociedadDe(u) ? ` <span class="tag">${esc(sociedadDe(u))}</span>` : ''}</div><span class="muted">${resumen(suma(todosU))}</span></div>
       ${Object.keys(peds).sort().map(pd => `<div class="vg"><div class="vg-h"><b style="${pd === 'Sin pedido' ? 'color:var(--urg)' : ''}">${pd === 'Sin pedido' ? 'Sin pedido ni asunto' : esc(pd)}</b><span class="muted">${resumen(suma(peds[pd]))}</span></div>
         ${peds[pd].map(e => { const t = ultimo(e, 'transito'); return `<div class="vrow"><div><a href="#/envio/${encodeURIComponent(e.id)}">${esc(e.id)}</a> <span class="tag">${esc(textoAsig(e))}</span>${e.expedicion ? ` <span class="tag">${esc(e.expedicion)}</span>` : ''}${t.seguimiento ? ` <span class="muted">nº ${esc(t.seguimiento)}</span>` : ''}
-          <small>${corto(t.ts)} · ${esc(donde(e.origen))} → ${esc(donde(e.destino))} · ${e.bultos} bulto${e.bultos > 1 ? 's' : ''}${e.peso ? ' · ' + fkg(e.peso) : ''}</small></div>${e.facturado ? `<span class="badge" style="--c:var(--c-entregado)">Facturado${e.facturado !== F_.mes ? ' ' + esc(e.facturado) : ''}</span>` : ''}</div>`; }).join('')}</div>`).join('')}
+          <small>${corto(t.ts)} · ${esc(donde(e.origen))} → ${esc(donde(e.destino))} · ${e.bultos} bulto${e.bultos > 1 ? 's' : ''}${e.peso ? ' · ' + fkg(e.peso) : ''}${coste(e) ? ' · <b>' + feur(coste(e)) + '</b>' : ''}</small></div>${e.facturado ? `<span class="badge" style="--c:var(--c-entregado)">Facturado${e.facturado !== F_.mes ? ' ' + esc(e.facturado) : ''}</span>` : ''}</div>`; }).join('')}</div>`).join('')}
       ${marca ? `<div class="btns" style="margin-top:10px"><button class="btn ${fact ? 'ghost' : ''} f-mark" data-u="${esc(u)}" ${u === 'Sin unidad' ? 'disabled' : ''}>${icon('check')} ${fact ? 'Quitar marca de facturado' : 'Marcar como facturado'}</button></div>` : ''}
     </div>`; }).join('');
   const optU = ['', ...unidadesP.concat(F_.unidad && !unidadesP.includes(F_.unidad) ? [F_.unidad] : [])].map(u => `<option value="${esc(u)}" ${u === F_.unidad ? 'selected' : ''}>${u ? esc(u) : 'Todas (grupo)'}</option>`).join('');
   const optT = ['', ...transP.concat(F_.trans && !transP.includes(F_.trans) ? [F_.trans] : [])].map(t => `<option value="${esc(t)}" ${t === F_.trans ? 'selected' : ''}>${t ? esc(t) : 'Todos'}</option>`).join('');
   $('#app').innerHTML = `<a class="back" href="#/inicio">${icon('back')} Inicio</a>
-    <div class="h1">Facturación e informes</div><p class="sub">Envíos que han salido o se han recogido en el periodo, por unidad de negocio, transportista y pedido. No hay precios: con el nº de expedición y de seguimiento se cruza con la factura del transportista.</p>
+    <div class="h1">Facturación e informes</div><p class="sub">Envíos que han salido o se han recogido en el periodo, por unidad de negocio, transportista y pedido. Con el nº de expedición y de seguimiento se cruza con la factura del transportista. La valija externa sale con su coste según la tarifa de la ruta.</p>
     <div class="card"><div class="f">
       <div class="s2"><label class="l">Periodo</label><select id="fp"><option value="mes" ${F_.tipo === 'mes' ? 'selected' : ''}>Un mes</option><option value="anio" ${F_.tipo === 'anio' ? 'selected' : ''}>Un año</option><option value="rango" ${F_.tipo === 'rango' ? 'selected' : ''}>Entre fechas</option></select></div>
       ${F_.tipo === 'mes' ? `<div class="s2"><label class="l">Mes</label><select id="fm">${(meses.length ? meses : [F_.mes]).map(m => `<option value="${m}" ${m === F_.mes ? 'selected' : ''}>${esc(nomMes(m))}</option>`).join('')}</select></div>`
@@ -2566,13 +2590,14 @@ async function vFacturacion(){
       <div class="s2"><label class="l">Unidad de negocio</label><select id="fu" ${esLogU() ? 'disabled title="Solo ves tu unidad"' : ''}>${optU}</select></div>
       ${esLogU() || !(cfg.sociedades || []).length ? '' : `<div class="s2"><label class="l">Sociedad que factura</label><select id="fs">${['', ...socP.concat(F_.soc && !socP.includes(F_.soc) ? [F_.soc] : [])].map(x => `<option value="${esc(x)}" ${x === F_.soc ? 'selected' : ''}>${x ? esc(x) : 'Todas'}</option>`).join('')}</select></div>`}
       <div><label class="l">Transportista</label><select id="ftr">${optT}</select></div>
-      <div><label class="l">Qué envíos</label><select id="ft"><option value="0" ${F_.todo ? '' : 'selected'}>De transportista</option><option value="1" ${F_.todo ? 'selected' : ''}>Todos (también valija y en mano)</option></select></div>
+      <div><label class="l">Qué envíos</label><select id="ft"><option value="0" ${F_.todo ? '' : 'selected'}>De transportista (y valija externa)</option><option value="1" ${F_.todo ? 'selected' : ''}>Todos (también valija y en mano)</option></select></div>
     </div></div>
     ${!l.length ? `<div class="empty"><div class="ic">${icon('package')}</div>No hay envíos en ${esc(titulo)}${F_.unidad ? ' para ' + esc(F_.unidad) : ''}${F_.trans ? ' con ' + esc(F_.trans) : ''}.</div>` : `
-    <div class="stats" style="grid-template-columns:repeat(4,1fr)">
+    <div class="stats" style="grid-template-columns:repeat(${hayEur ? 5 : 4},1fr)">
       <div class="stat" style="--c:var(--pri);cursor:default"><b>${nf(S.n)}</b><span>Envíos</span></div>
       <div class="stat" style="--c:var(--c-asignado);cursor:default"><b>${nf(S.b)}</b><span>Bultos</span></div>
       <div class="stat" style="--c:var(--c-transito);cursor:default"><b>${S.kg ? nf(S.kg) : '—'}</b><span>Kg</span></div>
+      ${hayEur ? `<div class="stat" style="--c:var(--c-recibido);cursor:default"><b>${feur(S.eur)}</b><span>Coste valija</span></div>` : ''}
       <div class="stat" style="--c:${sinPed ? 'var(--urg)' : 'var(--c-entregado)'};cursor:default"><b>${sinPed}</b><span>Sin pedido</span></div>
     </div>
     <p class="muted" style="margin:-4px 0 12px">${esc(titulo.charAt(0).toUpperCase() + titulo.slice(1))}${F_.soc ? ' · ' + esc(F_.soc) : ''}${F_.unidad ? ' · ' + esc(F_.unidad) : F_.soc ? '' : ' · todo el grupo'}${F_.trans ? ' · ' + esc(F_.trans) : ''}</p>
@@ -2597,16 +2622,16 @@ async function vFacturacion(){
   };
   const sufijo = (F_.soc ? F_.soc.replace(/[^\w-]+/g, '') + '-' : '') + (F_.tipo === 'mes' ? F_.mes : F_.tipo === 'anio' ? F_.anio : (F_.desde || 'inicio') + '_' + (F_.hasta || 'hoy')) + (F_.unidad ? '-' + F_.unidad.replace(/[^\w-]+/g, '') : '') + (F_.trans ? '-' + F_.trans.replace(/[^\w-]+/g, '') : '');
   if($('#f-csv')) $('#f-csv').onclick = () => {
-    const cols = ['Mes','Sociedad','Unidad de negocio','Pedido / asunto','Nº expedición','ID','Fecha salida','Transporte','Nº seguimiento','Origen','Destino','Destino dirección','Bultos','Peso kg','Facturado'];
+    const cols = ['Mes','Sociedad','Unidad de negocio','Pedido / asunto','Nº expedición','ID','Fecha salida','Transporte','Nº seguimiento','Origen','Destino','Destino dirección','Bultos','Peso kg','Coste valija €','Facturado'];
     const rows = l.slice().sort((a, b) => String(a.unidad).localeCompare(String(b.unidad), 'es') || String(a.pedido).localeCompare(String(b.pedido)) || tsSal(a) - tsSal(b))
-      .map(e => { const t = ultimo(e, 'transito'); return [ym(t.ts), sociedadDe(e.unidad) || '', e.unidad || '', e.pedido || '', e.expedicion || '', e.id, fmt(t.ts), textoAsig(e), t.seguimiento || '', donde(e.origen), donde(e.destino), porTrans(e) ? (esExt(e) ? dirExt(e.destino) : dirExt(e.origen)) : '', e.bultos, e.peso ? String(e.peso).replace('.', ',') : '', e.facturado || '']; });
+      .map(e => { const t = ultimo(e, 'transito'); return [ym(t.ts), sociedadDe(e.unidad) || '', e.unidad || '', e.pedido || '', e.expedicion || '', e.id, fmt(t.ts), textoAsig(e), t.seguimiento || '', donde(e.origen), donde(e.destino), porTrans(e) ? (esExt(e) ? dirExt(e.destino) : dirExt(e.origen)) : '', e.bultos, e.peso ? String(e.peso).replace('.', ',') : '', coste(e) ? coste(e).toFixed(2).replace('.', ',') : '', e.facturado || '']; });
     bajaCSV(cols, rows, 'facturacion-' + sufijo + '.csv');
   };
   if($('#f-csv2')) $('#f-csv2').onclick = () => {
     const filas = {};
     l.forEach(e => { const k = [ym(tsSal(e)), e.unidad || 'Sin unidad', transDeE(e)].join('|'); (filas[k] = filas[k] || []).push(e); });
-    const rows = Object.keys(filas).sort().map(k => { const [m, u, t] = k.split('|'), s = suma(filas[k]); return [m, sociedadDe(u) || '', u, t, s.n, s.b, s.kg ? String(Math.round(s.kg * 10) / 10).replace('.', ',') : '']; });
-    bajaCSV(['Mes','Sociedad','Unidad de negocio','Transportista','Envíos','Bultos','Peso kg'], rows, 'resumen-' + sufijo + '.csv');
+    const rows = Object.keys(filas).sort().map(k => { const [m, u, t] = k.split('|'), s = suma(filas[k]); return [m, sociedadDe(u) || '', u, t, s.n, s.b, s.kg ? String(Math.round(s.kg * 10) / 10).replace('.', ',') : '', s.eur ? s.eur.toFixed(2).replace('.', ',') : '']; });
+    bajaCSV(['Mes','Sociedad','Unidad de negocio','Transportista','Envíos','Bultos','Peso kg','Coste valija €'], rows, 'resumen-' + sufijo + '.csv');
   };
   document.querySelectorAll('.f-mark').forEach(b => b.onclick = async () => {
     const u = b.dataset.u, arr = Object.values(grupos[u]).flat(), quitar = arr.every(e => e.facturado === F_.mes);
@@ -3099,8 +3124,21 @@ function cardAlmacenes(adm, conPer, personas){
 
 /* ===== Ajustes de Logística: rutas, reglas y transportistas ===== */
 const opts = (l, sel) => l.map(([v, t]) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(t)}</option>`).join('');
+const resRuta = r => [r.dias || 'L-V', r.hora, r.trans ? r.trans + (r.cobro === 'bulto' ? ' · por envío y bulto' : r.precioViaje ? ' · ' + String(r.precioViaje).replace('.', ',') + ' €/viaje' : ' · por viaje') : 'medios propios'].filter(Boolean).join(' · ');
 const filaRuta = (r = {}) => { const al = ALMACENES().map(p => [p, p]); const o = x => opts(al.some(([v]) => v === x) || !x ? al : [[x, x], ...al], x);
-  return `<div class="ruta-row" data-id="${esc(r.id || 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5))}"><select class="ru-a w">${o(r.a)}</select><select class="ru-b w">${o(r.b)}</select><input class="ru-d" value="${esc(r.dias || 'L-V')}" placeholder="L-V"><input class="ru-h" value="${esc(r.hora || '')}" placeholder="10:00"><button type="button" class="btn ghost x" title="Quitar">✕</button></div>`; };
+  const nuevo = !r.a, cobro = r.cobro === 'bulto' ? 'bulto' : 'viaje', num = v => v === undefined || v === null || v === '' ? '' : esc(String(v));
+  return `<details class="ruta-row ed-plg" data-id="${esc(r.id || 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5))}"${nuevo ? ' open' : ''}>
+  <summary><span class="car-t ru-t">${icon('bag')} ${nuevo ? 'Ruta nueva' : esc(r.a + ' ⇄ ' + r.b)}</span><span class="ed-cnt ru-res">${nuevo ? 'nueva' : esc(resRuta(r))}</span></summary>
+  <div class="ed-body"><div class="ed-qx"><button type="button" class="btn ghost sm x" style="color:#b91c1c" title="Quitar esta ruta">✕ Quitar ruta</button></div>
+    <div class="car-g ru-g"><div><label class="cl">Almacén</label><select class="ru-a w">${o(r.a)}</select></div><div><label class="cl">Almacén</label><select class="ru-b w">${o(r.b)}</select></div>
+      <div><label class="cl">Días</label><input class="ru-d" value="${esc(r.dias || 'L-V')}" placeholder="L-V"></div><div><label class="cl">Hora</label><input class="ru-h" value="${esc(r.hora || '')}" placeholder="9:30"></div></div>
+    <div class="car-g ru-g2"><div><label class="cl">La hace</label><select class="ru-tr"><option value="">Medios propios (sin coste)</option>${(cfg.transportistas || []).map(t => `<option ${r.trans === t.nombre ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}${r.trans && !(cfg.transportistas || []).some(t => t.nombre === r.trans) ? `<option selected>${esc(r.trans)}</option>` : ''}</select></div>
+      <div class="ru-pr"><label class="cl">Cómo cobra</label><select class="ru-co"><option value="viaje" ${cobro === 'viaje' ? 'selected' : ''}>Por viaje</option><option value="bulto" ${cobro === 'bulto' ? 'selected' : ''}>Por envío y bulto</option></select></div>
+      <div class="ru-pr" data-co="viaje"><label class="cl">Precio por viaje (€)</label><input class="ru-pv" type="number" min="0" step="0.01" value="${num(r.precioViaje)}" placeholder="Ej.: 60"></div>
+      <div class="ru-pr" data-co="bulto"><label class="cl">Por envío (€)</label><input class="ru-pe" type="number" min="0" step="0.01" value="${num(r.precioEnvio)}" placeholder="Ej.: 3"></div>
+      <div class="ru-pr" data-co="bulto"><label class="cl">Por bulto (€)</label><input class="ru-pb" type="number" min="0" step="0.01" value="${num(r.precioBulto)}" placeholder="Ej.: 2"></div></div>
+    <p class="muted ru-ayuda" style="margin:6px 0 0;font-size:12.5px"><span class="ru-ay1">${cobro === 'bulto' ? 'Cada envío paga: precio por envío + precio por bulto × sus bultos.' : 'El precio de cada viaje (un día de valija, ida y vuelta) se reparte entre los envíos de ese día según sus bultos.'}</span> Al cargar en la valija, cada envío lleva su nº de expedición.</p>
+  </div></details>`; };
 const ALM_REGLA = () => [...new Set((cfg.puestos || []).map(p => { const P = parsePuesto(p); return P.se ? textoPuesto(P.se, P.ed) : ''; }).filter(Boolean))];
 const filaRegla = (r = {}) => { const am = r.ambito || 'nacional', alms = ALM_REGLA();
   const tr = r.trans || ((cfg.transportistas || [])[0] || {}).nombre;
@@ -3247,7 +3285,6 @@ function cardReglas(){
     valija:`  <div class="card"><div class="card-t">${icon('bag')} Valija y entregas en mano</div>
     <div class="rg-sec" style="margin-top:4px">Rutas de valija</div>
     <p class="muted" style="margin:-6px 0 12px">Entre qué almacenes va la valija (vale en los dos sentidos), qué días (L M X J V S D; «L-V» o «L,X,V») y a qué hora sale. Los envíos internos entre dos almacenes con ruta se asignan solos a la valija.</p>
-    <div class="ruta-row hd" style="display:grid"><span>Almacén</span><span>Almacén</span><span>Días</span><span>Hora</span><span></span></div>
     <div id="ru-list">${(cfg.rutas || []).map(filaRuta).join('')}</div>
     <button type="button" class="btn ghost" id="ru-add" style="width:100%;margin-top:4px">${icon('plus')} Añadir ruta</button>
     <div class="checks" style="margin-top:14px"><label><input type="checkbox" id="rg-urg" ${cfg.manualUrgInt ? 'checked' : ''}> Los urgentes internos los asigna Logística a mano</label></div>
@@ -3308,6 +3345,17 @@ function bindReglas(){
   $('#tr-list').addEventListener('input', ev => { if(ev.target.classList.contains('tr-n')){ const t = ev.target.closest('.car-row').querySelector('.car-t'); t.innerHTML = icon('truck') + ' ' + esc(ev.target.value.trim() || 'Transportista nuevo'); } });
   const resFila = r => { const c = r.querySelector('.tr-res'); if(c && c.textContent !== 'nuevo') c.textContent = resTrans({ web:r.querySelector('.tr-w').value.trim(), orden:r.querySelector('.tr-o input').checked, gestiona:r.querySelector('.tr-g').value }); };
   $('#tr-list').addEventListener('change', ev => { const r = ev.target.closest('.car-row'); if(r) resFila(r); });
+  if($('#ru-list')){
+    const pr = row => { const t = row.querySelector('.ru-tr').value, co = row.querySelector('.ru-co').value;
+      row.querySelectorAll('.ru-pr').forEach(d => d.hidden = !t || (!!d.dataset.co && d.dataset.co !== co));
+      row.querySelector('.ru-ayuda').hidden = !t;
+      const c = row.querySelector('.ru-res'); if(c.textContent !== 'nueva') c.textContent = resRuta({ dias:row.querySelector('.ru-d').value, hora:row.querySelector('.ru-h').value, trans:t, cobro:co, precioViaje:row.querySelector('.ru-pv').value });
+      row.querySelector('.ru-ay1').textContent = co === 'bulto' ? 'Cada envío paga: precio por envío + precio por bulto × sus bultos.' : 'El precio de cada viaje (un día de valija, ida y vuelta) se reparte entre los envíos de ese día según sus bultos.'; };
+    document.querySelectorAll('#ru-list .ruta-row').forEach(pr);
+    $('#ru-list').addEventListener('change', ev => { const r = ev.target.closest('.ruta-row'); if(!r) return; pr(r); if(ev.target.matches('.ru-a, .ru-b')) r.querySelector('.ru-t').innerHTML = icon('bag') + ' ' + esc(r.querySelector('.ru-a').value + ' ⇄ ' + r.querySelector('.ru-b').value); });
+    $('#ru-list').addEventListener('input', ev => { const r = ev.target.closest('.ruta-row'); if(r && ev.target.matches('.ru-d, .ru-h, .ru-pv')) pr(r); });
+    new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if(n.classList && n.classList.contains('ruta-row')) pr(n); }))).observe($('#ru-list'), { childList:true });
+  }
   if($('#emp-list')){
     $('#emp-add').onclick = () => { $('#emp-list').insertAdjacentHTML('beforeend', filaEmpresa()); $('#emp-list').lastElementChild.querySelector('.emp-n').focus(); };
     $('#emp-list').addEventListener('click', ev => { const x = ev.target.closest('.emp-x'); if(!x) return; const b = x.closest('.emp-box'), n = b.querySelector('.emp-n').value.trim();
@@ -3318,7 +3366,7 @@ function bindReglas(){
   del();
 }
 function leerReglas(){
-  cfg.rutas = [...document.querySelectorAll('#ru-list .ruta-row')].map(r => ({ id:r.dataset.id, a:r.querySelector('.ru-a').value, b:r.querySelector('.ru-b').value, dias:r.querySelector('.ru-d').value.trim().toUpperCase(), hora:r.querySelector('.ru-h').value.trim() })).filter(r => r.a && r.b && r.a !== r.b);
+  cfg.rutas = [...document.querySelectorAll('#ru-list .ruta-row')].map(r => { const n = c => { const v = r.querySelector(c).value; return v === '' ? '' : Number(v) || 0; }; return { id:r.dataset.id, a:r.querySelector('.ru-a').value, b:r.querySelector('.ru-b').value, dias:r.querySelector('.ru-d').value.trim().toUpperCase(), hora:r.querySelector('.ru-h').value.trim(), trans:r.querySelector('.ru-tr').value, cobro:r.querySelector('.ru-co').value, precioViaje:n('.ru-pv'), precioEnvio:n('.ru-pe'), precioBulto:n('.ru-pb') }; }).filter(r => r.a && r.b && r.a !== r.b);
   cfg.reglas = [...document.querySelectorAll('#rg-list .rule-row')].map(leeRegla).filter(r => r.trans);
   cfg.transportistas = [...document.querySelectorAll('#tr-list .car-row')].map(r => ({ nombre:r.querySelector('.tr-n').value.trim(), url:r.querySelector('.tr-u').value.trim(), web:r.querySelector('.tr-w').value.trim(), usuario:r.querySelector('.tr-us').value.trim(), medidas:r.querySelector('.tr-m:not(.tr-o) input').checked, email:(r.querySelector('.tr-e') || {}).value ? r.querySelector('.tr-e').value.trim() : '', orden:!!(r.querySelector('.tr-o input') || {}).checked, gestiona:(r.querySelector('.tr-g') || {}).value || '' })).filter(t => t.nombre);
   cfg.manualUrgInt = $('#rg-urg').checked;
