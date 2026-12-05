@@ -424,6 +424,23 @@ input::placeholder,textarea::placeholder{color:#94a3b8}
 .stepperN{border-color:var(--edge)}
 .seg input:checked+span{border-color:var(--pri)}
 .rep{width:100%;border-collapse:collapse;font-size:14px}.rep th,.rep td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}.rep th:first-child,.rep td:first-child{text-align:left;white-space:normal}.rep th{font-size:12px;color:var(--mute);font-weight:700}.rep tr.tot td{font-weight:800;border-top:2px solid var(--ink);border-bottom:0}
+
+/* Transportistas en Ajustes: un recuadro por transportista, cada casilla con su nombre */
+#tr-list .car-row{display:block;border:1.5px solid var(--edge);border-left:5px solid var(--pri);border-radius:14px;padding:12px 14px 14px;margin:0 0 14px;background:#fff}
+#tr-list .car-row>*,#tr-list .car-row .tr-u,#tr-list .car-row .tr-w,#tr-list .car-row .tr-us,#tr-list .car-row .tr-m,#tr-list .car-row .tr-e,#tr-list .car-row .tr-o,#tr-list .car-row .tr-g{grid-column:auto}
+.car-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.car-t{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px}
+.car-t svg.i{width:20px;height:20px;color:var(--pri)}
+.car-h .x{padding:7px 12px;font-size:13px;color:#b91c1c}
+.car-g{display:grid;grid-template-columns:.8fr 1.3fr 1.3fr 1fr;gap:10px;margin-bottom:10px;align-items:end}
+.car-g2{grid-template-columns:1fr 1.4fr 1.6fr;margin-bottom:0;align-items:start}
+.car-g>div{min-width:0}
+.car-g input,.car-g select{padding:11px 10px}
+label.cl{display:block;font-size:12.5px;font-weight:700;color:var(--ink);margin:0 0 5px}
+label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
+.car-ops{display:flex;flex-direction:column;gap:6px;padding-top:2px}
+.car-ops .tr-m{font-size:13.5px}
+@media(max-width:700px){.car-g,.car-g2{grid-template-columns:1fr}}
 </style>
 <style id="page-style">@page{size:100mm 70mm;margin:0}</style>
 </head>
@@ -468,7 +485,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v57';
+const VERSION = 'v59';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -2896,7 +2913,20 @@ const filaRegla = (r = {}) => `<div class="rule-row"><select class="rg-un">${opt
   <select class="rg-po">${opts([['total','del envío (total)'],['bulto','de cada bulto']], r.porBulto ? 'bulto' : 'total')}</select>
   <select class="rg-tr">${opts([...(cfg.transportistas || []).map(t => [t.nombre, t.nombre]), ['Manual','Lo decide Logística']], r.trans || ((cfg.transportistas || [])[0] || {}).nombre)}</select>
   <button type="button" class="btn ghost x" title="Quitar">✕</button></div>`;
-const filaTrans = (t = {}) => `<div class="car-row"><input class="tr-n" value="${esc(t.nombre || '')}" placeholder="Nombre"><input class="tr-u" value="${esc(t.url || '')}" placeholder="Web de seguimiento, con {n} donde va el número"><input class="tr-w" value="${esc(t.web || '')}" placeholder="Web para crear envíos y recogidas"><input class="tr-us" value="${esc(t.usuario || '')}" placeholder="Usuario de acceso (opcional)" autocomplete="off"><label class="tr-m" title="Pide medidas de los bultos"><input type="checkbox" ${t.medidas ? 'checked' : ''}> Pide medidas</label><button type="button" class="btn ghost x" title="Quitar">✕</button><select class="tr-g" title="Quién crea los envíos con este transportista">${[['', 'Lo gestiona: según el ajuste general'], ['almacen', 'Lo gestiona: cada almacén'], ['logistica', 'Lo gestiona: Logística']].map(([v, l]) => `<option value="${v}" ${(t.gestiona || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select><input class="tr-e" type="email" value="${esc(t.email || '')}" placeholder="Email para mandar las órdenes (opcional)" autocomplete="off"><label class="tr-m tr-o" title="No tiene web: se le manda una orden de transporte en PDF"><input type="checkbox" ${t.orden ? 'checked' : ''}> Sin web: orden de transporte (PDF)</label></div>`;
+const filaTrans = (t = {}) => `<div class="car-row">
+  <div class="car-h"><span class="car-t">${icon('truck')} ${t.nombre ? esc(t.nombre) : 'Transportista nuevo'}</span><button type="button" class="btn ghost x" title="Quitar este transportista">✕ Quitar</button></div>
+  <div class="car-g">
+    <div><label class="cl">Nombre</label><input class="tr-n" value="${esc(t.nombre || '')}" placeholder="Ej.: MRW"></div>
+    <div><label class="cl">Página de seguimiento</label><input class="tr-u" value="${esc(t.url || '')}" placeholder="https://…" title="Si pones {n}, se abre con el nº del envío"></div>
+    <div><label class="cl">Página para crear envíos y recogidas</label><input class="tr-w" value="${esc(t.web || '')}" placeholder="https://…"></div>
+    <div><label class="cl">Usuario de acceso <i>(opcional)</i></label><input class="tr-us" value="${esc(t.usuario || '')}" placeholder="Usuario" autocomplete="off"></div>
+  </div>
+  <div class="car-g car-g2">
+    <div><label class="cl">Quién lo gestiona</label><select class="tr-g" title="Quién crea los envíos con este transportista">${[['', 'Ajuste general'], ['almacen', 'Cada almacén'], ['logistica', 'Logística']].map(([v, l]) => `<option value="${v}" ${(t.gestiona || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div><label class="cl">Email para las órdenes de transporte <i>(opcional)</i></label><input class="tr-e" type="email" value="${esc(t.email || '')}" placeholder="trafico@transportista.com" autocomplete="off"></div>
+    <div><label class="cl">Opciones</label><div class="car-ops"><label class="tr-m" title="Pide medidas de los bultos"><input type="checkbox" ${t.medidas ? 'checked' : ''}> Pide medidas</label><label class="tr-m tr-o" title="No tiene web: se le manda una orden de transporte en PDF"><input type="checkbox" ${t.orden ? 'checked' : ''}> Sin web: orden de transporte (PDF)</label></div></div>
+  </div>
+</div>`;
 function cardReglas(){
   const D = cfg.direcciones || {};
   const dirs = ALMACENES().map(p => { const d = D[p] || {};
@@ -2955,7 +2985,7 @@ function cardReglas(){
     </div>
     <p class="muted" style="margin:0 0 14px">Vale para toda la app: al pedir el envío, al prepararlo, en la orden de transporte y en el Excel. Junto a los datos del transportista salen también en la otra unidad, por si su web las pide así.</p>
     <p class="muted" style="margin:0 0 14px">Cada transportista puede tener su propio criterio en «Lo gestiona» (abajo): por ejemplo MRW, cada almacén; DHL y los camiones, Logística. Si lo dejas en «según el ajuste general», se usa este. Las recogidas: con «Cada almacén» las puede pedir Logística o el almacén que lo recibe; con «Logística», solo Logística.</p>
-    <p class="muted" style="margin:0 0 12px">Por cada transportista: nombre, página de seguimiento, página para crear envíos (sale como botón «Abrir» en la ficha) y usuario de acceso (sale con un botón Copiar a quien gestiona el envío). Para camiones sin web (armarios, cargas especiales), marca «Sin web: orden de transporte» y pon su email: en vez de etiqueta se les manda una orden en PDF con el nº de expedición. La contraseña no se guarda aquí: la rellena el navegador o el gestor de contraseñas de la empresa; con el servidor de la empresa irá guardada allí. Si pones <code>{n}</code> en la dirección, se abre directamente con el número del envío. Guarda antes de usarlos en las reglas.</p>
+    <p class="muted" style="margin:0 0 12px">La página para crear envíos sale como botón «Abrir» en la ficha, y el usuario de acceso con un botón Copiar para quien gestiona el envío. Para camiones sin web (armarios, cargas especiales), marca «Sin web: orden de transporte» y pon su email: en vez de etiqueta se les manda una orden en PDF con el nº de expedición. La contraseña no se guarda aquí: la rellena el navegador o el gestor de contraseñas de la empresa; con el servidor de la empresa irá guardada allí. Si pones <code>{n}</code> en la dirección, se abre directamente con el número del envío. Guarda antes de usarlos en las reglas.</p>
     <div id="tr-list">${(cfg.transportistas || []).map(filaTrans).join('')}</div>
     <button type="button" class="btn ghost" id="tr-add" style="width:100%;margin-top:4px">${icon('plus')} Añadir transportista</button>
   </div>`;
@@ -2977,9 +3007,10 @@ async function pintaAgenda(recargar = true){
 function bindReglas(){
   if($('#ag-list')){ pintaAgenda(); let t; $('#ag-q').oninput = () => { clearTimeout(t); t = setTimeout(() => pintaAgenda(false), 200); }; }
   if(!$('#ru-list')) return;
-  const del = () => document.querySelectorAll('#ru-list .x, #rg-list .x, #tr-list .x').forEach(b => b.onclick = () => b.parentNode.remove());
+  const del = () => document.querySelectorAll('#ru-list .x, #rg-list .x, #tr-list .x').forEach(b => b.onclick = () => { const r = b.closest('.car-row, .rule-row, .ruta-row'); if(r.classList.contains('car-row') && !confirm('¿Quitar este transportista? Se borra al guardar los ajustes.')) return; r.remove(); });
   $('#ru-add').onclick = () => { if(ALMACENES().length < 2){ toast('Primero crea al menos dos puestos de almacén'); return; } $('#ru-list').insertAdjacentHTML('beforeend', filaRuta()); del(); };
   $('#rg-add').onclick = () => { $('#rg-list').insertAdjacentHTML('beforeend', filaRegla()); del(); };
+  $('#tr-list').addEventListener('input', ev => { if(ev.target.classList.contains('tr-n')){ const t = ev.target.closest('.car-row').querySelector('.car-t'); t.innerHTML = icon('truck') + ' ' + esc(ev.target.value.trim() || 'Transportista nuevo'); } });
   $('#tr-add').onclick = () => { $('#tr-list').insertAdjacentHTML('beforeend', filaTrans()); del(); $('#tr-list').lastElementChild.querySelector('input').focus(); };
   del();
 }
