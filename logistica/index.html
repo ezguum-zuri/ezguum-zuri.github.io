@@ -558,7 +558,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v72';
+const VERSION = 'v73';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1184,11 +1184,13 @@ function alertasDe(l){
       if(e.estado === 'transito' && esOrden(e) && e.ordenEnviada && !e.recogidoTrans && esDeOrigen(e)) out.push({ k:e.id + '|ot|' + e.ordenEnviada.ts, id:e.id, txt:`${T} pasará a recoger${cuandoRecoge(e) ? ' ' + cuandoRecoge(e) : ''}` });
       if(e.estado === 'transito' && conTrans(e) && !esRec(e) && e.etiqueta && !e.recogidoTrans && esDeOrigen(e)) out.push({ k:e.id + '|etq|' + e.etiqueta.ts, id:e.id, txt:`Etiqueta de ${T} lista para imprimir` });
       if(puedePreparar(e)) out.push({ k:e.id + '|pprep', id:e.id, txt:`Envío para preparar (${T})` });
+      if(e.estado === 'asignado' && e.asig && e.asig.modo === 'valija' && enPuesto(e.destino, miPuesto())) out.push({ k:e.id + '|vprev', id:e.id, txt:`Te va a llegar en la valija desde ${donde(e.origen)}` });
+      if(['asignado','transito'].includes(e.estado) && esVia(e) && !enPuesto(e.origen, miPuesto()) && !enPuesto(e.destino, miPuesto())) out.push({ k:e.id + '|via|' + e.estado, id:e.id, txt: mismoSitio(e.destino, e.asig.via) ? '' : `Pasa por aquí: ${donde(e.origen)} → ${donde(e.destino)} (valija)` });
       if(e.estado === 'transito' && enPuesto(e.destino, miPuesto())) out.push({ k:e.id + '|lleg', id:e.id, txt: e.asig && e.asig.modo === 'valija' ? 'Viene en la valija hacia aquí' : `Viene hacia aquí con ${T || 'transporte'}` });
       if(e.estado === 'asignado' && !centralizado(e) && conTrans(e) && !esRec(e) && enPuesto(e.origen, miPuesto())) out.push({ k:e.id + '|exp', id:e.id, txt:`Envío para expedir con ${T}` });
     }
   });
-  return out;
+  return out.filter(a => a.txt);
 }
 function pitido(){
   try{ const A = window.AudioContext || window.webkitAudioContext; if(!A) return; const c = pitido.c || (pitido.c = new A());
@@ -1200,7 +1202,7 @@ function avisoEnPantalla(a){
   let box = $('#avisos'); if(!box){ box = document.createElement('div'); box.id = 'avisos'; document.body.appendChild(box); }
   const d = document.createElement('div'); d.className = 'aviso';
   d.innerHTML = `<span class="ic">${icon('alert')}</span><div><b>${esc(a.txt)}</b><small>${esc(a.id)}</small></div><button class="btn" style="padding:8px 12px;font-size:14px">Ver</button><button class="x" title="Cerrar">✕</button>`;
-  d.querySelector('.btn').onclick = () => { d.remove(); location.hash = '#/envio/' + encodeURIComponent(a.id); };
+  d.querySelector('.btn').onclick = () => { d.remove(); location.hash = a.k === 'resumen' ? '#/inicio' : '#/envio/' + encodeURIComponent(a.id); };
   d.querySelector('.x').onclick = () => d.remove();
   box.prepend(d); setTimeout(() => d.remove(), 20000);
   try{ if('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification(a.txt, { body:a.id, tag:a.k }); }catch(_){}
@@ -1215,7 +1217,7 @@ function avisosArranca(){
   let vistos = LS.get(KEY, null);   // la primera vez no se avisa de lo que ya había
   avisosStop = Store.watchAll(l => {
     const al = alertasDe(visibles(l)), claves = al.map(a => a.k);
-    if(vistos === null) vistos = claves;
+    if(vistos === null){ vistos = claves; if(al.length){ pitido(); avisoEnPantalla(al.length === 1 ? al[0] : { k:'resumen', id:'Mira la lista en Inicio', txt:`Tienes ${al.length} avisos pendientes` }); } }
     else {
       const nuevas = al.filter(a => !vistos.includes(a.k));
       if(nuevas.length){ pitido(); nuevas.slice(0, 4).forEach(avisoEnPantalla); if(nuevas.length > 4) toast(`Y ${nuevas.length - 4} avisos más en Inicio`); }
@@ -1949,7 +1951,7 @@ function bloqueOrden(e){
       <div><label class="l">Hora o franja <i>(opcional)</i></label><input id="ot-hora" value="${esc(o.hora || '')}" placeholder="Ej.: a partir de las 9"></div></div>
     <div style="margin-top:10px"><label class="l">Instrucciones para el transportista <i>(opcional)</i></label><input id="ot-notas" value="${esc(o.notas || '')}" placeholder="Ej.: llamar 1 h antes; descarga con grúa del cliente"></div>
     ${t.email ? '' : `<p class="muted" style="margin:8px 0 0;color:#9a3412">No hay email de ${T}: añádelo en Ajustes → Transportistas para que salga ya puesto.</p>`}
-    <div class="btns" style="margin-top:10px"><button type="button" class="btn" id="ot-eml">${icon('mail')} Correo Outlook</button>${puedeCompartir() ? `<button type="button" class="btn ghost" id="ot-share">${icon('mail')} Compartir (Mail)</button>` : ''}<button type="button" class="btn ghost" id="ot-pdf">${icon('download')} Descargar PDF</button><button type="button" class="btn ghost" id="ot-mail">${icon('mail')} Abrir email</button></div>
+    <div class="btns" style="margin-top:10px"><button type="button" class="btn" id="ot-eml">${icon('mail')} Correo Outlook</button>${puedeCompartir() ? `<button type="button" class="btn ghost" id="ot-share">${icon('mail')} Compartir (Mail)</button>` : ''}<button type="button" class="btn ghost" id="ot-pdf">${icon('download')} Descargar PDF</button><button type="button" class="btn ghost" id="ot-print">${icon('printer')} Imprimir</button><button type="button" class="btn ghost" id="ot-mail">${icon('mail')} Abrir email</button></div>
     <p class="muted" style="margin:8px 0 0;font-size:13px"><span style="font-weight:700;color:var(--ink)">Correo Outlook</span> descarga un borrador ya hecho: ábrelo (doble clic o desde la barra de descargas) y Outlook lo muestra con ${t.email ? esc(t.email) : 'el destinatario'}, el asunto, el texto y el PDF adjunto. Solo falta pulsar Enviar.${puedeCompartir() ? ' «Compartir (Mail)» adjunta el PDF en Mail del Mac; el email se copia solo para pegarlo en «Para» con Cmd + V.' : ''}</p>`;
   if(env) h += `<div style="font-size:14px;margin-top:8px;color:var(--c-entregado);font-weight:600">✓ Email preparado por ${esc(env.por)} ${haceTxt(env.ts)} a las ${hora(env.ts)}${t.email ? ' para ' + esc(t.email) : ''}</div>`;
   else if(!puede) h += `<div style="font-size:14px;margin-top:4px">La manda ${centralizado(e) ? 'Logística' : 'el almacén de ' + esc(donde(e.origen))}.</div>`;
@@ -2054,6 +2056,12 @@ function bindOrden(e){
     toast('Borrador descargado: ábrelo y se abrirá en Outlook con el PDF adjunto'); await guarda(enviada()); setTimeout(() => vFicha(e.id), 2500); };
   $('#ot-pdf').onclick = () => { e.orden = leeOrden(); if(!listo()) return;
     try{ descargaOrden(e); toast('PDF descargado: ' + nombreOrden(e)); }catch(err){ alert('No se pudo crear el PDF: ' + err.message); } guarda(); };
+  $('#ot-print').onclick = async () => { e.orden = leeOrden(); if(!listo()) return;
+    const w = window.open('', '_blank');   // en el mismo toque, para que el navegador no lo bloquee
+    try{ const d = ordenPDF(e); d.autoPrint(); const url = d.output('bloburl');
+      if(w){ w.location.href = url; } else { descargaOrden(e); toast('El navegador ha bloqueado la ventana: se ha descargado el PDF para imprimirlo'); }
+    }catch(err){ if(w) w.close(); alert('No se pudo crear el PDF: ' + err.message); return; }
+    await guarda(e.ordenEnviada ? null : enviada()); toast('Orden lista para imprimir'); };
   $('#ot-mail').onclick = async () => { e.orden = leeOrden(); location.href = mailOrden(e); await guarda(enviada()); toast('Correo abierto: adjunta el PDF de la orden y envíalo'); setTimeout(() => vFicha(e.id), 1200); };
   if($('#ot-share')) $('#ot-share').onclick = () => {
     e.orden = leeOrden(); if(!listo()) return;
