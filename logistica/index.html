@@ -554,7 +554,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v67';
+const VERSION = 'v68';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -2748,9 +2748,9 @@ function vAjustes(){
       <div><label class="l">Tamaño de impresión de la etiqueta</label><select id="s-et"><option value="100x70" ${cfg.etiqueta !== 'A4' ? 'selected' : ''}>Etiqueta adhesiva 100 × 70 mm</option><option value="A4" ${cfg.etiqueta === 'A4' ? 'selected' : ''}>Folio A4 (para recortar)</option></select></div>
     </div>
   </div>
-  ${acceso}
-  ${adm || esLogGlobal() ? cardAlmacenes(adm, adm && nube, personas) : ''}
-  ${adm || esLogGlobal() ? cardReglas() : ''}
+  ${r === 'admin' ? '' : acceso}
+  ${adm || esLogGlobal() ? (C_ => cardAlmacenes(adm, adm && nube, personas) + C_.empresas + C_.transportistas + C_.reglas + C_.valija + C_.agenda)(cardReglas()) : ''}
+  ${r === 'admin' ? acceso : ''}
   ${adm ? `
   ${cardPersonas}
   ${nube ? '' : fijo('pin') && fijo('pinAdmin') && fijo('pinLog') ? `<div class="card"><div class="card-t">PINs</div><p class="muted" style="margin:0">Los PIN de almacén, Logística y administrador están fijados en el archivo de la app (CONFIG_FIJA).</p></div>` : `<div class="card"><div class="card-t">PINs <i class="muted" style="font-weight:400;font-size:13px">(solo en este aparato)</i></div>
@@ -3170,12 +3170,12 @@ function cardReglas(){
   const dirs = ALMACENES().map(p => { const d = D[p] || {};
     return `<details class="box" data-dir="${esc(p)}" style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px" ${d.direccion ? '' : 'open'}><summary>${esc(p)}${d.direccion ? ` <span class="muted" style="font-weight:400">· ${esc(d.direccion)}</span>` : ' <span class="badge urg">Sin dirección</span>'}</summary>
       <div class="f" style="margin-top:10px">${CAMPOS_DIR.map(([k, t]) => `<div class="${k === 'direccion' || k === 'empresa' ? 's4' : k === 'telefono' || k === 'horario' ? 's2' : ''}"><label class="l">${t}${k === 'horario' || k === 'telefono' ? ' <i>(opcional)</i>' : ''}</label><input data-k="${k}" value="${esc(d[k] ?? (k === 'pais' ? 'España' : k === 'empresa' ? '' : ''))}" placeholder="${k === 'empresa' ? 'Ej.: Ingeteam Power Technology, S.A.' : k === 'direccion' ? 'Calle, número, polígono, edificio…' : k === 'horario' ? 'Ej.: de 8 a 16 h' : ''}"></div>`).join('')}</div></details>`; }).join('');
-  return `${datalistPaises()}<div class="card"><div class="card-t">${icon('globe')} Agenda de direcciones de fuera</div>
+  return { agenda:`${datalistPaises()}<div class="card"><div class="card-t">${icon('globe')} Agenda de direcciones de fuera</div>
     <p class="muted" style="margin:-6px 0 12px">Se guardan solas cada vez que alguien pide un envío o una recogida con una empresa de fuera. Al escribir el nombre de la empresa, aparecen para rellenarlas con un toque. Aquí puedes buscar y borrar las que estén mal o repetidas.</p>
     <div class="search" style="margin-bottom:10px">${icon('search')}<input id="ag-q" type="search" placeholder="Buscar empresa, población…" autocomplete="off"></div>
     <div id="ag-list"><p class="muted">Cargando…</p></div>
-  </div>
-  <div class="card" id="emp-card"><div class="card-t">${icon('building')} Empresas y unidades de negocio</div>
+  </div>`,
+    empresas:`  <div class="card" id="emp-card"><div class="card-t">${icon('building')} Empresas y unidades de negocio</div>
     <div class="rg-ayuda">${icon('alert')}<div><b>Pulsa el nombre de una empresa</b> para ver sus datos de facturación, dónde está y sus unidades de negocio.</div></div>
     <p class="muted" style="margin:0 0 12px">Cada empresa con su nombre fiscal y CIF (salen en la orden de transporte y en la facturación), los edificios donde está y sus unidades de negocio. Si una empresa no tiene unidades, al pedir un envío se elige la propia empresa. Una «Logística (empresa)» ve los envíos de todas sus unidades.</p>
     <div id="emp-list">${empresas().map(filaEmpresa).join('')}</div>
@@ -3184,19 +3184,26 @@ function cardReglas(){
       <div class="ed-body"><p class="muted" style="margin:0 0 8px;font-size:13px">Unidades que todavía no están en ninguna empresa. Para pasarlas, córtalas de aquí y pégalas en las unidades de su empresa.</p>
       <textarea id="un-sueltas" style="min-height:90px">${esc(sueltasUn().join('\n'))}</textarea></div></details>
     <p class="muted" style="margin:8px 0 0;font-size:13px">En Facturación e informes se puede filtrar y agrupar por empresa, y la orden de transporte dice a quién facturar.</p>
-  </div>
-  <div class="card"><div class="card-t">${icon('hand')} Personas que llevan cosas en mano</div>
-    <p class="muted" style="margin:-6px 0 12px">Las que suelen llevar documentación o paquetes pequeños entre edificios (por ejemplo, el autónomo de los papeleos). Salen como botón en «Sin coste: lo lleva una persona». Una por línea.</p>
-    <textarea id="port-list" style="min-height:90px" placeholder="Ej.: Jon (papeleos)">${esc((cfg.portadores || []).join('\n'))}</textarea>
-  </div>
-  <div class="card"><div class="card-t">${icon('bag')} Rutas de valija</div>
-    <p class="muted" style="margin:-6px 0 12px">Entre qué almacenes va la valija (vale en los dos sentidos), qué días (L M X J V S D; «L-V» o «L,X,V») y a qué hora sale. Los envíos internos entre dos almacenes con ruta se asignan solos a la valija.</p>
-    <div class="ruta-row hd" style="display:grid"><span>Almacén</span><span>Almacén</span><span>Días</span><span>Hora</span><span></span></div>
-    <div id="ru-list">${(cfg.rutas || []).map(filaRuta).join('')}</div>
-    <button type="button" class="btn ghost" id="ru-add" style="width:100%;margin-top:4px">${icon('plus')} Añadir ruta</button>
-    <div class="checks" style="margin-top:14px"><label><input type="checkbox" id="rg-urg" ${cfg.manualUrgInt ? 'checked' : ''}> Los urgentes internos los asigna Logística a mano</label></div>
-  </div>
-  <div class="card"><div class="card-t">${icon('truck')} Reglas para envíos fuera de la empresa</div>
+  </div>`,
+    transportistas:`  <div class="card"><div class="card-t">${icon('globe')} Transportistas</div>
+    <label class="l">¿Quién gestiona el transportista? <i>(crear el envío o pedir la recogida en su web)</i></label>
+    <div class="seg" style="margin-bottom:6px">
+      <label><input type="radio" name="gt" value="almacen" ${cfg.gestionTrans !== 'logistica' ? 'checked' : ''}><span>Cada almacén<small>El almacén crea el envío y confirma la salida</small></span></label>
+      <label><input type="radio" name="gt" value="logistica" ${cfg.gestionTrans === 'logistica' ? 'checked' : ''}><span>Logística<small>El almacén prepara; Logística lo hace en la web</small></span></label>
+    </div>
+    <label class="l">Medidas de los bultos en</label>
+    <div class="seg" style="margin-bottom:6px">
+      <label><input type="radio" name="um" value="mm" ${U() === 'mm' ? 'checked' : ''}><span>Milímetros (mm)<small>Ej.: 1200 × 800 × 2000</small></span></label>
+      <label><input type="radio" name="um" value="cm" ${U() === 'cm' ? 'checked' : ''}><span>Centímetros (cm)<small>Ej.: 120 × 80 × 200</small></span></label>
+    </div>
+    <p class="muted" style="margin:0 0 14px">Vale para toda la app: al pedir el envío, al prepararlo, en la orden de transporte y en el Excel. Junto a los datos del transportista salen también en la otra unidad, por si su web las pide así.</p>
+    <p class="muted" style="margin:0 0 14px">Cada transportista puede tener su propio criterio en «Lo gestiona» (abajo): por ejemplo MRW, cada almacén; DHL y los camiones, Logística. Si lo dejas en «según el ajuste general», se usa este. Las recogidas: con «Cada almacén» las puede pedir Logística o el almacén que lo recibe; con «Logística», solo Logística.</p>
+    <p class="muted" style="margin:0 0 12px">La página para crear envíos sale como botón «Abrir» en la ficha, y el usuario de acceso con un botón Copiar para quien gestiona el envío. Para camiones sin web (armarios, cargas especiales), marca «Sin web: orden de transporte» y pon su email: en vez de etiqueta se les manda una orden en PDF con el nº de expedición. La contraseña no se guarda aquí: la rellena el navegador o el gestor de contraseñas de la empresa; con el servidor de la empresa irá guardada allí. Si pones <code>{n}</code> en la dirección, se abre directamente con el número del envío. Guarda antes de usarlos en las reglas.</p>
+    <div class="rg-ayuda">${icon('alert')}<div><b>Pulsa el nombre de un transportista</b> para desplegarlo y ver o cambiar sus datos.</div></div>
+    <div id="tr-list">${(cfg.transportistas || []).map(filaTrans).join('')}</div>
+    <button type="button" class="btn ghost" id="tr-add" style="width:100%;margin-top:4px">${icon('plus')} Añadir transportista</button>
+  </div>`,
+    reglas:`  <div class="card"><div class="card-t">${icon('truck')} Reglas para envíos fuera de la empresa</div>
     <p class="muted" style="margin:-6px 0 12px">Se mira de arriba abajo y se aplica la primera que encaja: pon arriba las más concretas (un almacén, una unidad, palets) y abajo las generales. «Unidad» sirve para que los envíos de una unidad vayan siempre con su transportista (pon esas reglas arriba); también valen para envíos a otra sede del grupo sin valija. «Bultos» distingue paquetes de palets: es palet si quien lo pide marca «Palet» o si alguna medida es 1200×800 o 1200×1000. El límite de peso puede ser del envío entero o de cada bulto (el más pesado; si no se ha puesto el peso de cada bulto, se reparte el total). Si un envío no tiene peso, no entra en las reglas con límite. Si ninguna encaja, o el envío lleva algo especial (carga especial, peligroso, frágil, gran volumen), lo asigna Logística a mano.</p>
     <div class="rg-ayuda">${icon('alert')}<div><b>Pulsa el nombre de un edificio</b> para desplegar sus reglas y añadir las que necesites. Para cada envío se miran primero las reglas de su edificio (en las recogidas, el que la recibe) y, si ninguna encaja, las <b>generales</b>.</div></div>
     <div id="rg-list">${gruposReglas()}</div>
@@ -3215,25 +3222,18 @@ function cardReglas(){
       <div class="rg-res" id="pr-res"></div>
       <p class="muted" style="margin:6px 0 0;font-size:13px">Prueba las reglas tal como están en pantalla, aunque no estén guardadas.</p>
     </details>
-  </div>
-  <div class="card"><div class="card-t">${icon('globe')} Transportistas</div>
-    <label class="l">¿Quién gestiona el transportista? <i>(crear el envío o pedir la recogida en su web)</i></label>
-    <div class="seg" style="margin-bottom:6px">
-      <label><input type="radio" name="gt" value="almacen" ${cfg.gestionTrans !== 'logistica' ? 'checked' : ''}><span>Cada almacén<small>El almacén crea el envío y confirma la salida</small></span></label>
-      <label><input type="radio" name="gt" value="logistica" ${cfg.gestionTrans === 'logistica' ? 'checked' : ''}><span>Logística<small>El almacén prepara; Logística lo hace en la web</small></span></label>
-    </div>
-    <label class="l">Medidas de los bultos en</label>
-    <div class="seg" style="margin-bottom:6px">
-      <label><input type="radio" name="um" value="mm" ${U() === 'mm' ? 'checked' : ''}><span>Milímetros (mm)<small>Ej.: 1200 × 800 × 2000</small></span></label>
-      <label><input type="radio" name="um" value="cm" ${U() === 'cm' ? 'checked' : ''}><span>Centímetros (cm)<small>Ej.: 120 × 80 × 200</small></span></label>
-    </div>
-    <p class="muted" style="margin:0 0 14px">Vale para toda la app: al pedir el envío, al prepararlo, en la orden de transporte y en el Excel. Junto a los datos del transportista salen también en la otra unidad, por si su web las pide así.</p>
-    <p class="muted" style="margin:0 0 14px">Cada transportista puede tener su propio criterio en «Lo gestiona» (abajo): por ejemplo MRW, cada almacén; DHL y los camiones, Logística. Si lo dejas en «según el ajuste general», se usa este. Las recogidas: con «Cada almacén» las puede pedir Logística o el almacén que lo recibe; con «Logística», solo Logística.</p>
-    <p class="muted" style="margin:0 0 12px">La página para crear envíos sale como botón «Abrir» en la ficha, y el usuario de acceso con un botón Copiar para quien gestiona el envío. Para camiones sin web (armarios, cargas especiales), marca «Sin web: orden de transporte» y pon su email: en vez de etiqueta se les manda una orden en PDF con el nº de expedición. La contraseña no se guarda aquí: la rellena el navegador o el gestor de contraseñas de la empresa; con el servidor de la empresa irá guardada allí. Si pones <code>{n}</code> en la dirección, se abre directamente con el número del envío. Guarda antes de usarlos en las reglas.</p>
-    <div class="rg-ayuda">${icon('alert')}<div><b>Pulsa el nombre de un transportista</b> para desplegarlo y ver o cambiar sus datos.</div></div>
-    <div id="tr-list">${(cfg.transportistas || []).map(filaTrans).join('')}</div>
-    <button type="button" class="btn ghost" id="tr-add" style="width:100%;margin-top:4px">${icon('plus')} Añadir transportista</button>
-  </div>`;
+  </div>`,
+    valija:`  <div class="card"><div class="card-t">${icon('bag')} Valija y entregas en mano</div>
+    <div class="rg-sec" style="margin-top:4px">Rutas de valija</div>
+    <p class="muted" style="margin:-6px 0 12px">Entre qué almacenes va la valija (vale en los dos sentidos), qué días (L M X J V S D; «L-V» o «L,X,V») y a qué hora sale. Los envíos internos entre dos almacenes con ruta se asignan solos a la valija.</p>
+    <div class="ruta-row hd" style="display:grid"><span>Almacén</span><span>Almacén</span><span>Días</span><span>Hora</span><span></span></div>
+    <div id="ru-list">${(cfg.rutas || []).map(filaRuta).join('')}</div>
+    <button type="button" class="btn ghost" id="ru-add" style="width:100%;margin-top:4px">${icon('plus')} Añadir ruta</button>
+    <div class="checks" style="margin-top:14px"><label><input type="checkbox" id="rg-urg" ${cfg.manualUrgInt ? 'checked' : ''}> Los urgentes internos los asigna Logística a mano</label></div>
+    <div class="rg-sec" style="margin-top:20px;padding-top:14px;border-top:1px solid var(--line)">Personas que llevan cosas en mano</div>
+    <p class="muted" style="margin:0 0 10px">Las que suelen llevar documentación o paquetes pequeños entre edificios (por ejemplo, el autónomo de los papeleos). Salen como botón en «Sin coste: lo lleva una persona». Una por línea.</p>
+    <textarea id="port-list" style="min-height:90px" placeholder="Ej.: Jon (papeleos)">${esc((cfg.portadores || []).join('\n'))}</textarea>
+  </div>` };
 }
 async function pintaAgenda(recargar = true){
   const box = $('#ag-list'); if(!box) return;
