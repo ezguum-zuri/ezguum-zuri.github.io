@@ -441,6 +441,23 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 .car-ops{display:flex;flex-direction:column;gap:6px;padding-top:2px}
 .car-ops .tr-m{font-size:13.5px}
 @media(max-width:700px){.car-g,.car-g2{grid-template-columns:1fr}}
+
+/* Almacenes, recepciones y personas */
+.ed-box{border:1.5px solid var(--edge);border-left:5px solid var(--c-recibido);border-radius:14px;padding:12px 14px 14px;margin:0 0 14px;background:#fff}
+.ed-log{border-left-color:var(--c-asignado);margin-top:14px}
+.ed-g{grid-template-columns:1fr 1fr}
+.ed-dir{margin:0 0 10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.ed-dir summary{cursor:pointer;font-size:14px}
+.ed-tipos{display:grid;gap:8px}
+.ed-tipo{display:grid;grid-template-columns:130px 1fr;gap:10px;align-items:start;padding:6px 0;border-top:1px dashed var(--line)}
+.ed-tipo:first-child{border-top:0}
+.ed-chk{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;padding-top:6px}
+.ed-chk input{width:auto;margin:0}
+.ed-pw{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.pchip{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;width:100%;background:var(--soft);border-radius:10px;padding:7px 10px}
+.pchip .t{display:block;font-size:12px;color:var(--mute)}
+.pchip-b{display:flex;gap:4px;flex-wrap:wrap}
+@media(max-width:620px){.ed-tipo{grid-template-columns:1fr}.ed-g{grid-template-columns:1fr}}
 </style>
 <style id="page-style">@page{size:100mm 70mm;margin:0}</style>
 </head>
@@ -485,7 +502,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v59';
+const VERSION = 'v60';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -2627,21 +2644,6 @@ function vAjustes(){
         <button class="btn ghost" id="ac-not" type="button">${icon('alert')} Avisos del navegador</button><button class="btn ghost" id="ac-salir">Salir del modo administrador</button></div>`;
   }
   const cardPersonas = adm && nube ? `
-  <div class="card"><div class="card-t">${icon('userCheck')} Personas de almacén, recepción y Logística</div>
-    <p class="muted" style="margin:-6px 0 4px">Cada persona entra con su nombre y su PIN personal. Da de alta tú a la primera de cada puesto; después, cualquiera de ese puesto puede añadir a sus compañeros. Si la borras o le cambias el PIN, se le cierra la sesión en su aparato al momento.</p>
-    ${personas ? '' : `<div class="warn" id="per-warn">${icon('alert')}<div>Ahora se entra con el PIN común de almacén. En cuanto des de alta a la primera persona, el PIN común deja de valer y cada uno entra con el suyo.</div></div>`}
-    <div id="per-list"></div>
-    <div id="per-form" class="per-form" hidden>
-      <input type="hidden" id="pf-id">
-      <div class="fields" style="margin:0">
-        <div><label class="l">Nombre y apellido</label><input id="pf-nom" autocomplete="off"></div>
-        <div><label class="l">Puestos donde trabaja</label><div class="pu-checks" id="pf-pu">${puestosTodos().map(p => `<label><input type="checkbox" value="${esc(p)}"> ${esc(p)}</label>`).join('')}</div></div>
-        <div><label class="l" id="pf-pin-l">PIN personal <i>(4 a 8 cifras)</i></label><div class="row-in"><input id="pf-pin" inputmode="numeric" autocomplete="off" style="text-transform:none"><button type="button" class="btn ghost" id="pf-gen">Generar</button></div></div>
-      </div>
-      <div class="btns" style="margin-top:12px"><button type="button" class="btn" id="pf-ok">${icon('check')} Guardar persona</button><button type="button" class="btn ghost" id="pf-cancel">Cancelar</button></div>
-    </div>
-    <button type="button" class="btn ghost" id="per-add" style="width:100%;margin-top:6px">${icon('plus')} Añadir persona</button>
-  </div>
   <div class="card"><div class="card-t">${icon('lock')} Seguridad</div>
     <dl class="kv" style="margin:0 0 12px">
       <dt>PIN común de almacén</dt><dd id="seg-comun">${personas ? 'Desactivado: cada persona entra con el suyo' : 'Activo hasta que des de alta a la primera persona'}</dd>
@@ -2657,15 +2659,9 @@ function vAjustes(){
     </div>
   </div>
   ${acceso}
+  ${adm || esLogGlobal() ? cardAlmacenes(adm, adm && nube, personas) : ''}
   ${adm || esLogGlobal() ? cardReglas() : ''}
   ${adm ? `
-  <div class="card"><div class="card-t">Puestos de almacén y recepción</div>
-    <p class="muted" style="margin:-6px 0 12px">Cada puesto con su sede, su edificio y si es almacén o recepción. Pulsa «Añadir puesto», rellena y luego «Guardar ajustes».</p>
-    <datalist id="sedes-a">${(cfg.sedes || []).map(x => `<option value="${esc(x)}">`).join('')}</datalist>
-    <div class="pu-row pu-head"><span>Sede</span><span>Edificio</span><span>Tipo</span><span></span></div>
-    <div id="pu-list">${(cfg.puestos || []).map(p => { const P = parsePuesto(p); return filaPuesto(P.se, P.ed, P.pu); }).join('')}</div>
-    <button type="button" class="btn ghost" id="pu-add" style="width:100%;margin-top:4px">${icon('plus')} Añadir puesto</button>
-  </div>
   ${cardPersonas}
   <div class="card"><div class="card-t">Empresa, sedes y edificios</div>
     <div class="fields" style="margin:0">
@@ -2744,22 +2740,30 @@ function vAjustes(){
     $('#ac-adm').onclick = entrar; $('#ad-pin').onkeydown = ev => { if(ev.key === 'Enter') entrar(); };
   }
   if($('#ac-cambia')) $('#ac-cambia').onchange = ev => { const r0 = LS.get('log_rol', {}); r0.puesto = ev.target.value; LS.set('log_rol', r0); refresco('Puesto: ' + ev.target.value); };
-  if($('#per-list')){
+  if($('#ed-list')){
+    // Edificios: añadir, quitar y título que sigue a lo escrito
+    const tituloEd = box => { const se = (box.querySelector('.ed-se') || {}).value || box.dataset.se, ed = (box.querySelector('.ed-ed') || {}).value || box.dataset.ed; box.querySelector('.ed-titulo').innerHTML = icon('building') + ' ' + esc(se ? textoPuesto(se.trim(), (ed || '').trim()) : 'Edificio nuevo'); };
+    $('#ed-list').addEventListener('input', ev => { if(ev.target.matches('.ed-se, .ed-ed')) tituloEd(ev.target.closest('.ed-box')); });
+    $('#ed-list').addEventListener('click', ev => { const x = ev.target.closest('.ed-x'); if(!x) return; const box = x.closest('.ed-box');
+      if(!confirm('¿Quitar ' + (box.dataset.se ? textoPuesto(box.dataset.se, box.dataset.ed) : 'este edificio') + '? Se quitan su almacén, su recepción y su dirección al guardar los ajustes. Las personas no se borran.')) return; box.remove(); });
+    if($('#ed-add')) $('#ed-add').onclick = () => { $('#ed-list').insertAdjacentHTML('beforeend', filaEdificio({}, true, !!$('#per-form'))); $('#ed-list').lastElementChild.querySelector('.ed-se').focus(); };
+  }
+  if($('#per-form')){
     pintaPersonas();
     const form = $('#per-form');
-    const abre = (u, soloPin) => {
-      form.hidden = false; $('#per-add').hidden = true;
+    const abre = (u, soloPin, puesto) => {
+      form.hidden = false;
       $('#pf-id').value = u ? u.id : ''; $('#pf-nom').value = u ? u.nombre : ''; $('#pf-pin').value = '';
-      document.querySelectorAll('#pf-pu input').forEach(c => c.checked = !!u && (u.puestos || []).includes(c.value));
+      document.querySelectorAll('#pf-pu input').forEach(c => c.checked = u ? (u.puestos || []).includes(c.value) : c.value === puesto);
       $('#pf-pin-l').innerHTML = u ? 'Nuevo PIN <i>(déjalo vacío para no cambiarlo)</i>' : 'PIN personal <i>(4 a 8 cifras)</i>';
       form.scrollIntoView({ behavior:'smooth', block:'center' }); (soloPin ? $('#pf-pin') : $('#pf-nom')).focus();
     };
-    const cierra = () => { form.hidden = true; $('#per-add').hidden = false; };
-    $('#per-add').onclick = () => abre(null);
+    const cierra = () => { form.hidden = true; };
     $('#pf-cancel').onclick = cierra;
     $('#pf-gen').onclick = () => { $('#pf-pin').value = nuevoPin(); };
-    $('#per-list').onclick = async ev => {
+    $('#alm-card').onclick = async ev => {
       const b = ev.target.closest('button'); if(!b) return;
+      if(b.dataset.add){ abre(null, false, b.dataset.add); return; }
       const u = userDe(b.dataset.id); if(!u) return;
       if(b.dataset.a === 'ed') abre(u);
       else if(b.dataset.a === 'pin') abre(u, true);
@@ -2850,6 +2854,24 @@ function vAjustes(){
     if(val('#s-emp') !== null) cfg.empresa = val('#s-emp') || 'Logística';
     if(lista('#s-se')) cfg.sedes = lista('#s-se');
     if(lista('#s-ed')) cfg.edificios = lista('#s-ed');
+    if($('#ed-list')){
+      const D = {}, filas = [], admEd = !!$('#ed-add');
+      document.querySelectorAll('#ed-list .ed-box').forEach(box => {
+        const se = ((box.querySelector('.ed-se') || {}).value ?? box.dataset.se).trim(), ed = ((box.querySelector('.ed-ed') || {}).value ?? box.dataset.ed).trim();
+        if(!se) return;
+        box.querySelectorAll('.ed-t:checked').forEach(c => filas.push([se, ed, c.dataset.pu]));
+        const d = {}; box.querySelectorAll('input[data-k]').forEach(i => { if(i.value.trim()) d[i.dataset.k] = i.value.trim(); });
+        if(d.direccion) D[textoPuesto(se, ed)] = d;
+      });
+      cfg.direcciones = D;
+      if(admEd){
+        cfg.puestos = filas.map(([se, ed, pu]) => textoPuesto(se, ed, pu));
+        filas.forEach(([se, ed]) => {
+          if(!(cfg.sedes || []).some(x => norm(x) === norm(se))) cfg.sedes = [...(cfg.sedes || []), se];
+          if(ed && !(cfg.edificios || []).some(x => norm(x) === norm(ed))) cfg.edificios = [...(cfg.edificios || []), ed];
+        });
+      }
+    }
     if($('#pu-list')){
       const filas = [...document.querySelectorAll('#pu-list .pu-row')].map(r => [r.querySelector('.pu-se').value.trim(), r.querySelector('.pu-ed').value.trim(), r.querySelector('.pu-pu').value]).filter(([se]) => se);
       cfg.puestos = filas.map(([se, ed, pu]) => textoPuesto(se, ed, pu));
@@ -2867,7 +2889,7 @@ function vAjustes(){
     const fb = val('#s-fb') ?? cfg.firebase;
     if(fb){ try{ parseFirebase(fb); }catch(err){ alert('La configuración de Firebase no es válida: ' + err.message); return; } }
     cfg.firebase = fb; Object.assign(cfg, FIJO); saveCfg();
-    if((adm && $('#pu-list')) || $('#ru-list')){ try{ await guardarCompartida(); }catch(err){ alert('Se guardó en este aparato, pero no se pudo compartir: ' + err.message); } }
+    if((adm && $('#pu-list')) || $('#ru-list') || $('#ed-list')){ try{ await guardarCompartida(); }catch(err){ alert('Se guardó en este aparato, pero no se pudo compartir: ' + err.message); } }
     if(fb !== fbOld){ location.hash = '#/inicio'; location.reload(); return; }
     refresco('Ajustes guardados');
   };
@@ -2891,15 +2913,59 @@ function pintaCompas(){
 const textoAlta = u => u.altaPor ? `Alta: ${esc(u.altaPor.nombre)} · ${corto(u.altaPor.ts)}` : u.creado ? `Alta: administrador · ${corto(u.creado)}` : '';
 function pintaPersonas(){
   pintaCompas();
-  const box = $('#per-list'); if(!box) return;
+  if(!$('#alm-card')) return;
   if(usaPersonas()){ if($('#per-warn')) $('#per-warn').remove(); if($('#seg-comun')) $('#seg-comun').textContent = 'Desactivado: cada persona entra con el suyo'; }
-  const grupos = puestosTodos().map(p => [p, USERS.filter(u => (u.puestos || []).includes(p))]);
+  const chip = u => `<div class="pchip"><div><b>${esc(u.nombre)}</b><span class="t">${u.ultimoAcceso ? 'Último acceso: ' + corto(u.ultimoAcceso) : 'Todavía no ha entrado'}${textoAlta(u) ? ' · ' + textoAlta(u) : ''}</span></div>
+    <span class="pchip-b"><button type="button" class="btn ghost sm" data-a="pin" data-id="${esc(u.id)}">Cambiar PIN</button><button type="button" class="btn ghost sm" data-a="ed" data-id="${esc(u.id)}">Editar</button><button type="button" class="btn ghost sm del" data-a="del" data-id="${esc(u.id)}">Borrar</button></span></div>`;
+  document.querySelectorAll('#alm-card .ed-pers').forEach(box => { const l = USERS.filter(u => (u.puestos || []).includes(box.dataset.p));
+    box.innerHTML = l.length ? l.map(chip).join('') : '<div class="t muted" style="font-size:13px;padding:2px 0 4px">Nadie todavía</div>'; });
   const sin = USERS.filter(u => !(u.puestos || []).some(p => puestosTodos().includes(p)));
-  if(sin.length) grupos.push(['Sin puesto válido (revisar)', sin]);
-  box.innerHTML = grupos.map(([p, l]) => `<div class="per-g"><div class="per-h"><b>${esc(p)}</b><span class="muted">${l.length} ${l.length === 1 ? 'persona' : 'personas'}</span></div>
-    ${l.length ? l.map(u => `<div class="per-row"><div><b>${esc(u.nombre)}</b><span class="t">${u.ultimoAcceso ? 'Último acceso: ' + corto(u.ultimoAcceso) : 'Todavía no ha entrado'}</span>${textoAlta(u) ? `<span class="t">${textoAlta(u)}</span>` : ''}</div>
-      <button type="button" class="btn ghost sm" data-a="pin" data-id="${esc(u.id)}">Cambiar PIN</button><button type="button" class="btn ghost sm" data-a="ed" data-id="${esc(u.id)}">Editar</button><button type="button" class="btn ghost sm del" data-a="del" data-id="${esc(u.id)}">Borrar</button></div>`).join('')
-      : '<div class="t muted" style="font-size:13px;padding:4px 0">Nadie todavía</div>'}</div>`).join('');
+  if($('#per-sin')) $('#per-sin').innerHTML = sin.length ? `<div class="ed-tipo"><span class="ed-chk" style="color:var(--urg);font-weight:600">Sin puesto válido (revisar)</span><div class="ed-pw">${sin.map(chip).join('')}</div></div>` : '';
+}
+
+/* ===== Almacenes, recepciones y personas (todo de un edificio en un recuadro) ===== */
+function edificiosDe(){
+  const m = new Map();
+  (cfg.puestos || []).forEach(p => { const P = parsePuesto(p); if(!P.se) return; const k = norm(P.se) + '|' + norm(P.ed);
+    if(!m.has(k)) m.set(k, { se:P.se, ed:P.ed, alm:false, rec:false }); const e = m.get(k); if(P.pu) e.rec = true; else e.alm = true; });
+  return [...m.values()];
+}
+const chipsPersonas = p => `<div class="ed-pers" data-p="${esc(p)}"></div>`;
+function filaEdificio(b = {}, adm = true, conPer = false){
+  const nuevo = !b.se, key = b.se ? textoPuesto(b.se, b.ed) : '', d = (cfg.direcciones || {})[key] || {};
+  const titulo = b.se ? esc(textoPuesto(b.se, b.ed)) : 'Edificio nuevo';
+  const filaTipo = (pu, nombre, on) => { const p = b.se ? textoPuesto(b.se, b.ed, pu) : '';
+    return `<div class="ed-tipo"><label class="ed-chk"><input type="checkbox" class="ed-t" data-pu="${pu}" ${on ? 'checked' : ''} ${adm ? '' : 'disabled'}> ${nombre}</label>
+      ${conPer ? (p && on ? `<div class="ed-pw">${chipsPersonas(p)}<button type="button" class="btn ghost sm" data-add="${esc(p)}">${icon('plus')} Añadir persona</button></div>` : `<span class="muted" style="font-size:13px">${on ? 'Guarda los ajustes para añadir personas' : ''}</span>`) : '<span></span>'}</div>`; };
+  return `<div class="ed-box" data-se="${esc(b.se || '')}" data-ed="${esc(b.ed || '')}">
+    <div class="car-h"><span class="car-t ed-titulo">${icon('building')} ${titulo}</span>${adm ? `<button type="button" class="btn ghost x ed-x" title="Quitar este edificio">✕ Quitar</button>` : ''}</div>
+    ${adm ? `<div class="car-g ed-g"><div><label class="cl">Sede</label><input class="ed-se" list="sedes-a" value="${esc(b.se || '')}" placeholder="Ej.: Zamudio"></div><div><label class="cl">Edificio</label><input class="ed-ed" value="${esc(b.ed || '')}" placeholder="Ej.: 106"></div></div>` : ''}
+    <details class="ed-dir" ${nuevo || !d.direccion ? 'open' : ''}><summary><b>Dirección</b>${d.direccion ? ` <span class="muted">· ${esc(d.direccion)}${d.poblacion ? ', ' + esc(d.poblacion) : ''}</span>` : ' <span class="badge urg">Sin dirección</span>'}</summary>
+      <div class="f" style="margin-top:10px">${CAMPOS_DIR.map(([k, t]) => `<div class="${k === 'direccion' || k === 'empresa' ? 's4' : k === 'telefono' || k === 'horario' ? 's2' : ''}"><label class="cl">${t}${k === 'horario' || k === 'telefono' ? ' <i>(opcional)</i>' : ''}</label><input data-k="${k}" value="${esc(d[k] ?? (k === 'pais' ? 'España' : ''))}" placeholder="${k === 'empresa' ? 'Ej.: Ingeteam Power Technology, S.A.' : k === 'direccion' ? 'Calle, número, polígono, edificio…' : k === 'horario' ? 'Ej.: de 8 a 16 h' : ''}"></div>`).join('')}</div></details>
+    <div class="ed-tipos">${filaTipo('', 'Almacén', nuevo ? true : b.alm)}${filaTipo('Recepción', 'Recepción', !nuevo && b.rec)}</div>
+  </div>`;
+}
+function cardAlmacenes(adm, conPer, personas){
+  const logs = [LOGI, ...(cfg.logUnidades || []).map(puestoLogU)];
+  return `<div class="card" id="alm-card"><div class="card-t">${icon('building')} Almacenes, recepciones y personas</div>
+    <p class="muted" style="margin:-6px 0 12px">Un recuadro por edificio: su dirección (la que se da al transportista), si tiene almacén, recepción o las dos, y quién trabaja en cada uno.${adm ? ' Cada persona entra con su nombre y su PIN personal; si la borras o le cambias el PIN, se le cierra la sesión al momento.' : ' Desde Logística puedes cambiar las direcciones; los puestos y las personas los lleva el administrador.'}</p>
+    ${conPer && !personas ? `<div class="warn" id="per-warn" style="margin-bottom:12px">${icon('alert')}<div>Ahora se entra con el PIN común de almacén. En cuanto des de alta a la primera persona, el PIN común deja de valer y cada uno entra con el suyo.</div></div>` : ''}
+    ${conPer ? `<div id="per-form" class="per-form" hidden>
+      <input type="hidden" id="pf-id">
+      <div class="fields" style="margin:0">
+        <div><label class="l">Nombre y apellido</label><input id="pf-nom" autocomplete="off"></div>
+        <div><label class="l">Puestos donde trabaja</label><div class="pu-checks" id="pf-pu">${puestosTodos().map(p => `<label><input type="checkbox" value="${esc(p)}"> ${esc(p)}</label>`).join('')}</div></div>
+        <div><label class="l" id="pf-pin-l">PIN personal <i>(4 a 8 cifras)</i></label><div class="row-in"><input id="pf-pin" inputmode="numeric" autocomplete="off" style="text-transform:none"><button type="button" class="btn ghost" id="pf-gen">Generar</button></div></div>
+      </div>
+      <div class="btns" style="margin-top:12px"><button type="button" class="btn" id="pf-ok">${icon('check')} Guardar persona</button><button type="button" class="btn ghost" id="pf-cancel">Cancelar</button></div>
+    </div>` : ''}
+    <datalist id="sedes-a">${(cfg.sedes || []).map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <div id="ed-list">${edificiosDe().map(b => filaEdificio(b, adm, conPer)).join('')}</div>
+    ${adm ? `<button type="button" class="btn ghost" id="ed-add" style="width:100%;margin-top:4px">${icon('plus')} Añadir edificio</button>` : ''}
+    ${conPer ? `<div class="ed-box ed-log"><div class="car-h"><span class="car-t">${icon('route')} Logística</span></div>
+      <div class="ed-tipos">${logs.map(p => `<div class="ed-tipo"><span class="ed-chk" style="font-weight:600">${esc(p === LOGI ? 'Logística (general)' : p)}</span><div class="ed-pw">${chipsPersonas(p)}<button type="button" class="btn ghost sm" data-add="${esc(p)}">${icon('plus')} Añadir persona</button></div></div>`).join('')}
+      <div id="per-sin"></div></div></div>` : ''}
+  </div>`;
 }
 
 /* ===== Ajustes de Logística: rutas, reglas y transportistas ===== */
@@ -2936,10 +3002,6 @@ function cardReglas(){
     <p class="muted" style="margin:-6px 0 12px">Se guardan solas cada vez que alguien pide un envío o una recogida con una empresa de fuera. Al escribir el nombre de la empresa, aparecen para rellenarlas con un toque. Aquí puedes buscar y borrar las que estén mal o repetidas.</p>
     <div class="search" style="margin-bottom:10px">${icon('search')}<input id="ag-q" type="search" placeholder="Buscar empresa, población…" autocomplete="off"></div>
     <div id="ag-list"><p class="muted">Cargando…</p></div>
-  </div>
-  <div class="card"><div class="card-t">${icon('building')} Direcciones de los almacenes</div>
-    <p class="muted" style="margin:-6px 0 4px">La dirección completa de cada almacén, para dársela al transportista (remitente en las salidas, dirección de entrega en las recogidas). Cuando se crea un almacén nuevo en Puestos, aparece aquí.</p>
-    ${dirs || '<p class="muted">No hay almacenes creados.</p>'}
   </div>
   <div class="card"><div class="card-t">${icon('building')} Unidades de negocio</div>
     <p class="muted" style="margin:-6px 0 12px">Las que aparecen al pedir un envío, para saber a quién se factura. Una por línea.</p>
