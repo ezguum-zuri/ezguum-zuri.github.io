@@ -546,7 +546,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v65';
+const VERSION = 'v66';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -2727,15 +2727,6 @@ function vAjustes(){
   ${adm || esLogGlobal() ? cardReglas() : ''}
   ${adm ? `
   ${cardPersonas}
-  <div class="card"><div class="card-t">Empresa, sedes y edificios</div>
-    <div class="fields" style="margin:0">
-      <div><label class="l">Nombre que sale en la etiqueta</label><input id="s-emp" value="${esc(cfg.empresa)}"${nf('empresa')}></div>
-      <div class="grid2">
-        <div><label class="l">Sedes <i>(una por línea)</i></label><textarea id="s-se"${nf('sedes')}>${esc((cfg.sedes || []).join('\n'))}</textarea></div>
-        <div><label class="l">Edificios <i>(uno por línea)</i></label><textarea id="s-ed"${nf('edificios')}>${esc((cfg.edificios || []).join('\n'))}</textarea></div>
-      </div>
-    </div>
-  </div>
   ${nube ? '' : fijo('pin') && fijo('pinAdmin') && fijo('pinLog') ? `<div class="card"><div class="card-t">PINs</div><p class="muted" style="margin:0">Los PIN de almacén, Logística y administrador están fijados en el archivo de la app (CONFIG_FIJA).</p></div>` : `<div class="card"><div class="card-t">PINs <i class="muted" style="font-weight:400;font-size:13px">(solo en este aparato)</i></div>
     <div class="grid2">
       <div><label class="l">PIN de almacén</label><input id="s-pin" value="${esc(cfg.pin)}"${nf('pin')} inputmode="numeric" placeholder="Sin PIN"></div>
@@ -2928,11 +2919,12 @@ function vAjustes(){
     if(lista('#s-se')) cfg.sedes = lista('#s-se');
     if(lista('#s-ed')) cfg.edificios = lista('#s-ed');
     if($('#ed-list')){
-      const D = {}, filas = [], admEd = !!$('#ed-add');
+      const D = {}, filas = [], todos = [], ofis = [], admEd = !!$('#ed-add');
       document.querySelectorAll('#ed-list .ed-box').forEach(box => {
         const se = ((box.querySelector('.ed-se') || {}).value ?? box.dataset.se).trim(), ed = ((box.querySelector('.ed-ed') || {}).value ?? box.dataset.ed).trim();
         if(!se) return;
         box.querySelectorAll('.ed-t:checked').forEach(c => filas.push([se, ed, c.dataset.pu]));
+        todos.push([se, ed]); if(!box.querySelector('.ed-t:checked')) ofis.push(textoPuesto(se, ed));
         const d = {}; box.querySelectorAll('input[data-k]').forEach(i => { if(i.value.trim()) d[i.dataset.k] = i.value.trim(); });
         if(d.direccion) D[textoPuesto(se, ed)] = d;
       });
@@ -2940,10 +2932,9 @@ function vAjustes(){
       if($('#lu-rows')) cfg.logUnidades = [...document.querySelectorAll('#lu-rows [data-lu]')].map(x => x.dataset.lu);
       if(admEd){
         cfg.puestos = filas.map(([se, ed, pu]) => textoPuesto(se, ed, pu));
-        filas.forEach(([se, ed]) => {
-          if(!(cfg.sedes || []).some(x => norm(x) === norm(se))) cfg.sedes = [...(cfg.sedes || []), se];
-          if(ed && !(cfg.edificios || []).some(x => norm(x) === norm(ed))) cfg.edificios = [...(cfg.edificios || []), ed];
-        });
+        cfg.oficinas = ofis;
+        const uni = a => a.filter((x, i) => x && a.findIndex(y => norm(y) === norm(x)) === i);
+        cfg.sedes = uni(todos.map(t => t[0])); cfg.edificios = uni(todos.map(t => t[1]));
       }
     }
     if($('#pu-list')){
@@ -2995,7 +2986,7 @@ function pintaPersonas(){
     box.innerHTML = l.length ? l.map(chip).join('') : '<div class="t muted" style="font-size:13px;padding:2px 0 4px">Nadie todavía</div>'; });
   document.querySelectorAll('#alm-card .ed-plg').forEach(box => { const c = box.querySelector(':scope>summary .ed-cnt'); if(!c || c.textContent === 'nuevo') return;
     const ps = [...box.querySelectorAll('.ed-pers')].map(x => x.dataset.p), n = USERS.filter(u => (u.puestos || []).some(p => ps.includes(p))).length;
-    const tipos = box.classList.contains('ed-log') ? '' : [...box.querySelectorAll('.ed-t:checked')].map(x => x.dataset.pu ? 'recepción' : 'almacén').join(' y ');
+    const tipos = box.classList.contains('ed-log') ? '' : [...box.querySelectorAll('.ed-t:checked')].map(x => x.dataset.pu ? 'recepción' : 'almacén').join(' y ') || 'solo oficinas';
     c.textContent = [tipos && tipos[0].toUpperCase() + tipos.slice(1), ps.length ? (n ? n + (n === 1 ? ' persona' : ' personas') : 'sin personas') : ''].filter(Boolean).join(' · '); });
   const sin = USERS.filter(u => !(u.puestos || []).some(p => puestosTodos().includes(p)));
   if($('#per-sin')) $('#per-sin').innerHTML = sin.length ? `<div class="ed-tipo"><span class="ed-chk" style="color:var(--urg);font-weight:600">Sin puesto válido (revisar)</span><div class="ed-pw">${sin.map(chip).join('')}</div></div>` : '';
@@ -3004,8 +2995,10 @@ function pintaPersonas(){
 /* ===== Almacenes, recepciones y personas (todo de un edificio en un recuadro) ===== */
 function edificiosDe(){
   const m = new Map();
-  (cfg.puestos || []).forEach(p => { const P = parsePuesto(p); if(!P.se) return; const k = norm(P.se) + '|' + norm(P.ed);
-    if(!m.has(k)) m.set(k, { se:P.se, ed:P.ed, alm:false, rec:false }); const e = m.get(k); if(P.pu) e.rec = true; else e.alm = true; });
+  const mete = (p, tipo) => { const P = parsePuesto(p); if(!P.se) return; const k = norm(P.se) + '|' + norm(P.ed);
+    if(!m.has(k)) m.set(k, { se:P.se, ed:P.ed, alm:false, rec:false }); const e = m.get(k); if(tipo && P.pu) e.rec = true; else if(tipo) e.alm = true; };
+  (cfg.puestos || []).forEach(p => mete(p, true));
+  [...(cfg.oficinas || []), ...Object.keys(cfg.direcciones || {})].forEach(p => mete(p, false));
   return [...m.values()];
 }
 const chipsPersonas = p => `<div class="ed-pers" data-p="${esc(p)}"></div>`;
@@ -3016,12 +3009,13 @@ function filaEdificio(b = {}, adm = true, conPer = false){
     return `<div class="ed-tipo"><label class="ed-chk"><input type="checkbox" class="ed-t" data-pu="${pu}" ${on ? 'checked' : ''} ${adm ? '' : 'disabled'}> ${nombre}</label>
       ${conPer ? (p && on ? `<div class="ed-pw">${chipsPersonas(p)}<button type="button" class="btn ghost sm" data-add="${esc(p)}">${icon('plus')} Añadir persona</button></div>` : `<span class="muted" style="font-size:13px">${on ? 'Guarda los ajustes para añadir personas' : ''}</span>`) : '<span></span>'}</div>`; };
   return `<details class="ed-box ed-plg" data-se="${esc(b.se || '')}" data-ed="${esc(b.ed || '')}"${nuevo ? ' open' : ''}>
-    <summary><span class="car-t ed-titulo">${icon('building')} ${titulo}</span><span class="ed-cnt">${nuevo ? 'nuevo' : [b.alm && 'almacén', b.rec && 'recepción'].filter(Boolean).join(' y ').replace(/^./, c => c.toUpperCase())}</span></summary>
+    <summary><span class="car-t ed-titulo">${icon('building')} ${titulo}</span><span class="ed-cnt">${nuevo ? 'nuevo' : ([b.alm && 'almacén', b.rec && 'recepción'].filter(Boolean).join(' y ') || 'solo oficinas').replace(/^./, c => c.toUpperCase())}</span></summary>
     <div class="ed-body">${adm ? `<div class="ed-qx"><button type="button" class="btn ghost sm x ed-x" style="color:#b91c1c" title="Quitar este edificio">✕ Quitar edificio</button></div>` : ''}
     ${adm ? `<div class="car-g ed-g"><div><label class="cl">Sede</label><input class="ed-se" list="sedes-a" value="${esc(b.se || '')}" placeholder="Ej.: Zamudio"></div><div><label class="cl">Edificio</label><input class="ed-ed" value="${esc(b.ed || '')}" placeholder="Ej.: 106"></div></div>` : ''}
     <details class="ed-dir" ${nuevo || !d.direccion ? 'open' : ''}><summary><b>Dirección</b>${d.direccion ? ` <span class="muted">· ${esc(d.direccion)}${d.poblacion ? ', ' + esc(d.poblacion) : ''}</span>` : ' <span class="badge urg">Sin dirección</span>'}</summary>
       <div class="f" style="margin-top:10px">${CAMPOS_DIR.map(([k, t]) => `<div class="${k === 'direccion' || k === 'empresa' ? 's4' : k === 'telefono' || k === 'horario' ? 's2' : ''}"><label class="cl">${t}${k === 'horario' || k === 'telefono' ? ' <i>(opcional)</i>' : ''}</label><input data-k="${k}" value="${esc(d[k] ?? (k === 'pais' ? 'España' : ''))}" placeholder="${k === 'empresa' ? 'Ej.: Ingeteam Power Technology, S.A.' : k === 'direccion' ? 'Calle, número, polígono, edificio…' : k === 'horario' ? 'Ej.: de 8 a 16 h' : ''}"></div>`).join('')}</div></details>
     <div class="ed-tipos">${filaTipo('', 'Almacén', nuevo ? true : b.alm)}${filaTipo('Recepción', 'Recepción', !nuevo && b.rec)}</div>
+    ${adm ? '<p class="muted" style="margin:8px 0 0;font-size:12.5px">Si no marcas ninguno, queda como edificio de oficinas: no tiene puesto, pero sale como sugerencia al poner la sede y el edificio de un envío.</p>' : ''}
   </div></details>`;
 }
 const filaLog = (p, conPer, nueva) => { const u = p === LOGI ? '' : p.slice(LOGU.length, -1);
@@ -3042,6 +3036,9 @@ function cardAlmacenes(adm, conPer, personas){
       </div>
       <div class="btns" style="margin-top:12px"><button type="button" class="btn" id="pf-ok">${icon('check')} Guardar persona</button><button type="button" class="btn ghost" id="pf-cancel">Cancelar</button></div>
     </div>` : ''}
+    ${adm ? `<div style="margin:0 0 14px;max-width:420px"><label class="cl">Nombre de la empresa en las etiquetas</label><input id="s-emp" value="${esc(cfg.empresa)}"${nf('empresa')}></div>` : ''}
+    ${adm ? (() => { const bs = edificiosDe(), se = (cfg.sedes || []).filter(x => !bs.some(b => norm(b.se) === norm(x))), ed = (cfg.edificios || []).filter(x => !bs.some(b => norm(b.ed) === norm(x)));
+      return se.length || ed.length ? `<div class="warn" style="margin-bottom:12px">${icon('alert')}<div>Las sedes y edificios ya no se escriben en una lista aparte: salen de estos recuadros. De la lista antigua no tienen recuadro: <b>${esc([...se, ...ed].join(', '))}</b>. Si se siguen usando, añádelos con «Añadir edificio» (puede ser sin almacén ni recepción) antes de guardar.</div></div>` : ''; })() : ''}
     <datalist id="sedes-a">${(cfg.sedes || []).map(x => `<option value="${esc(x)}">`).join('')}</datalist>
     <div id="ed-list">${edificiosDe().map(b => filaEdificio(b, adm, conPer)).join('')}</div>
     ${adm ? `<button type="button" class="btn ghost" id="ed-add" style="width:100%;margin-top:4px">${icon('plus')} Añadir edificio</button>` : ''}
