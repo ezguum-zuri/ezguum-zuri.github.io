@@ -449,6 +449,14 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 .ed-plg>summary .car-t{font-size:16px}.ed-plg>summary svg.i{color:var(--c-transito)}
 #tr-list .ed-plg>summary svg.i{color:var(--pri)}
 .ed-plg.ed-log{margin-top:14px}
+.emp-g{grid-template-columns:1fr 1.6fr 1fr}
+.emp-eds{display:flex;flex-wrap:wrap;gap:6px 14px}
+.emp-eds label{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:500;background:var(--soft);padding:6px 10px;border-radius:9px}
+.emp-eds input{width:auto;margin:0}
+@media(max-width:700px){.emp-g{grid-template-columns:1fr}}
+#emp-card .ed-plg{border:1.5px solid var(--edge);border-radius:14px}
+#emp-card .ed-plg>summary svg.i{color:var(--pri)}
+
 .ed-plg>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 16px}
 .ed-plg>summary::-webkit-details-marker{display:none}
 .ed-plg>summary::after{content:"›";font-size:24px;color:var(--mute);transform:rotate(90deg);transition:.2s;line-height:1}
@@ -546,7 +554,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v66';
+const VERSION = 'v67';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -760,7 +768,7 @@ function buscaRegla(e, nac, soloUnidad, lista){
   const zona = soloUnidad ? 'nacional' : zonaEnvio(e), alm = esRec(e) ? e.destino : e.origen;
   const todas = lista || cfg.reglas || [];
   const encaja = x => { const pk = x.porBulto ? kgB : kg;
-    return (soloUnidad ? !!x.unidad && x.unidad === e.unidad : (!x.unidad || x.unidad === e.unidad)) &&
+    return (soloUnidad ? !!x.unidad && encajaUn(x.unidad, e.unidad) : (!x.unidad || encajaUn(x.unidad, e.unidad))) &&
     (!x.desde || (!alm.externo && mismoSitio(alm, x.desde))) &&
     (soloUnidad || !x.ambito || x.ambito === 'cualquiera' || x.ambito === zona || (x.ambito === 'internacional' && zona !== 'nacional')) &&
     (!x.prio || x.prio === 'cualquiera' || x.prio === e.prioridad) &&
@@ -969,6 +977,24 @@ const LOGI = 'Logística';
 /* Sociedades que facturan: cada unidad de negocio pertenece a una (Technology, IRI, Navarra…) */
 const sociedadDe = u => (cfg.socDe || {})[u] || '';
 const datosSoc = n => (cfg.sociedades || []).find(x => x.nombre === n) || null;
+const empresas = () => cfg.sociedades || [];
+// Unidades de una empresa: las suyas; si no tiene, la propia empresa
+const unidadesDe = so => (so.unidades || []).length ? so.unidades : [so.nombre];
+// x es una unidad o una empresa: vale para la unidad u si es ella o su empresa
+const encajaUn = (x, u) => x === u || (!!x && sociedadDe(u) === x);
+const socTxt = so => (so.razon || so.nombre) + (so.cif ? ' · CIF ' + so.cif : '');
+const sueltasUn = () => (cfg.unidades || []).filter(u => !empresas().some(so => sociedadDe(u) === so.nombre));
+// Desplegable de unidades agrupado por empresa
+function optsUnidad(sel, primera){
+  const op = (u, t) => `<option value="${esc(u)}" ${u === sel ? 'selected' : ''}>${esc(t || u)}</option>`, vistos = new Set();
+  let h = primera ? op(primera[0], primera[1]) : '';
+  empresas().forEach(so => { const us = (so.unidades || []).length ? so.unidades : [so.nombre]; us.forEach(u => vistos.add(u));
+    h += (so.unidades || []).length ? `<optgroup label="${esc(so.nombre)}">${us.map(u => op(u)).join('')}</optgroup>` : op(so.nombre); });
+  const resto = sueltasUn().filter(u => !vistos.has(u)); resto.forEach(u => vistos.add(u));
+  if(resto.length) h += empresas().length ? `<optgroup label="Sin empresa">${resto.map(u => op(u)).join('')}</optgroup>` : resto.map(u => op(u)).join('');
+  if(sel && !vistos.has(sel) && !(primera && primera[0] === sel)) h += op(sel);
+  return h;
+}
 const socEnvio = e => sociedadDe(e.unidad || '') || 'Sin sociedad';
 const LOGU = 'Logística (';
 const puestoLogU = u => LOGU + u + ')';
@@ -1025,7 +1051,7 @@ const esLogGlobal = () => rol() === 'admin' || (rol() === 'almacen' && miPuesto(
 const esLogistica = () => esLogGlobal() || esLogU();
 /* Cada almacén o recepción ve solo lo que sale de él o tiene que llegarle; Logística y el administrador lo ven todo. */
 const esMio = e => enPuesto(e.origen, miPuesto()) || enPuesto(e.destino, miPuesto());
-const visibles = l => esLogU() ? l.filter(e => (e.unidad || '') === miUnidad()) : esLogistica() || rol() !== 'almacen' ? l : l.filter(esMio);
+const visibles = l => esLogU() ? l.filter(e => encajaUn(miUnidad(), e.unidad || '')) : esLogistica() || rol() !== 'almacen' ? l : l.filter(esMio);
 const esAdmin = () => rol() === 'admin' || (rol() === 'almacen' && !hayPinAdmin());
 const miPuesto = () => (LS.get('log_rol', {}) || {}).puesto || '';
 const miNombre = () => rol() === 'almacen' ? ((LS.get('log_rol', {}) || {}).nombre || '') : '';
@@ -1555,7 +1581,7 @@ function vNuevo(ed = null){
         ${(cfg.portadores || []).length ? `<div class="pills" style="margin-bottom:8px">${cfg.portadores.map(n => `<button type="button" class="pill-b" data-port="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
         <input name="llevadopor" list="port-l" value="${esc(ed ? ed.llevadoPor || '' : '')}" placeholder="Nombre de quien lo lleva" autocomplete="off"><datalist id="port-l">${(cfg.portadores || []).map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
       <div class="f" id="fact-w">
-        <div class="s2"><label class="l">Unidad de negocio</label><select name="unidad" required><option value="">Elige…</option>${(cfg.unidades || []).map(u => `<option ${(ed ? ed.unidad : LS.get('log_last_unidad', '')) === u ? 'selected' : ''}>${esc(u)}</option>`).join('')}${ed && ed.unidad && !(cfg.unidades || []).includes(ed.unidad) ? `<option selected>${esc(ed.unidad)}</option>` : ''}</select></div>
+        <div class="s2"><label class="l">Unidad de negocio</label><select name="unidad" required>${optsUnidad(ed ? ed.unidad : LS.get('log_last_unidad', ''), ['', 'Elige…'])}</select></div>
         <div class="s2"><label class="l" id="l-ped">Nº de pedido o asunto</label><input name="pedido" value="${esc(ed ? ed.pedido || '' : '')}" placeholder="Ej.: 4500123456 o AI-0020" autocomplete="off"></div>
       </div>
       <p class="muted" style="margin:10px 0 0" id="m-ped"></p>
@@ -1932,7 +1958,7 @@ function ordenPDF(e){
   fila('Carga en origen', c.cargaO && c.cargaO !== 'No lo sé' ? c.cargaO : '');
   fila('Descarga en destino', c.cargaD && c.cargaD !== 'No lo sé' ? c.cargaD : '');
   fila('Proyecto / OF', e.trazabilidad || '');
-  { const so = datosSoc(sociedadDe(e.unidad)); if(so) fila('Facturar a', so.nombre + (so.cif ? ' · CIF ' + so.cif : ''), true); }
+  { const so = datosSoc(sociedadDe(e.unidad)); if(so) fila('Facturar a', socTxt(so), true); }
   fila('Observaciones', [c.notas, o.notas].filter(Boolean).join(' · '));
   y += 7; if(y > 245){ d.addPage(); y = 20; }
   d.setFont('helvetica', 'bold'); d.setFontSize(10);
@@ -1951,7 +1977,7 @@ function descargaOrden(e){
 function mailOrden(e){
   const t = transDe(e.asig.trans) || {}, o = e.orden || {};
   const s = `Orden de transporte ${e.expedicion} · ${donde(e.origen)} → ${donde(e.destino)}`;
-  const b = `Buenos días:\n\nOs adjuntamos la orden de transporte ${e.expedicion}.\n\nRecogida: ${donde(e.origen)}${o.recogida ? ' · ' + fdia(o.recogida) : ''}${o.hora ? ' · ' + o.hora : ''}\nEntrega: ${donde(e.destino)}${e.entregaMax ? ' · como tarde el ' + fdia(e.entregaMax) : ''}\nMercancía: ${e.bultos} bulto${e.bultos > 1 ? 's' : ''}${e.peso ? ', ' + String(e.peso).replace('.', ',') + ' kg' : ''}${textoMedidas(e) ? ' (' + textoMedidas(e) + ')' : ''}\n${o.notas ? '\n' + o.notas + '\n' : ''}${(so => so ? 'Facturar a: ' + so.nombre + (so.cif ? ' (CIF ' + so.cif + ')' : '') + '\n' : '')(datosSoc(sociedadDe(e.unidad)))}\nPor favor, indicad el nº de expedición ${e.expedicion} en el albarán y en la factura.\n\nGracias,\n${miNombre() || cfg.usuario || ''}\n${cfg.empresa}\n`;
+  const b = `Buenos días:\n\nOs adjuntamos la orden de transporte ${e.expedicion}.\n\nRecogida: ${donde(e.origen)}${o.recogida ? ' · ' + fdia(o.recogida) : ''}${o.hora ? ' · ' + o.hora : ''}\nEntrega: ${donde(e.destino)}${e.entregaMax ? ' · como tarde el ' + fdia(e.entregaMax) : ''}\nMercancía: ${e.bultos} bulto${e.bultos > 1 ? 's' : ''}${e.peso ? ', ' + String(e.peso).replace('.', ',') + ' kg' : ''}${textoMedidas(e) ? ' (' + textoMedidas(e) + ')' : ''}\n${o.notas ? '\n' + o.notas + '\n' : ''}${(so => so ? 'Facturar a: ' + (so.razon || so.nombre) + (so.cif ? ' (CIF ' + so.cif + ')' : '') + '\n' : '')(datosSoc(sociedadDe(e.unidad)))}\nPor favor, indicad el nº de expedición ${e.expedicion} en el albarán y en la factura.\n\nGracias,\n${miNombre() || cfg.usuario || ''}\n${cfg.empresa}\n`;
   return `mailto:${encodeURIComponent(t.email || '')}?subject=${encodeURIComponent(s)}&body=${encodeURIComponent(b)}`;
 }
 /* Borrador de correo (.eml) con el PDF adjunto: Outlook lo abre como mensaje nuevo listo para enviar (X-Unsent) */
@@ -2109,7 +2135,7 @@ async function vFicha(id, nuevo){
   $('#app').innerHTML = '<div class="empty">Cargando…</div>';
   let e; try{ e = await Store.get(id); }catch(err){ $('#app').innerHTML = `<div class="card">Error: ${esc(err.message)}</div>`; return; }
   if(!e){ $('#app').innerHTML = `<div class="empty"><div class="ic">${icon('alert')}</div><b style="color:var(--ink);font-size:18px">No encontrado</b><p>No existe el envío <b>${esc(id)}</b>${Store === Local ? ' en este dispositivo.<br>Estás en modo «Solo este equipo».' : '.'}</p><a class="btn sec" href="#/escanear">Probar otro código</a></div>`; return; }
-  if(esLogU() && (e.unidad || '') !== miUnidad()){ $('#app').innerHTML = `<div class="empty"><div class="ic">${icon('lock')}</div><b style="color:var(--ink);font-size:18px">No es de tu unidad</b><p>El envío <b>${esc(id)}</b> es de ${esc(e.unidad || 'otra unidad')}. Desde ${esc(miPuesto())} solo ves los de ${esc(miUnidad())}.</p></div>`; return; }
+  if(esLogU() && !encajaUn(miUnidad(), e.unidad || '')){ $('#app').innerHTML = `<div class="empty"><div class="ic">${icon('lock')}</div><b style="color:var(--ink);font-size:18px">No es de tu unidad</b><p>El envío <b>${esc(id)}</b> es de ${esc(e.unidad || 'otra unidad')}. Desde ${esc(miPuesto())} solo ves los de ${esc(miUnidad())}.</p></div>`; return; }
   const nx = sigDe(e), dest = e.destino, O = ordenDe(e), idx = O.indexOf(e.estado), ext = esExt(e);
   const alm = esAlmacen(), logi = esLogistica();
   let accion = '', puede = false;
@@ -2471,7 +2497,7 @@ async function vFacturacion(){
   const enPeriodo = salidos.filter(e => { const t = tsSal(e); return t >= d1 && t <= d2 && (F_.todo || (porTrans(e) && e.asig && e.asig.modo === 'transportista')); });
   const unidadesP = [...new Set(enPeriodo.map(e => e.unidad || 'Sin unidad'))].sort((a, b) => (a === 'Sin unidad') - (b === 'Sin unidad') || a.localeCompare(b, 'es'));
   const transP = [...new Set(enPeriodo.map(transDeE))].sort((a, b) => a.localeCompare(b, 'es'));
-  const l = enPeriodo.filter(e => (!F_.soc || socEnvio(e) === F_.soc) && (!F_.unidad || (e.unidad || 'Sin unidad') === F_.unidad) && (!F_.trans || transDeE(e) === F_.trans));
+  const l = enPeriodo.filter(e => (!F_.soc || socEnvio(e) === F_.soc) && (!F_.unidad || (e.unidad || 'Sin unidad') === F_.unidad || sociedadDe(e.unidad) === F_.unidad) && (!F_.trans || transDeE(e) === F_.trans));
   const socP = [...new Set(enPeriodo.map(socEnvio))].sort((a, b) => (a === 'Sin sociedad') - (b === 'Sin sociedad') || a.localeCompare(b, 'es'));
   // Sumas
   const suma = arr => ({ n:arr.length, b:arr.reduce((x, e) => x + (e.bultos || 1), 0), kg:arr.reduce((x, e) => x + (Number(e.peso) || 0), 0) });
@@ -3044,8 +3070,8 @@ function cardAlmacenes(adm, conPer, personas){
     ${adm ? `<button type="button" class="btn ghost" id="ed-add" style="width:100%;margin-top:4px">${icon('plus')} Añadir edificio</button>` : ''}
     ${adm ? `<details class="ed-box ed-plg ed-log"><summary><span class="car-t">${icon('route')} Logística</span><span class="ed-cnt"></span></summary><div class="ed-body">
       <div class="ed-tipos" id="lu-rows">${logs.map(p => filaLog(p, conPer)).join('')}</div>
-      <div class="lu-add"><select id="lu-sel"><option value="">Añadir Logística de una unidad…</option>${(cfg.unidades || []).filter(u => !(cfg.logUnidades || []).includes(u)).map(u => `<option>${esc(u)}</option>`).join('')}</select><button type="button" class="btn ghost" id="lu-add">${icon('plus')} Añadir</button></div>
-      <p class="muted" style="margin:6px 0 0;font-size:13px">Una Logística de unidad solo ve y gestiona los envíos de esa unidad de negocio.</p>
+      <div class="lu-add"><select id="lu-sel"><option value="">Añadir Logística de una empresa o unidad…</option>${[...new Set([...empresas().map(so => so.nombre), ...(cfg.unidades || [])])].filter(u => !(cfg.logUnidades || []).includes(u)).map(u => `<option>${esc(u)}</option>`).join('')}</select><button type="button" class="btn ghost" id="lu-add">${icon('plus')} Añadir</button></div>
+      <p class="muted" style="margin:6px 0 0;font-size:13px">Una Logística de empresa ve y gestiona los envíos de todas las unidades de esa empresa; una de unidad, solo los de esa unidad.</p>
       ${conPer ? '<div id="per-sin"></div>' : ''}</div></details>` : ''}
   </div>`;
 }
@@ -3062,7 +3088,11 @@ const filaRegla = (r = {}) => { const am = r.ambito || 'nacional', alms = ALM_RE
   <input type="hidden" class="rg-de" value="${esc(r.desde || '')}">
   <div class="rg-sec">Si…</div>
   <div class="car-g rg-g3">
-    <div><label class="cl">Unidad de negocio</label><select class="rg-un">${opts([['', 'Cualquier unidad'], ...(cfg.unidades || []).map(u => [u, u]), ...(r.unidad && !(cfg.unidades || []).includes(r.unidad) ? [[r.unidad, r.unidad]] : [])], r.unidad || '')}</select></div>
+    <div><label class="cl">Unidad de negocio</label><select class="rg-un">${(() => { const sel = r.unidad || '', op = (v, t) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(t)}</option>`;
+      let h = op('', 'Cualquier unidad'), vistos = new Set(['']);
+      empresas().forEach(so => { if((so.unidades || []).length){ h += `<optgroup label="${esc(so.nombre)}">${op(so.nombre, 'Toda ' + so.nombre)}${so.unidades.map(u => op(u, u)).join('')}</optgroup>`; vistos.add(so.nombre); so.unidades.forEach(u => vistos.add(u)); } else { h += op(so.nombre, so.nombre); vistos.add(so.nombre); } });
+      const resto = sueltasUn().filter(u => !vistos.has(u)); resto.forEach(u => vistos.add(u)); h += resto.map(u => op(u, u)).join('');
+      if(!vistos.has(sel)) h += op(sel, sel); return h; })()}</select></div>
     <div><label class="cl">Destino</label><select class="rg-am">${opts([['nacional','España'],['ue','Unión Europea'],['fuera','Fuera de la UE'],['internacional','Fuera de España (UE y resto)'],['cualquiera','Cualquiera']], am)}</select></div>
     <div><label class="cl">Prioridad</label><select class="rg-pr">${opts([['cualquiera','Cualquiera'],['normal','Normal'],['urgente','Urgente']], r.prio || 'cualquiera')}</select></div>
   </div>
@@ -3119,6 +3149,22 @@ const filaTrans = (t = {}) => `<details class="car-row ed-plg"${t.nombre ? '' : 
     <div><label class="cl">Opciones</label><div class="car-ops"><label class="tr-m" title="Pide medidas de los bultos"><input type="checkbox" ${t.medidas ? 'checked' : ''}> Pide medidas</label><label class="tr-m tr-o" title="No tiene web: se le manda una orden de transporte en PDF"><input type="checkbox" ${t.orden ? 'checked' : ''}> Sin web: orden de transporte (PDF)</label></div></div>
   </div>
 </div></details>`;
+function filaEmpresa(so = {}){
+  const nuevo = !so.nombre, us = (so.unidades || (cfg.unidades || []).filter(u => u !== so.nombre && sociedadDe(u) === so.nombre)), eds = so.edificios || [];
+  const edifs = edificiosDe().map(b => textoPuesto(b.se, b.ed)), logP = (cfg.logUnidades || []).includes(so.nombre);
+  const res = nuevo ? 'nueva' : [eds.length ? eds.map(x => parsePuesto(x).ed || x).join(', ') : '', us.length ? us.length + (us.length === 1 ? ' unidad' : ' unidades') : 'sin unidades', logP ? 'Logística propia' : ''].filter(Boolean).join(' · ');
+  return `<details class="ed-plg emp-box"${nuevo ? ' open' : ''}><summary><span class="car-t emp-t">${icon('tag')} ${nuevo ? 'Empresa nueva' : esc(so.nombre)}</span><span class="ed-cnt">${esc(res)}</span></summary>
+  <div class="ed-body"><div class="ed-qx"><button type="button" class="btn ghost sm emp-x" style="color:#b91c1c">✕ Quitar empresa</button></div>
+    <div class="car-g emp-g"><div><label class="cl">Nombre</label><input class="emp-n" value="${esc(so.nombre || '')}" placeholder="Ej.: Technology"></div>
+      <div><label class="cl">Nombre fiscal <i>(para la factura)</i></label><input class="emp-r" value="${esc(so.razon || '')}" placeholder="Ej.: Ingeteam Power Technology, S.A."></div>
+      <div><label class="cl">CIF <i>(opcional)</i></label><input class="emp-c" value="${esc(so.cif || '')}" placeholder="A12345678"></div></div>
+    <label class="cl">Dónde está</label>
+    <div class="emp-eds">${edifs.length ? edifs.map(x => `<label><input type="checkbox" value="${esc(x)}" ${eds.includes(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('') : '<span class="muted" style="font-size:13px">Añade primero los edificios en «Almacenes, recepciones y personas».</span>'}</div>
+    <label class="cl" style="margin-top:10px">Unidades de negocio <i>(una por línea; déjalo vacío si no tiene)</i></label>
+    <textarea class="emp-u" style="min-height:80px" placeholder="Ej.: Systems&#10;ADE&#10;Marine">${esc(us.join('\n'))}</textarea>
+    <p class="muted" style="margin:8px 0 0;font-size:12.5px">${logP ? `Tiene su propia Logística: <b>${esc(puestoLogU(so.nombre))}</b>, que ve los envíos de todas sus unidades.` : 'Sus envíos los lleva Logística (general). Si tiene Logística propia, añádela en el recuadro Logística de «Almacenes, recepciones y personas».'}</p>
+  </div></details>`;
+}
 function cardReglas(){
   const D = cfg.direcciones || {};
   const dirs = ALMACENES().map(p => { const d = D[p] || {};
@@ -3129,16 +3175,15 @@ function cardReglas(){
     <div class="search" style="margin-bottom:10px">${icon('search')}<input id="ag-q" type="search" placeholder="Buscar empresa, población…" autocomplete="off"></div>
     <div id="ag-list"><p class="muted">Cargando…</p></div>
   </div>
-  <div class="card"><div class="card-t">${icon('building')} Unidades de negocio</div>
-    <p class="muted" style="margin:-6px 0 12px">Las que aparecen al pedir un envío, para saber a quién se factura. Una por línea.</p>
-    <textarea id="un-list" style="min-height:140px">${esc((cfg.unidades || []).join('\n'))}</textarea>
-  </div>
-  <div class="card"><div class="card-t">${icon('tag')} Facturación: sociedades</div>
-    <p class="muted" style="margin:-6px 0 12px">Las empresas que reciben las facturas de transporte, una por línea: <b>nombre | CIF</b> (el CIF es opcional). Ej.: <i>Ingeteam Power Technology | A12345678</i>.</p>
-    <textarea id="soc-list" style="min-height:90px">${esc((cfg.sociedades || []).map(x => x.nombre + (x.cif ? ' | ' + x.cif : '')).join('\n'))}</textarea>
-    <label class="l" style="margin-top:14px">Qué sociedad factura cada unidad de negocio</label>
-    <div id="socde" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px">${(cfg.unidades || []).map(u => `<div style="display:flex;gap:8px;align-items:center"><span style="flex:1;font-weight:600;font-size:14px">${esc(u)}</span><select data-u="${esc(u)}" style="flex:1.4;padding:10px">${['', ...(cfg.sociedades || []).map(x => x.nombre)].map(n => `<option value="${esc(n)}" ${sociedadDe(u) === n ? 'selected' : ''}>${n ? esc(n) : '—'}</option>`).join('')}</select></div>`).join('')}</div>
-    <p class="muted" style="margin:8px 0 0;font-size:13px">Si cambias las sociedades o las unidades, guarda primero para que salgan en los desplegables. En Facturación e informes se puede filtrar y agrupar por sociedad, y la orden de transporte dice a quién facturar.</p>
+  <div class="card" id="emp-card"><div class="card-t">${icon('building')} Empresas y unidades de negocio</div>
+    <div class="rg-ayuda">${icon('alert')}<div><b>Pulsa el nombre de una empresa</b> para ver sus datos de facturación, dónde está y sus unidades de negocio.</div></div>
+    <p class="muted" style="margin:0 0 12px">Cada empresa con su nombre fiscal y CIF (salen en la orden de transporte y en la facturación), los edificios donde está y sus unidades de negocio. Si una empresa no tiene unidades, al pedir un envío se elige la propia empresa. Una «Logística (empresa)» ve los envíos de todas sus unidades.</p>
+    <div id="emp-list">${empresas().map(filaEmpresa).join('')}</div>
+    <button type="button" class="btn ghost" id="emp-add" style="width:100%;margin:4px 0 10px">${icon('plus')} Añadir empresa</button>
+    <details class="ed-plg emp-sueltas" ${sueltasUn().length && !empresas().length ? 'open' : ''}><summary><span class="car-t">${icon('tag')} Unidades sin empresa</span><span class="ed-cnt">${sueltasUn().length ? sueltasUn().length + (sueltasUn().length === 1 ? ' unidad' : ' unidades') : 'ninguna'}</span></summary>
+      <div class="ed-body"><p class="muted" style="margin:0 0 8px;font-size:13px">Unidades que todavía no están en ninguna empresa. Para pasarlas, córtalas de aquí y pégalas en las unidades de su empresa.</p>
+      <textarea id="un-sueltas" style="min-height:90px">${esc(sueltasUn().join('\n'))}</textarea></div></details>
+    <p class="muted" style="margin:8px 0 0;font-size:13px">En Facturación e informes se puede filtrar y agrupar por empresa, y la orden de transporte dice a quién facturar.</p>
   </div>
   <div class="card"><div class="card-t">${icon('hand')} Personas que llevan cosas en mano</div>
     <p class="muted" style="margin:-6px 0 12px">Las que suelen llevar documentación o paquetes pequeños entre edificios (por ejemplo, el autónomo de los papeleos). Salen como botón en «Sin coste: lo lleva una persona». Una por línea.</p>
@@ -3159,7 +3204,7 @@ function cardReglas(){
     <details class="more rg-prueba" style="margin-top:14px"><summary>${icon('search')} Probar las reglas con un envío de ejemplo</summary>
       <div class="car-g rg-g" style="margin-top:10px">
         <div><label class="cl">Sale del almacén</label><select id="pr-de">${ALM_REGLA().map(a => `<option>${esc(a)}</option>`).join('')}</select></div>
-        <div><label class="cl">Unidad</label><select id="pr-un">${(cfg.unidades || []).map(u => `<option>${esc(u)}</option>`).join('')}</select></div>
+        <div><label class="cl">Unidad</label><select id="pr-un">${optsUnidad('')}</select></div>
         <div><label class="cl">País de destino</label><input id="pr-pais" list="paises" value="España"></div>
         <div><label class="cl">Prioridad</label><select id="pr-pr"><option value="normal">Normal</option><option value="urgente">Urgente</option></select></div>
         <div><label class="cl">Va como</label><select id="pr-fo"><option value="paquete">Paquetes</option><option value="palet">Palet</option></select></div>
@@ -3235,6 +3280,12 @@ function bindReglas(){
   $('#tr-list').addEventListener('input', ev => { if(ev.target.classList.contains('tr-n')){ const t = ev.target.closest('.car-row').querySelector('.car-t'); t.innerHTML = icon('truck') + ' ' + esc(ev.target.value.trim() || 'Transportista nuevo'); } });
   const resFila = r => { const c = r.querySelector('.tr-res'); if(c && c.textContent !== 'nuevo') c.textContent = resTrans({ web:r.querySelector('.tr-w').value.trim(), orden:r.querySelector('.tr-o input').checked, gestiona:r.querySelector('.tr-g').value }); };
   $('#tr-list').addEventListener('change', ev => { const r = ev.target.closest('.car-row'); if(r) resFila(r); });
+  if($('#emp-list')){
+    $('#emp-add').onclick = () => { $('#emp-list').insertAdjacentHTML('beforeend', filaEmpresa()); $('#emp-list').lastElementChild.querySelector('.emp-n').focus(); };
+    $('#emp-list').addEventListener('click', ev => { const x = ev.target.closest('.emp-x'); if(!x) return; const b = x.closest('.emp-box'), n = b.querySelector('.emp-n').value.trim();
+      if(confirm('¿Quitar ' + (n || 'esta empresa') + '? Sus unidades pasan a «Unidades sin empresa» al guardar.')){ const us = b.querySelector('.emp-u').value.trim(); if(us){ const t = $('#un-sueltas'); t.value = (t.value.trim() ? t.value.trim() + '\n' : '') + us; } b.remove(); } });
+    $('#emp-list').addEventListener('input', ev => { if(ev.target.classList.contains('emp-n')) ev.target.closest('.emp-box').querySelector('.emp-t').innerHTML = icon('tag') + ' ' + esc(ev.target.value.trim() || 'Empresa nueva'); });
+  }
   $('#tr-add').onclick = () => { $('#tr-list').insertAdjacentHTML('beforeend', filaTrans()); del(); $('#tr-list').lastElementChild.querySelector('input').focus(); };
   del();
 }
@@ -3252,13 +3303,14 @@ function leerReglas(){
     cfg.direcciones = D;
   }
   if($('#port-list')) cfg.portadores = [...new Set($('#port-list').value.split('\n').map(x => x.trim()).filter(Boolean))];
-  cfg.unidades = [...new Set($('#un-list').value.split('\n').map(x => x.trim()).filter(Boolean))];
-  if($('#soc-list')){
-    cfg.sociedades = $('#soc-list').value.split('\n').map(x => x.trim()).filter(Boolean).map(x => { const [n, c] = x.split('|').map(y => y.trim()); return { nombre:n, cif:c || '' }; }).filter(x => x.nombre);
-    const m = {}; document.querySelectorAll('#socde select').forEach(sel => { const v = sel.value; if(!v) return;
-      // si se ha renombrado la sociedad (p. ej. se le ha puesto nombre delante del CIF), se mantiene por el CIF
-      const so = cfg.sociedades.find(x => x.nombre === v) || cfg.sociedades.find(x => x.cif && norm(x.cif) === norm(v)); if(so) m[sel.dataset.u] = so.nombre; });
-    cfg.socDe = m;
+  if($('#emp-list')){
+    const lin = t => [...new Set(String(t || '').split('\n').map(x => x.trim()).filter(Boolean))];
+    const soc = [...document.querySelectorAll('#emp-list .emp-box')].map(b => ({ nombre:b.querySelector('.emp-n').value.trim(), razon:b.querySelector('.emp-r').value.trim(), cif:b.querySelector('.emp-c').value.trim(),
+      edificios:[...b.querySelectorAll('.emp-eds input:checked')].map(i => i.value), unidades:lin(b.querySelector('.emp-u').value) })).filter(x => x.nombre);
+    const m = {}, us = [];
+    soc.forEach(so => { m[so.nombre] = so.nombre; unidadesDe(so).forEach(u => { if(!us.includes(u)) us.push(u); if(!m[u] || u !== m[u]) m[u] = so.nombre; }); });
+    lin(($('#un-sueltas') || {}).value).forEach(u => { if(!us.includes(u)) us.push(u); });
+    cfg.sociedades = soc; cfg.socDe = m; cfg.unidades = us;
   }
 }
 
