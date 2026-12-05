@@ -467,10 +467,27 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 .rg-btns{display:flex;gap:4px}.rg-btns .btn{padding:6px 10px}
 .rg-sec{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:2px 0 6px}
 .rg-g{grid-template-columns:repeat(4,1fr)}
+.rg-g3{grid-template-columns:repeat(3,1fr)}
 .rg-g2{grid-template-columns:1fr 1fr;max-width:560px}
 .rg-txt{margin:6px 0 0;padding:8px 10px;background:var(--soft);border-radius:10px;font-size:13.5px;font-weight:600;color:var(--ink)}
 .rg-res{margin-top:10px;padding:10px 12px;border-radius:10px;background:#ecfdf5;color:#14532d;font-size:14px;line-height:1.5}
 @media(max-width:700px){.rg-g,.rg-g2{grid-template-columns:1fr 1fr}}
+
+/* Reglas agrupadas por edificio */
+.rg-ayuda{display:flex;gap:10px;align-items:flex-start;background:var(--pri-soft);color:#3730a3;border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:13.5px}
+.rg-ayuda svg.i{flex:none;width:18px;height:18px;margin-top:1px}
+.rg-grupo{border:1.5px solid var(--edge);border-radius:14px;margin:0 0 10px;background:var(--soft)}
+.rg-grupo>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 16px;font-weight:700;font-size:16px}
+.rg-grupo>summary::-webkit-details-marker{display:none}
+.rg-grupo>summary::after{content:"›";font-size:24px;color:var(--mute);transform:rotate(90deg);transition:.2s;line-height:1}
+.rg-grupo[open]>summary::after{transform:rotate(-90deg)}
+.rg-grupo[open]>summary{border-bottom:1px solid var(--line)}
+.rg-grupo>:not(summary){margin-left:12px;margin-right:12px}
+.rg-grupo>.rg-gadd{margin-bottom:12px}
+.rg-glist{padding-top:10px}
+.rg-gn{display:flex;align-items:center;gap:8px}.rg-gn svg.i{width:20px;height:20px;color:var(--c-transito)}
+.rg-gc{margin-left:auto;font-size:13px;font-weight:600;color:var(--mute)}
+.rg-grupo.vacio .rg-gc{font-weight:400}
 </style>
 <style id="page-style">@page{size:100mm 70mm;margin:0}</style>
 </head>
@@ -515,7 +532,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v62';
+const VERSION = 'v63';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -727,14 +744,17 @@ function buscaRegla(e, nac, soloUnidad, lista){
   // Peso del bulto más pesado: el de cada bulto si se ha puesto; si no, el total repartido entre los bultos
   const kgB = Math.max(0, ...(e.medidas || []).map(x => Number(x.kg) || 0)) || (kg ? kg / Math.max(1, e.bultos || 1) : 0);
   const zona = soloUnidad ? 'nacional' : zonaEnvio(e), alm = esRec(e) ? e.destino : e.origen;
-  return (lista || cfg.reglas || []).find(x => { const pk = x.porBulto ? kgB : kg;
+  const todas = lista || cfg.reglas || [];
+  const encaja = x => { const pk = x.porBulto ? kgB : kg;
     return (soloUnidad ? !!x.unidad && x.unidad === e.unidad : (!x.unidad || x.unidad === e.unidad)) &&
     (!x.desde || (!alm.externo && mismoSitio(alm, x.desde))) &&
     (soloUnidad || !x.ambito || x.ambito === 'cualquiera' || x.ambito === zona || (x.ambito === 'internacional' && zona !== 'nacional')) &&
     (!x.prio || x.prio === 'cualquiera' || x.prio === e.prioridad) &&
     (!x.bulto || x.bulto === 'cualquiera' || (x.bulto === 'palet') === esPalet(e)) &&
     (!Number(x.pesoMax) || (kg > 0 && pk <= Number(x.pesoMax))) &&   // sin peso no encaja en una regla con límite
-    (!Number(x.pesoMin) || (kg > 0 && pk > Number(x.pesoMin))); });
+    (!Number(x.pesoMin) || (kg > 0 && pk > Number(x.pesoMin))); };
+  // Primero las reglas del edificio del envío; si ninguna encaja, las generales (sin edificio)
+  return todas.filter(x => x.desde).find(encaja) || todas.filter(x => !x.desde).find(encaja);
 }
 function reglas(e){
   const esp = Object.keys(ESPECIAL).filter(k => (e.especial || []).includes(k));
@@ -3022,9 +3042,9 @@ const filaRegla = (r = {}) => { const am = r.ambito || 'nacional', alms = ALM_RE
   const tr = r.trans || ((cfg.transportistas || [])[0] || {}).nombre;
   return `<div class="rule-row">
   <div class="car-h"><span class="car-t rg-num">${icon('route')} Regla</span><span class="rg-btns"><button type="button" class="btn ghost sm rg-up" title="Subir">↑</button><button type="button" class="btn ghost sm rg-down" title="Bajar">↓</button><button type="button" class="btn ghost x" title="Quitar esta regla">✕ Quitar</button></span></div>
+  <input type="hidden" class="rg-de" value="${esc(r.desde || '')}">
   <div class="rg-sec">Si…</div>
-  <div class="car-g rg-g">
-    <div><label class="cl">Almacén <i>(de donde sale)</i></label><select class="rg-de">${opts([['', 'Cualquier almacén'], ...alms.map(a => [a, a]), ...(r.desde && !alms.includes(r.desde) ? [[r.desde, r.desde]] : [])], r.desde || '')}</select></div>
+  <div class="car-g rg-g3">
     <div><label class="cl">Unidad de negocio</label><select class="rg-un">${opts([['', 'Cualquier unidad'], ...(cfg.unidades || []).map(u => [u, u]), ...(r.unidad && !(cfg.unidades || []).includes(r.unidad) ? [[r.unidad, r.unidad]] : [])], r.unidad || '')}</select></div>
     <div><label class="cl">Destino</label><select class="rg-am">${opts([['nacional','España'],['ue','Unión Europea'],['fuera','Fuera de la UE'],['internacional','Fuera de España (UE y resto)'],['cualquiera','Cualquiera']], am)}</select></div>
     <div><label class="cl">Prioridad</label><select class="rg-pr">${opts([['cualquiera','Cualquiera'],['normal','Normal'],['urgente','Urgente']], r.prio || 'cualquiera')}</select></div>
@@ -3043,12 +3063,20 @@ const filaRegla = (r = {}) => { const am = r.ambito || 'nacional', alms = ALM_RE
   <p class="rg-txt"></p>
 </div>`; };
 /* Lee una regla de su recuadro (para guardar, para la frase y para probar sin guardar) */
+function gruposReglas(){
+  const rs = cfg.reglas || [], edifs = [...new Set([...ALM_REGLA(), ...rs.map(r => r.desde).filter(Boolean)])];
+  const grupo = (desde, nombre, sub) => { const l = rs.filter(r => (r.desde || '') === desde);
+    return `<details class="rg-grupo" data-desde="${esc(desde)}"><summary><span class="rg-gn">${icon(desde ? 'building' : 'globe')} ${esc(nombre)}</span><span class="rg-gc"></span></summary>
+      ${sub ? `<p class="muted" style="margin:8px 0 10px;font-size:13px">${sub}</p>` : ''}<div class="rg-glist">${l.map(filaRegla).join('')}</div>
+      <button type="button" class="btn ghost rg-gadd" style="width:100%">${icon('plus')} Añadir regla ${desde ? 'para ' + esc(desde) : 'general'}</button></details>`; };
+  return edifs.map(d => grupo(d, d, '')).join('') + grupo('', 'Reglas generales (todos los almacenes)', 'Se aplican a cualquier almacén cuando ninguna regla de su edificio encaja. Aquí van, por ejemplo, las de la Unión Europea o fuera de la UE si son iguales para todos.');
+}
 const leeRegla = r => ({ desde:r.querySelector('.rg-de').value, unidad:r.querySelector('.rg-un').value, ambito:r.querySelector('.rg-am').value, prio:r.querySelector('.rg-pr').value,
   bulto:r.querySelector('.rg-bu').value, pesoMin:r.querySelector('.rg-kmin').value.trim(), pesoMax:r.querySelector('.rg-kg').value.trim(), porBulto:r.querySelector('.rg-po').value === 'bulto',
   trans:r.querySelector('.rg-tr').value, gestiona:r.querySelector('.rg-ge').value });
 function fraseRegla(x){
   const cond = [];
-  cond.push(x.desde ? 'Desde ' + x.desde : 'Desde cualquier almacén');
+  cond.push(x.desde ? 'Desde ' + x.desde : 'Desde cualquier almacén (si no hay regla del edificio)');
   cond.push({ nacional:'a España', ue:'a la Unión Europea', fuera:'fuera de la UE', internacional:'fuera de España', cualquiera:'a cualquier destino' }[x.ambito] || '');
   if(x.unidad) cond.push('de ' + x.unidad);
   if(x.bulto === 'paquete') cond.push('solo paquetes'); else if(x.bulto === 'palet') cond.push('solo palets');
@@ -3106,8 +3134,9 @@ function cardReglas(){
   </div>
   <div class="card"><div class="card-t">${icon('truck')} Reglas para envíos fuera de la empresa</div>
     <p class="muted" style="margin:-6px 0 12px">Se mira de arriba abajo y se aplica la primera que encaja: pon arriba las más concretas (un almacén, una unidad, palets) y abajo las generales. «Unidad» sirve para que los envíos de una unidad vayan siempre con su transportista (pon esas reglas arriba); también valen para envíos a otra sede del grupo sin valija. «Bultos» distingue paquetes de palets: es palet si quien lo pide marca «Palet» o si alguna medida es 1200×800 o 1200×1000. El límite de peso puede ser del envío entero o de cada bulto (el más pesado; si no se ha puesto el peso de cada bulto, se reparte el total). Si un envío no tiene peso, no entra en las reglas con límite. Si ninguna encaja, o el envío lleva algo especial (carga especial, peligroso, frágil, gran volumen), lo asigna Logística a mano.</p>
-    <div id="rg-list">${(cfg.reglas || []).map(filaRegla).join('')}</div>
-    <button type="button" class="btn ghost" id="rg-add" style="width:100%;margin-top:4px">${icon('plus')} Añadir regla</button>
+    <div class="rg-ayuda">${icon('alert')}<div><b>Pulsa el nombre de un edificio</b> para desplegar sus reglas y añadir las que necesites. Para cada envío se miran primero las reglas de su edificio (en las recogidas, el que la recibe) y, si ninguna encaja, las <b>generales</b>.</div></div>
+    <div id="rg-list">${gruposReglas()}</div>
+    <button type="button" id="rg-add" hidden></button>
     <details class="more rg-prueba" style="margin-top:14px"><summary>${icon('search')} Probar las reglas con un envío de ejemplo</summary>
       <div class="car-g rg-g" style="margin-top:10px">
         <div><label class="cl">Sale del almacén</label><select id="pr-de">${ALM_REGLA().map(a => `<option>${esc(a)}</option>`).join('')}</select></div>
@@ -3160,24 +3189,29 @@ function bindReglas(){
   if(!$('#ru-list')) return;
   const del = () => document.querySelectorAll('#ru-list .x, #rg-list .x, #tr-list .x').forEach(b => b.onclick = () => { const r = b.closest('.car-row, .rule-row, .ruta-row'); if(r.classList.contains('car-row') && !confirm('¿Quitar este transportista? Se borra al guardar los ajustes.')) return; r.remove(); });
   $('#ru-add').onclick = () => { if(ALMACENES().length < 2){ toast('Primero crea al menos dos puestos de almacén'); return; } $('#ru-list').insertAdjacentHTML('beforeend', filaRuta()); del(); };
-  const pintaReglas = () => { document.querySelectorAll('#rg-list .rule-row').forEach((r, i) => { r.querySelector('.rg-num').innerHTML = icon('route') + ' Regla ' + (i + 1); r.querySelector('.rg-txt').textContent = fraseRegla(leeRegla(r)); }); prueba(); };
+  const pintaReglas = () => { document.querySelectorAll('#rg-list .rg-grupo').forEach(g => { const rows = [...g.querySelectorAll('.rule-row')];
+      rows.forEach((r, i) => { r.querySelector('.rg-num').innerHTML = icon('route') + ' Regla ' + (i + 1); r.querySelector('.rg-txt').textContent = fraseRegla(leeRegla(r)); });
+      g.querySelector('.rg-gc').textContent = rows.length ? rows.length + (rows.length === 1 ? ' regla' : ' reglas') : 'sin reglas'; g.classList.toggle('vacio', !rows.length); }); prueba(); };
   const prueba = () => { const res = $('#pr-res'); if(!res) return;
     const lista = [...document.querySelectorAll('#rg-list .rule-row')].map(leeRegla).filter(r => r.trans), P = parsePuesto($('#pr-de').value || '');
     const nb = Math.max(1, Number($('#pr-nb').value) || 1), kb = Number($('#pr-kb').value) || 0;
     const e = { origen:{ sede:P.se, edificio:P.ed }, destino:{ externo:true, pais:$('#pr-pais').value.trim() || 'España' }, unidad:$('#pr-un').value, prioridad:$('#pr-pr').value,
       formato:$('#pr-fo').value, bultos:nb, peso:Number($('#pr-kg').value) || 0, medidas:kb ? [{ kg:kb }] : [], especial:[] };
-    const x = buscaRegla(e, null, false, lista), n = x ? lista.indexOf(x) + 1 : 0, z = ZONAS[zonaEnvio(e)];
+    const rows = [...document.querySelectorAll('#rg-list .rule-row')].filter(r => r.querySelector('.rg-tr').value);
+    const x = buscaRegla(e, null, false, lista), k = x ? lista.indexOf(x) : -1, row = rows[k], z = ZONAS[zonaEnvio(e)];
+    const n = row ? [...row.parentNode.children].indexOf(row) + 1 : 0, gn = row ? (row.closest('.rg-grupo').dataset.desde || 'Generales') : '';
     const tg = x && norm(x.trans) !== 'manual' ? (transDe(x.trans) || {}).gestiona : '';
     const quien = !x || norm(x.trans) === 'manual' ? 'Logística (asigna a mano)' : (x.gestiona || tg || cfg.gestionTrans) === 'logistica' ? 'Logística' : 'el almacén';
-    res.innerHTML = `<b>${x ? 'Se aplica la regla ' + n : 'Ninguna regla encaja'}</b> · destino: ${esc(z)}<br>${x && norm(x.trans) !== 'manual' ? 'Transportista: <b>' + esc(x.trans) + '</b> · lo gestiona ' + quien : 'Lo asigna Logística a mano'}`;
-    document.querySelectorAll('#rg-list .rule-row').forEach((r, i) => r.classList.toggle('rg-hit', i + 1 === n)); };
+    res.innerHTML = `<b>${x ? 'Se aplica: ' + esc(gn) + ' · regla ' + n : 'Ninguna regla encaja'}</b> · destino: ${esc(z)}<br>${x && norm(x.trans) !== 'manual' ? 'Transportista: <b>' + esc(x.trans) + '</b> · lo gestiona ' + quien : 'Lo asigna Logística a mano'}`;
+    document.querySelectorAll('#rg-list .rule-row').forEach(r => r.classList.toggle('rg-hit', r === row)); if(row) row.closest('.rg-grupo').open = true; };
   $('#rg-list').addEventListener('input', pintaReglas); $('#rg-list').addEventListener('change', pintaReglas);
   $('#rg-list').addEventListener('click', ev => { const up = ev.target.closest('.rg-up'), dn = ev.target.closest('.rg-down'); if(!up && !dn) return;
     const r = ev.target.closest('.rule-row'); if(up && r.previousElementSibling) r.parentNode.insertBefore(r, r.previousElementSibling); if(dn && r.nextElementSibling) r.parentNode.insertBefore(r.nextElementSibling, r); pintaReglas(); });
   document.querySelectorAll('.rg-prueba input, .rg-prueba select').forEach(el => { el.addEventListener('input', prueba); el.addEventListener('change', prueba); });
-  $('#rg-add').onclick = () => { $('#rg-list').insertAdjacentHTML('beforeend', filaRegla()); del(); pintaReglas(); };
+  $('#rg-list').addEventListener('click', ev => { const b = ev.target.closest('.rg-gadd'); if(!b) return; const g = b.closest('.rg-grupo');
+    g.querySelector('.rg-glist').insertAdjacentHTML('beforeend', filaRegla({ desde:g.dataset.desde })); del(); pintaReglas(); g.querySelector('.rg-glist').lastElementChild.scrollIntoView({ behavior:'smooth', block:'center' }); });
   pintaReglas();
-  new MutationObserver(pintaReglas).observe($('#rg-list'), { childList:true });
+  { const mo = new MutationObserver(pintaReglas); document.querySelectorAll('#rg-list .rg-glist').forEach(l => mo.observe(l, { childList:true })); }   // solo altas y bajas de reglas (no lo que pinta pintaReglas)
   $('#tr-list').addEventListener('input', ev => { if(ev.target.classList.contains('tr-n')){ const t = ev.target.closest('.car-row').querySelector('.car-t'); t.innerHTML = icon('truck') + ' ' + esc(ev.target.value.trim() || 'Transportista nuevo'); } });
   $('#tr-add').onclick = () => { $('#tr-list').insertAdjacentHTML('beforeend', filaTrans()); del(); $('#tr-list').lastElementChild.querySelector('input').focus(); };
   del();
