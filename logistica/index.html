@@ -554,7 +554,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v68';
+const VERSION = 'v69';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -703,6 +703,16 @@ const textoRuta = r => r ? `${r.a} ⇄ ${r.b}` : 'Ruta borrada';
 function rutaPara(o, d){
   return (cfg.rutas || []).find(r => (mismoSitio(o, r.a) && mismoSitio(d, r.b)) || (mismoSitio(o, r.b) && mismoSitio(d, r.a)));
 }
+const mismaSede = (o, d) => !!o && !!d && !o.externo && !d.externo && !!o.sede && norm(o.sede) === norm(d.sede);
+/* Valija con transbordo: p. ej. del 106 a Ortuella va primero al 108 (misma sede) y allí entra en la valija; o al revés, llega al 108 y se reparte */
+function rutaVia(o, d){
+  for(const r of (cfg.rutas || [])) for(const [x, y] of [[r.a, r.b], [r.b, r.a]]){
+    if(mismoSitio(d, y) && !mismoSitio(o, x) && mismaSede(o, { sede:parsePuesto(x).se })) return { r, via:x };
+    if(mismoSitio(o, x) && !mismoSitio(d, y) && mismaSede(d, { sede:parsePuesto(y).se })) return { r, via:y };
+  }
+  return null;
+}
+const KG_MANO = () => Number(cfg.kgMano) || 5;
 const DIAS = ['D','L','M','X','J','V','S'], NDIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
 function diasRuta(txt){
   const t = String(txt || '').toUpperCase().replace(/\s/g, ''); if(!t) return [1,2,3,4,5];
@@ -786,6 +796,13 @@ function reglas(e){
     if(e.prioridad === 'urgente' && cfg.manualUrgInt) return { manual:'Es urgente' };
     const r = rutaPara(e.origen, e.destino);
     if(r) return { modo:'valija', ruta:r.id };
+    const rv = rutaVia(e.origen, e.destino);
+    if(rv) return { modo:'valija', ruta:rv.r.id, via:rv.via };
+    // Entre edificios de la misma sede sin valija: caja pequeña en mano (quien vaya); lo demás, reparto interno del almacén
+    if(mismaSede(e.origen, e.destino) && cfg.mismaSede !== 'logistica'){
+      const kg = Number(e.peso) || 0, peq = !esPalet(e) && (e.bultos || 1) === 1 && kg > 0 && kg <= KG_MANO();
+      return peq ? { modo:'mano', quien:'' } : { modo:'interno' };
+    }
     // Sin valija (p. ej. a otra sede del grupo): solo valen las reglas de su unidad de negocio
     const ru = buscaRegla(e, true, true);
     if(ru && norm(ru.trans) !== 'manual') return { modo:'transportista', trans:ru.trans, gestiona:ru.gestiona || '' };
@@ -811,11 +828,12 @@ function autoAsignar(e, ts){
 }
 function textoAsig(e){
   const a = e.asig; if(!a) return 'Sin asignar';
-  if(a.modo === 'valija') return 'Valija ' + textoRuta(rutaDe(a.ruta));
+  if(a.modo === 'valija') return 'Valija ' + textoRuta(rutaDe(a.ruta)) + (a.via ? ' · vía ' + a.via : '');
   if(a.modo === 'transportista') return a.trans;
+  if(a.modo === 'interno') return 'Reparto interno';
   return 'En mano' + (a.quien ? ' · ' + a.quien : '');
 }
-const iconAsig = a => !a ? 'clock' : a.modo === 'valija' ? 'bag' : a.modo === 'transportista' ? 'truck' : 'hand';
+const iconAsig = a => !a ? 'clock' : a.modo === 'valija' ? 'bag' : a.modo === 'transportista' ? 'truck' : a.modo === 'interno' ? 'package' : 'hand';
 const col = k => `var(--c-${k})`;
 
 /* ===== Almacenamiento: local o Firebase ===== */
@@ -921,7 +939,7 @@ function parseFirebase(txt){
 }
 const loadScript = src => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('No se pudo cargar ' + src)); document.head.appendChild(s); });
 let compartida = {};
-const COMPARTIDOS = ['empresa','sedes','edificios','puestos','rutas','reglas','transportistas','manualUrgInt','unidades','direcciones','gestionTrans','portadores','unidadMed','logUnidades','sociedades','socDe'];
+const COMPARTIDOS = ['empresa','sedes','edificios','puestos','rutas','reglas','transportistas','manualUrgInt','unidades','direcciones','gestionTrans','portadores','unidadMed','logUnidades','sociedades','socDe','mismaSede','kgMano'];
 function aplicarCompartida(){ COMPARTIDOS.forEach(k => { if(compartida[k] !== undefined && !(k in FIJO)) cfg[k] = compartida[k]; }); cfg.puestos = (cfg.puestos || []).map(fmtPuesto).filter(Boolean); }
 async function cargarCompartida(){
   if(Store !== Cloud) return;
@@ -1050,7 +1068,8 @@ const miUnidad = () => esLogU() ? miPuesto().slice(LOGU.length, -1) : '';
 const esLogGlobal = () => rol() === 'admin' || (rol() === 'almacen' && miPuesto() === LOGI);
 const esLogistica = () => esLogGlobal() || esLogU();
 /* Cada almacén o recepción ve solo lo que sale de él o tiene que llegarle; Logística y el administrador lo ven todo. */
-const esMio = e => enPuesto(e.origen, miPuesto()) || enPuesto(e.destino, miPuesto());
+const esVia = e => !!(e.asig && e.asig.via) && (P => !!P.se && norm(textoPuesto(P.se, P.ed)) === norm(e.asig.via))(parsePuesto(miPuesto()));
+const esMio = e => enPuesto(e.origen, miPuesto()) || enPuesto(e.destino, miPuesto()) || esVia(e);
 const visibles = l => esLogU() ? l.filter(e => encajaUn(miUnidad(), e.unidad || '')) : esLogistica() || rol() !== 'almacen' ? l : l.filter(esMio);
 const esAdmin = () => rol() === 'admin' || (rol() === 'almacen' && !hayPinAdmin());
 const miPuesto = () => (LS.get('log_rol', {}) || {}).puesto || '';
@@ -1252,7 +1271,7 @@ function stepper(e){
 const mini = e => { const O = ordenDe(e), idx = O.indexOf(e.estado); return `<div class="mini" style="--c:${col(e.estado)};--n:${O.length}">${O.map((k,i) => `<span class="${i <= idx ? 'on' : ''}"></span>`).join('')}</div>`; };
 const badge = e => `<span class="badge" style="--c:${col(e.estado)}">${labelDe(e)}</span>`;
 const urgB = e => (esCE(e) ? '<span class="badge ce">Carga especial</span>' : esPalet(e) ? '<span class="badge" style="--c:#0e7490">Palet</span>' : '') + (e.prioridad === 'urgente' ? '<span class="badge urg">Urgente</span>' : '');
-const tagAsig = e => e.asig ? `<span class="tag">${icon(iconAsig(e.asig))}${esc(e.asig.modo === 'valija' ? 'Valija' : e.asig.modo === 'transportista' ? e.asig.trans : 'En mano')}</span>` : '';
+const tagAsig = e => e.asig ? `<span class="tag">${icon(iconAsig(e.asig))}${esc(e.asig.modo === 'valija' ? 'Valija' + (e.asig.via ? ' vía ' + (parsePuesto(e.asig.via).ed || e.asig.via) : '') : e.asig.modo === 'transportista' ? e.asig.trans : e.asig.modo === 'interno' ? 'Interno' : 'En mano')}</span>` : '';
 const itemHTML = e => `<a class="item ${e.prioridad === 'urgente' && e.estado !== 'entregado' ? 'urg' : ''}" href="#/envio/${encodeURIComponent(e.id)}">
     <div class="r1"><span class="idm">${esc(e.id)}</span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${tagAsig(e)}${urgB(e)}${badge(e)}</span></div>
     <div class="r2">${esRec(e) ? icon('globe') : ''}${esc(donde(e.origen))} ${icon('arrow')} ${esExt(e) ? icon('globe') : ''}${esc(donde(e.destino))}</div>
@@ -1737,7 +1756,7 @@ function etiquetaHTML(e, n = 1){
       <div class="etq-emp">${esc(cfg.empresa)} · ${esRec(e) ? 'Recogida' : esExt(e) ? 'Envío externo' : 'Envío interno'}</div>
       <div class="etq-idr"><span class="etq-id">${esc(e.id)}</span></div>
       ${e.prioridad === 'urgente' ? '<div class="etq-urg">URGENTE</div>' : ''}${esCE(e) ? '<div class="etq-urg">CARGA ESPECIAL</div>' : ''}
-      <div class="etq-modo">${e.asig ? esc(e.asig.modo === 'valija' ? 'VALIJA' : e.asig.modo === 'transportista' ? e.asig.trans.toUpperCase() : 'EN MANO') : 'TRANSPORTE: LO ASIGNA LOGÍSTICA'}</div>
+      <div class="etq-modo">${e.asig ? esc(e.asig.modo === 'valija' ? 'VALIJA' + (e.asig.via ? ' · VÍA ' + e.asig.via.toUpperCase() : '') : e.asig.modo === 'transportista' ? e.asig.trans.toUpperCase() : e.asig.modo === 'interno' ? 'REPARTO INTERNO' : 'EN MANO') : 'TRANSPORTE: LO ASIGNA LOGÍSTICA'}</div>
       <div class="etq-l">PARA</div>
       <div class="etq-dest">${esExt(e) ? `${esc(e.destino.empresa)}${e.destino.persona ? ' · ' + esc(e.destino.persona) : ''}<br><span style="font-size:8.5pt;font-weight:400">${esc(dirExt(e.destino))}</span>` : `${esc(esStock(e) ? 'ALMACÉN' + (e.pedido ? ' · ' + e.pedido : '') : e.destino.persona)}<br>${esc(lugar(e.destino))}`}</div>
       <div class="etq-l">DE</div>
@@ -2072,7 +2091,7 @@ function bloqueAsig(e){
   if(!a) return `<div class="modo pend"><span class="ic">${icon('clock')}</span><div><b>Transporte por asignar</b><span>${esc(e.motivo || 'Lo decide Logística')}</span></div></div>`;
   const t = ultimo(e, 'transito');
   let det = '';
-  if(a.modo === 'valija'){ const r = rutaDe(a.ruta), px = e.estado === 'asignado' ? proximaSalida(r) : ''; det = textoRuta(r) + (px ? ' · próxima salida ' + px : ''); }
+  if(a.modo === 'valija'){ const r = rutaDe(a.ruta), px = e.estado === 'asignado' ? proximaSalida(r) : ''; det = textoRuta(r) + (px ? ' · próxima salida ' + px : '') + (a.via ? (mismoSitio(e.destino, a.via) ? '' : mismaSede(e.origen, { sede:parsePuesto(a.via).se }) ? ` · primero se lleva a ${a.via} y allí entra en la valija` : ` · llega a ${a.via} y desde allí se reparte`) : ''); }
   else if(a.modo === 'transportista'){
     const u = t.seguimiento ? urlSeguimiento(a.trans, t.seguimiento) : '';
     det = t.seguimiento ? `Nº de ${esc(a.trans)}: ${esc(t.seguimiento)}${u ? ` · <a href="${esc(u)}" target="_blank" rel="noopener">Ver seguimiento</a>` : ''}` : ['transito','recibido','entregado'].includes(e.estado) ? `Sin nº de ${esc(a.trans)}${e.estado === 'transito' ? ' todavía' : ''}` : (esRec(e) ? 'Pendiente de pedir la recogida' : 'Pendiente de expedir');
@@ -2084,8 +2103,9 @@ function bloqueAsig(e){
       ${bloqueOrden(e)}
       ${bloqueEtiqueta(e)}`;
   }
-  else det = a.quien ? 'Lo lleva ' + a.quien : 'Lo lleva una persona';
-  return `<div class="modo"><span class="ic">${icon(iconAsig(a))}</span><div><b>${a.modo === 'valija' ? 'Valija' : 'En mano'}</b><span>${esc(det)} · ${a.auto ? 'asignado por las reglas' : 'asignado por ' + esc(a.por)}</span></div></div>`;
+  else if(a.modo === 'interno') det = 'Lo lleva el almacén al otro edificio (carretilla o furgoneta)';
+  else det = a.quien ? 'Lo lleva ' + a.quien : 'Caja pequeña: la lleva alguien que vaya al otro edificio';
+  return `<div class="modo"><span class="ic">${icon(iconAsig(a))}</span><div><b>${a.modo === 'valija' ? 'Valija' : a.modo === 'interno' ? 'Reparto interno' : 'En mano'}</b><span>${esc(det)} · ${a.auto ? 'asignado por las reglas' : 'asignado por ' + esc(a.por)}</span></div></div>`;
 }
 /* Formulario de Logística para asignar o cambiar el transporte */
 function formAsig(e){
@@ -2097,6 +2117,7 @@ function formAsig(e){
         ${!ext ? `<label class="pill"><input type="radio" name="as-modo" value="valija" ${modoIni === 'valija' ? 'checked' : ''}><span>Valija</span></label>` : ''}
         <label class="pill"><input type="radio" name="as-modo" value="transportista" ${modoIni === 'transportista' ? 'checked' : ''}><span>Transportista</span></label>
         <label class="pill"><input type="radio" name="as-modo" value="mano" ${modoIni === 'mano' ? 'checked' : ''}><span>En mano</span></label>
+        ${!ext ? `<label class="pill"><input type="radio" name="as-modo" value="interno" ${modoIni === 'interno' ? 'checked' : ''}><span>Reparto interno</span></label>` : ''}
       </div></div>
       <div data-m="valija"><label class="l">Ruta</label><select id="as-ruta">${rutas.map(r => `<option value="${esc(r.id)}" ${(a.ruta || (sug && sug.id)) === r.id ? 'selected' : ''}>${esc(textoRuta(r))}</option>`).join('')}</select></div>
       <div data-m="transportista"><label class="l">Transportista</label><select id="as-trans">${(cfg.transportistas || []).map(t => `<option ${a.trans === t.nombre ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>
@@ -2493,7 +2514,7 @@ async function vFacturacion(){
   if(F_.tipo === 'anio'){ d1 = new Date(+F_.anio, 0, 1).getTime(); d2 = new Date(+F_.anio + 1, 0, 1).getTime() - 1; titulo = 'el año ' + F_.anio; }
   else if(F_.tipo === 'rango'){ d1 = F_.desde ? new Date(F_.desde + 'T00:00').getTime() : 0; d2 = F_.hasta ? new Date(F_.hasta + 'T23:59:59').getTime() : Date.now(); titulo = (F_.desde ? 'del ' + fdia(F_.desde) : 'desde el principio') + (F_.hasta ? ' al ' + fdia(F_.hasta) : ' hasta hoy'); }
   else { const [y, n] = F_.mes.split('-').map(Number); d1 = new Date(y, n - 1, 1).getTime(); d2 = new Date(y, n, 1).getTime() - 1; titulo = nomMes(F_.mes); }
-  const transDeE = e => e.asig ? (e.asig.modo === 'transportista' ? e.asig.trans : e.asig.modo === 'valija' ? 'Valija' : 'En mano') : 'Sin asignar';
+  const transDeE = e => e.asig ? (e.asig.modo === 'transportista' ? e.asig.trans : e.asig.modo === 'valija' ? 'Valija' : e.asig.modo === 'interno' ? 'Reparto interno' : 'En mano') : 'Sin asignar';
   const enPeriodo = salidos.filter(e => { const t = tsSal(e); return t >= d1 && t <= d2 && (F_.todo || (porTrans(e) && e.asig && e.asig.modo === 'transportista')); });
   const unidadesP = [...new Set(enPeriodo.map(e => e.unidad || 'Sin unidad'))].sort((a, b) => (a === 'Sin unidad') - (b === 'Sin unidad') || a.localeCompare(b, 'es'));
   const transP = [...new Set(enPeriodo.map(transDeE))].sort((a, b) => a.localeCompare(b, 'es'));
@@ -3230,7 +3251,14 @@ function cardReglas(){
     <div id="ru-list">${(cfg.rutas || []).map(filaRuta).join('')}</div>
     <button type="button" class="btn ghost" id="ru-add" style="width:100%;margin-top:4px">${icon('plus')} Añadir ruta</button>
     <div class="checks" style="margin-top:14px"><label><input type="checkbox" id="rg-urg" ${cfg.manualUrgInt ? 'checked' : ''}> Los urgentes internos los asigna Logística a mano</label></div>
-    <div class="rg-sec" style="margin-top:20px;padding-top:14px;border-top:1px solid var(--line)">Personas que llevan cosas en mano</div>
+    <div class="rg-sec" style="margin-top:20px;padding-top:14px;border-top:1px solid var(--line)">Entre edificios de la misma sede sin valija</div>
+    <p class="muted" style="margin:0 0 10px">Por ejemplo entre el 104, 106, 108 y 110 de Zamudio, donde no hay ronda fija. Si va a otra sede con valija (p. ej. del 106 a Ortuella), se manda primero al edificio de la valija (el 108) y allí entra en ella: ese almacén lo ve en su lista.</p>
+    <div class="seg" style="margin-bottom:10px">
+      <label><input type="radio" name="ms" value="interno" ${cfg.mismaSede !== 'logistica' ? 'checked' : ''}><span>Se asigna solo<small>Caja pequeña: en mano, con quien vaya. Lo demás (paquetes grandes, palets): reparto interno del almacén</small></span></label>
+      <label><input type="radio" name="ms" value="logistica" ${cfg.mismaSede === 'logistica' ? 'checked' : ''}><span>Lo decide Logística<small>Queda pendiente de asignar</small></span></label>
+    </div>
+    <div style="max-width:320px"><label class="cl">Caja pequeña: 1 bulto, sin palet, hasta (kg)</label><input id="kg-mano" type="number" min="0" step="0.5" value="${esc(KG_MANO())}"></div>
+  <div class="rg-sec" style="margin-top:20px;padding-top:14px;border-top:1px solid var(--line)">Personas que llevan cosas en mano</div>
     <p class="muted" style="margin:0 0 10px">Las que suelen llevar documentación o paquetes pequeños entre edificios (por ejemplo, el autónomo de los papeleos). Salen como botón en «Sin coste: lo lleva una persona». Una por línea.</p>
     <textarea id="port-list" style="min-height:90px" placeholder="Ej.: Jon (papeleos)">${esc((cfg.portadores || []).join('\n'))}</textarea>
   </div>` };
@@ -3294,6 +3322,7 @@ function leerReglas(){
   cfg.reglas = [...document.querySelectorAll('#rg-list .rule-row')].map(leeRegla).filter(r => r.trans);
   cfg.transportistas = [...document.querySelectorAll('#tr-list .car-row')].map(r => ({ nombre:r.querySelector('.tr-n').value.trim(), url:r.querySelector('.tr-u').value.trim(), web:r.querySelector('.tr-w').value.trim(), usuario:r.querySelector('.tr-us').value.trim(), medidas:r.querySelector('.tr-m:not(.tr-o) input').checked, email:(r.querySelector('.tr-e') || {}).value ? r.querySelector('.tr-e').value.trim() : '', orden:!!(r.querySelector('.tr-o input') || {}).checked, gestiona:(r.querySelector('.tr-g') || {}).value || '' })).filter(t => t.nombre);
   cfg.manualUrgInt = $('#rg-urg').checked;
+  { const ms = document.querySelector('input[name=ms]:checked'); if(ms) cfg.mismaSede = ms.value; if($('#kg-mano')) cfg.kgMano = Number($('#kg-mano').value) || 5; }
   const gt = document.querySelector('input[name=gt]:checked'); if(gt) cfg.gestionTrans = gt.value;
   const um = document.querySelector('input[name=um]:checked'); if(um) cfg.unidadMed = um.value;
   if(document.querySelector('[data-dir]')){
