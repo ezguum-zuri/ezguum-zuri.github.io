@@ -569,7 +569,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v79';
+const VERSION = 'v80';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -735,7 +735,14 @@ function rutaVia(o, d){
 const KG_MANO = () => Number(cfg.kgMano) || 5;
 /* Transportista que no puede: siguiente de la lista de la regla */
 const rechazadosDe = e => (e.rechazos || []).map(r => norm(r.trans));
-const siguienteTrans = e => !e.asig || e.asig.modo !== 'transportista' ? '' : ((e.asig.alt || []).find(t => norm(t) !== norm(e.asig.trans) && !rechazadosDe(e).includes(norm(t))) || '');
+// Lista de reserva: la que se guardó al asignar o, si el envío es de antes (o se asignó a mano), la de la regla que le toca ahora
+function listaTrans(e){
+  if(!e.asig || e.asig.modo !== 'transportista') return [];
+  if((e.asig.alt || []).length) return [e.asig.trans, ...e.asig.alt];
+  let r = {}; try{ r = reglas(e) || {}; }catch(_){}
+  return r.modo === 'transportista' && (r.alt || []).length ? [r.trans, ...r.alt] : [];
+}
+const siguienteTrans = e => listaTrans(e).find(t => norm(t) !== norm(e.asig.trans) && !rechazadosDe(e).includes(norm(t))) || '';
 const puedeNoPuede = e => !!e.asig && e.asig.modo === 'transportista' && (e.estado === 'asignado' || (e.estado === 'transito' && !e.recogidoTrans && !(ultimo(e, 'transito') || {}).seguimiento)) && gestionaTrans(e);
 function bloqueNoPuede(e){
   const rc = (e.rechazos || []).map(r => `<div style="font-size:13px;color:var(--mute);margin-top:3px">${icon('alert')} ${esc(r.trans)} no pudo${r.motivo ? ' (' + esc(r.motivo) + ')' : ''} · ${esc(corto(r.ts))}${r.exp ? ` · <s>${esc(r.exp)}</s> anulada` : ''}</div>`).join('');
@@ -757,7 +764,7 @@ async function noPuede(e){
       (cur.rechazos = cur.rechazos || []).push(r);
       ['expedicion', 'orden', 'ordenEnviada', 'etiqueta', 'preparado', 'recogidoTrans'].forEach(k => delete cur[k]);
       cur.historial.forEach(h => { if(h.estado === 'transito' && !h.anulado){ h.anulado = true; h.nota = ((h.nota ? h.nota + ' · ' : '') + 'anulado: ' + t + ' no pudo'); } });
-      if(sig){ cur.asig = Object.assign({}, cur.asig, { trans:sig, auto:false, por, ts }); cur.estado = 'asignado';
+      if(sig){ const lista = listaTrans(cur); cur.asig = Object.assign({}, cur.asig, { trans:sig, auto:false, por, ts }, lista.length ? { alt:lista } : {}); cur.estado = 'asignado';
         cur.historial.push({ estado:'asignado', ts, por, lugar:sig, nota:`${t} no puede${motivo.trim() ? ' (' + motivo.trim() + ')' : ''}: pasado a ${sig}` }); }
       else { cur.asig = null; cur.estado = 'solicitado'; cur.motivo = `Ningún transportista de la regla ha podido (${[...new Set((cur.rechazos || []).map(x => x.trans))].join(', ')}): elige otro`;
         cur.historial.push({ estado:'solicitado', ts, por, nota:`${t} no puede${motivo.trim() ? ' (' + motivo.trim() + ')' : ''}: vuelve a Logística` }); }
