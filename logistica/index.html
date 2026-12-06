@@ -570,7 +570,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v81';
+const VERSION = 'v82';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -783,16 +783,16 @@ const diaDe = t => { const d = new Date(t); return d.getFullYear() + '-' + (d.ge
 /* Envíos que comparten la misma expedición de valija (se cargaron juntos) */
 const todosLoc = () => Store === Cloud ? Object.values(Cloud.cache || {}) : Object.values(Local.all());
 function grupoExp(e, lista){
-  if(!e || !e.expedicion || !e.asig || e.asig.modo !== 'valija') return [e];
-  const g = (lista || todosLoc()).filter(x => x && x.expedicion === e.expedicion && x.asig && x.asig.modo === 'valija');
+  if(!e || !e.expedicion) return [e];
+  const g = (lista || todosLoc()).filter(x => x && x.expedicion === e.expedicion);
   return g.some(x => x.id === e.id) ? g.sort((a, b) => String(a.id).localeCompare(String(b.id))) : [e, ...g];
 }
 /* Coste de un envío de valija, a partes iguales. Con la factura puesta (importe de la expedición), ese importe entre los envíos de la expedición;
    sin factura, estimado con la tarifa: por viaje, entre los envíos de ese día; por envío y bulto, lo suyo. lista: todos los envíos */
 function costeInfo(e, lista){
+  if(e.importeExp !== undefined && e.importeExp !== null && e.importeExp !== ''){ const n = grupoExp(e, lista).length || 1; return { v:(Number(e.importeExp) || 0) / n, real:true }; }
   const r = rutaEnvio(e); if(!r) return { v:0 };
   const t = (ultimo(e, 'transito') || {}).ts; if(!t) return { v:0 };
-  if(e.importeExp !== undefined && e.importeExp !== null && e.importeExp !== ''){ const n = grupoExp(e, lista).length || 1; return { v:(Number(e.importeExp) || 0) / n, real:true }; }
   if(!r.trans) return { v:0 };
   if(r.cobro === 'bulto') return { v:(Number(r.precioEnvio) || 0) + (Number(r.precioBulto) || 0) * (e.bultos || 1) };
   const pv = Number(r.precioViaje) || 0; if(!pv) return { v:0 };
@@ -2660,7 +2660,7 @@ async function vFacturacion(){
   else { const [y, n] = F_.mes.split('-').map(Number); d1 = new Date(y, n - 1, 1).getTime(); d2 = new Date(y, n, 1).getTime() - 1; titulo = nomMes(F_.mes); }
   const transDeE = e => e.asig ? (e.asig.modo === 'transportista' ? trE(e) : e.asig.modo === 'valija' ? 'Valija' + (valijaExt(e) ? ' · ' + rutaEnvio(e).trans : '') : e.asig.modo === 'interno' ? 'Reparto interno' : 'En mano') : 'Sin asignar';
   const enPeriodo = salidos.filter(e => { const t = tsSal(e); return t >= d1 && t <= d2 && (F_.todo || (porTrans(e) && e.asig && e.asig.modo === 'transportista') || valijaExt(e)); });
-  const CO = new Map(); salidos.forEach(e => { if(rutaEnvio(e)) CO.set(e.id, costeInfo(e, crudos)); });
+  const CO = new Map(); salidos.forEach(e => { if(rutaEnvio(e) || e.expedicion) CO.set(e.id, costeInfo(e, crudos)); });
   const coste = e => (CO.get(e.id) || {}).v || 0, esReal = e => !!(CO.get(e.id) || {}).real, feur = v => v.toLocaleString('es-ES', { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' €';
   const unidadesP = [...new Set(enPeriodo.map(e => e.unidad || 'Sin unidad'))].sort((a, b) => (a === 'Sin unidad') - (b === 'Sin unidad') || a.localeCompare(b, 'es'));
   const transP = [...new Set(enPeriodo.map(transDeE))].sort((a, b) => a.localeCompare(b, 'es'));
@@ -2701,19 +2701,27 @@ async function vFacturacion(){
       ${marca ? `<div class="btns" style="margin-top:10px"><button class="btn ${fact ? 'ghost' : ''} f-mark" data-u="${esc(u)}" ${u === 'Sin unidad' ? 'disabled' : ''}>${icon('check')} ${fact ? 'Quitar marca de facturado' : 'Marcar como facturado'}</button></div>` : ''}
     </div>`; }).join('');
   // Expediciones de valija del periodo: para poner el importe de la factura
-  const expG = {}; enPeriodo.filter(e => e.expedicion && rutaEnvio(e)).forEach(e => { (expG[e.expedicion] = expG[e.expedicion] || []).push(e); });
+  const expG = {}; enPeriodo.filter(e => e.expedicion).forEach(e => { (expG[e.expedicion] = expG[e.expedicion] || []).push(e); });
   const puedeFact = rol() === 'admin' || esLogGlobal();
-  const cardExp = Object.keys(expG).length ? `<details class="card more" style="padding:14px 18px" ${F_.tipo === 'mes' ? 'open' : ''}><summary style="font-size:16px">${icon('bag')} Facturas de la valija (${Object.keys(expG).length} expediciones)</summary>
-    <p class="muted" style="margin:10px 0">Pon el importe de cada expedición cuando llegue la factura: se reparte a partes iguales entre sus envíos. Mientras no lo pongas, se usa la tarifa de la ruta como estimado.</p>
-    ${Object.keys(expG).sort().map(x => { const g = grupoExp(expG[x][0], crudos), ci = costeInfo(g[0], crudos), real = !!ci.real, tot = real ? Number(g[0].importeExp) || 0 : g.reduce((n, e) => n + costeInfo(e, crudos).v, 0);
+  const cardExp = Object.keys(expG).length ? `<details class="card more" style="padding:14px 18px" ${F_.tipo === 'mes' ? 'open' : ''}><summary style="font-size:16px">${icon('tag')} Facturas por expedición (${Object.keys(expG).length}${(n => n ? ' · ' + n + ' sin importe' : '')(Object.keys(expG).filter(x => !costeInfo(expG[x][0], crudos).real).length)})</summary>
+    <p class="muted" style="margin:10px 0">Cuando llegue la factura de cualquier transportista, pon el importe en su nº de expedición: se carga a la unidad de negocio del envío (si la expedición lleva varios envíos, como la valija, se reparte a partes iguales). En la valija, mientras no lo pongas, se usa la tarifa de la ruta como estimado.</p>
+    ${Object.keys(expG).sort((a, b) => (trE(expG[a][0]) || '').localeCompare(trE(expG[b][0]) || '') || a.localeCompare(b)).map(x => { const g = grupoExp(expG[x][0], crudos), ci = costeInfo(g[0], crudos), real = !!ci.real, tot = real ? Number(g[0].importeExp) || 0 : g.reduce((n, e) => n + costeInfo(e, crudos).v, 0);
       return `<div class="vrow" style="border-top:1px solid var(--line);flex-wrap:wrap;gap:8px"><div style="flex:1;min-width:220px"><b style="font-family:ui-monospace,Menlo,monospace">${esc(x)}</b> <span class="tag">${esc(trE(g[0]))}</span>
-        <small>${corto(tsSal(g[0]))} · ${g.length} envío${g.length > 1 ? 's' : ''} (${esc([...new Set(g.map(e => e.unidad || 'Sin unidad'))].join(', '))}) · ${real ? '<b style="color:var(--c-entregado)">factura ' + feur(tot) + '</b>' : 'estimado ' + feur(tot)} · ${feur(tot / g.length)} cada uno</small></div>
+        <small>${corto(tsSal(g[0]))} · ${g.length} envío${g.length > 1 ? 's' : ''} (${esc([...new Set(g.map(e => e.unidad || 'Sin unidad'))].join(', '))}) · ${real ? '<b style="color:var(--c-entregado)">factura ' + feur(tot) + '</b>' : tot ? 'estimado ' + feur(tot) : '<span style="color:var(--c-transito)">sin importe</span>'}${g.length > 1 && tot ? ' · ' + feur(tot / g.length) + ' cada uno' : ''}</small></div>
         ${puedeFact ? `<input class="fx-imp" data-x="${esc(x)}" type="number" min="0" step="0.01" style="width:120px;padding:9px" placeholder="Importe €" value="${real ? esc(String(g[0].importeExp)) : ''}"><button class="btn ghost fx-ok" data-x="${esc(x)}" style="padding:9px 12px">${icon('check')} Guardar</button>` : ''}</div>`; }).join('')}
   </details>` : '';
+  // Transportistas que no pudieron (rechazos registrados con «no puede»)
+  const R = {}; todos.forEach(e => (e.rechazos || []).forEach(r => { if(r.ts < d1 || r.ts > d2) return; if(F_.unidad && !((e.unidad || 'Sin unidad') === F_.unidad || sociedadDe(e.unidad) === F_.unidad)) return; if(F_.soc && sociedadDe(e.unidad) !== F_.soc) return;
+    const o = R[r.trans] = R[r.trans] || { n:0, mot:{}, env:new Set() }; o.n++; o.env.add(e.id); const m = (r.motivo || 'Sin motivo').trim() || 'Sin motivo'; o.mot[m] = (o.mot[m] || 0) + 1; }));
+  const cardRech = Object.keys(R).length ? `<details class="card more" style="padding:14px 18px"><summary style="font-size:16px">${icon('alert')} Transportistas que no pudieron (${Object.values(R).reduce((n, o) => n + o.n, 0)})</summary>
+    <p class="muted" style="margin:10px 0">Veces que se pulsó «no puede» en el periodo y por qué. Sirve para hablar con ellos o para cambiar el orden de reserva en las reglas.</p>
+    <table class="rep"><thead><tr><th>Transportista</th><th>Veces</th><th>Motivos</th></tr></thead><tbody>
+    ${Object.keys(R).sort((a, b) => R[b].n - R[a].n).map(t => `<tr><td>${esc(t)}</td><td>${R[t].n}</td><td style="text-align:left">${Object.entries(R[t].mot).sort((a, b) => b[1] - a[1]).map(([m, n]) => esc(m) + (n > 1 ? ' ×' + n : '')).join(' · ')}</td></tr>`).join('')}
+    </tbody></table></details>` : '';
   const optU = ['', ...unidadesP.concat(F_.unidad && !unidadesP.includes(F_.unidad) ? [F_.unidad] : [])].map(u => `<option value="${esc(u)}" ${u === F_.unidad ? 'selected' : ''}>${u ? esc(u) : 'Todas (grupo)'}</option>`).join('');
   const optT = ['', ...transP.concat(F_.trans && !transP.includes(F_.trans) ? [F_.trans] : [])].map(t => `<option value="${esc(t)}" ${t === F_.trans ? 'selected' : ''}>${t ? esc(t) : 'Todos'}</option>`).join('');
   $('#app').innerHTML = `<a class="back" href="#/inicio">${icon('back')} Inicio</a>
-    <div class="h1">Facturación e informes</div><p class="sub">Envíos que han salido o se han recogido en el periodo, por unidad de negocio, transportista y pedido. Con el nº de expedición y de seguimiento se cruza con la factura del transportista. La valija externa sale con su coste según la tarifa de la ruta.</p>
+    <div class="h1">Facturación e informes</div><p class="sub">Envíos que han salido o se han recogido en el periodo, por unidad de negocio, transportista y pedido. Con el nº de expedición y de seguimiento se cruza con la factura del transportista. Pon el importe de cada factura en su expedición y el coste se carga a cada unidad; la valija externa, mientras tanto, sale con su coste estimado.</p>
     <div class="card"><div class="f">
       <div class="s2"><label class="l">Periodo</label><select id="fp"><option value="mes" ${F_.tipo === 'mes' ? 'selected' : ''}>Un mes</option><option value="anio" ${F_.tipo === 'anio' ? 'selected' : ''}>Un año</option><option value="rango" ${F_.tipo === 'rango' ? 'selected' : ''}>Entre fechas</option></select></div>
       ${F_.tipo === 'mes' ? `<div class="s2"><label class="l">Mes</label><select id="fm">${(meses.length ? meses : [F_.mes]).map(m => `<option value="${m}" ${m === F_.mes ? 'selected' : ''}>${esc(nomMes(m))}</option>`).join('')}</select></div>`
@@ -2729,7 +2737,7 @@ async function vFacturacion(){
       <div class="stat" style="--c:var(--pri);cursor:default"><b>${nf(S.n)}</b><span>Envíos</span></div>
       <div class="stat" style="--c:var(--c-asignado);cursor:default"><b>${nf(S.b)}</b><span>Bultos</span></div>
       <div class="stat" style="--c:var(--c-transito);cursor:default"><b>${S.kg ? nf(S.kg) : '—'}</b><span>Kg</span></div>
-      ${hayEur ? `<div class="stat" style="--c:var(--c-recibido);cursor:default"><b>${feur(S.eur)}</b><span>Coste valija${l.some(e => coste(e) && !esReal(e)) ? ' (con estimados)' : ''}</span></div>` : ''}
+      ${hayEur ? `<div class="stat" style="--c:var(--c-recibido);cursor:default"><b>${feur(S.eur)}</b><span>Coste transporte${l.some(e => coste(e) && !esReal(e)) ? ' (con estimados)' : ''}</span></div>` : ''}
       <div class="stat" style="--c:${sinPed ? 'var(--urg)' : 'var(--c-entregado)'};cursor:default"><b>${sinPed}</b><span>Sin pedido</span></div>
     </div>
     <p class="muted" style="margin:-4px 0 12px">${esc(titulo.charAt(0).toUpperCase() + titulo.slice(1))}${F_.soc ? ' · ' + esc(F_.soc) : ''}${F_.unidad ? ' · ' + esc(F_.unidad) : F_.soc ? '' : ' · todo el grupo'}${F_.trans ? ' · ' + esc(F_.trans) : ''}</p>
@@ -2737,6 +2745,7 @@ async function vFacturacion(){
     ${cruce}${mesAMes}
     <div class="btns" style="margin-bottom:14px"><button class="btn sec" id="f-csv">${icon('download')} Excel: detalle de envíos</button><button class="btn ghost" id="f-csv2">${icon('download')} Excel: resumen</button></div>
     ${cardExp}
+    ${cardRech}
     ${marca ? '' : '<p class="muted" style="margin:0 0 10px">Para marcar como facturado, elige «Un mes».</p>'}
     <details class="card more" ${F_.tipo === 'mes' ? 'open' : ''} style="padding:14px 18px"><summary style="font-size:16px">Detalle por unidad y pedido (${l.length})</summary><div style="margin-top:12px">${detalle}</div></details>`}`;
   const re = () => vFacturacion();
@@ -2755,7 +2764,7 @@ async function vFacturacion(){
   };
   const sufijo = (F_.soc ? F_.soc.replace(/[^\w-]+/g, '') + '-' : '') + (F_.tipo === 'mes' ? F_.mes : F_.tipo === 'anio' ? F_.anio : (F_.desde || 'inicio') + '_' + (F_.hasta || 'hoy')) + (F_.unidad ? '-' + F_.unidad.replace(/[^\w-]+/g, '') : '') + (F_.trans ? '-' + F_.trans.replace(/[^\w-]+/g, '') : '');
   if($('#f-csv')) $('#f-csv').onclick = () => {
-    const cols = ['Mes','Sociedad','Unidad de negocio','Pedido / asunto','Nº expedición','ID','Fecha salida','Transporte','Nº seguimiento','Origen','Destino','Destino dirección','Bultos','Peso kg','Coste valija €','Facturado'];
+    const cols = ['Mes','Sociedad','Unidad de negocio','Pedido / asunto','Nº expedición','ID','Fecha salida','Transporte','Nº seguimiento','Origen','Destino','Destino dirección','Bultos','Peso kg','Coste €','Facturado'];
     const rows = l.slice().sort((a, b) => String(a.unidad).localeCompare(String(b.unidad), 'es') || String(a.pedido).localeCompare(String(b.pedido)) || tsSal(a) - tsSal(b))
       .map(e => { const t = ultimo(e, 'transito'); return [ym(t.ts), sociedadDe(e.unidad) || '', e.unidad || '', e.pedido || '', e.expedicion || '', e.id, fmt(t.ts), textoAsig(e), t.seguimiento || '', donde(e.origen), donde(e.destino), porTrans(e) ? (esExt(e) ? dirExt(e.destino) : dirExt(e.origen)) : '', e.bultos, e.peso ? String(e.peso).replace('.', ',') : '', coste(e) ? coste(e).toFixed(2).replace('.', ',') : '', e.facturado || '']; });
     bajaCSV(cols, rows, 'facturacion-' + sufijo + '.csv');
@@ -2764,7 +2773,7 @@ async function vFacturacion(){
     const filas = {};
     l.forEach(e => { const k = [ym(tsSal(e)), e.unidad || 'Sin unidad', transDeE(e)].join('|'); (filas[k] = filas[k] || []).push(e); });
     const rows = Object.keys(filas).sort().map(k => { const [m, u, t] = k.split('|'), s = suma(filas[k]); return [m, sociedadDe(u) || '', u, t, s.n, s.b, s.kg ? String(Math.round(s.kg * 10) / 10).replace('.', ',') : '', s.eur ? s.eur.toFixed(2).replace('.', ',') : '']; });
-    bajaCSV(['Mes','Sociedad','Unidad de negocio','Transportista','Envíos','Bultos','Peso kg','Coste valija €'], rows, 'resumen-' + sufijo + '.csv');
+    bajaCSV(['Mes','Sociedad','Unidad de negocio','Transportista','Envíos','Bultos','Peso kg','Coste €'], rows, 'resumen-' + sufijo + '.csv');
   };
   document.querySelectorAll('.fx-ok').forEach(b => b.onclick = async () => {
     const x = b.dataset.x, inp = document.querySelector(`.fx-imp[data-x="${CSS.escape(x)}"]`), v = inp.value.trim(), imp = v === '' ? null : Math.round(Number(v.replace(',', '.')) * 100) / 100;
