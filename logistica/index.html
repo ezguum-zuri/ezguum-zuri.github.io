@@ -41,6 +41,15 @@ button{font:inherit;color:inherit}
 .brand{font-weight:700;font-size:17px;letter-spacing:-.01em;line-height:1.1}
 .brand small{display:block;font-weight:500;font-size:12px;color:var(--mute)}
 .tr{margin-left:auto;display:flex;gap:6px;align-items:center}
+.rol.adm{background:#b91c1c;display:inline-flex;align-items:center;gap:5px}.rol.adm svg.i{width:14px;height:14px}
+#adm-bar{position:sticky;top:0;z-index:30;background:#fef2f2;border-bottom:2px solid #dc2626}
+#adm-bar .adm-in{max-width:980px;margin:0 auto;padding:9px 16px;display:flex;align-items:center;gap:12px;color:#7f1d1d}
+#adm-bar .adm-in>svg.i{width:22px;height:22px;color:#dc2626;flex:none}
+#adm-bar .adm-in>div{flex:1;min-width:0;line-height:1.25}#adm-bar b{font-size:14.5px}#adm-bar small{display:block;font-size:12.5px;color:#991b1b}
+#adm-bar .adm-salir{flex:none;background:#dc2626;color:#fff;border:0;border-radius:11px;padding:10px 16px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(220,38,38,.3)}
+#adm-bar .adm-salir:hover{background:#b91c1c}
+@media(max-width:620px){#adm-bar small{display:none}#adm-bar .adm-l{display:none}#adm-bar .adm-salir{padding:9px 12px;font-size:13px}}
+.adm-btn-salir{width:100%;background:#dc2626 !important;border-color:#dc2626 !important;color:#fff !important;font-size:16px;padding:14px;box-shadow:0 4px 14px rgba(220,38,38,.25)}
 .rol{font-size:12px;font-weight:700;padding:6px 12px;border-radius:14px;background:var(--ink);color:#fff;max-width:min(52vw,340px);line-height:1.2;text-align:center}
 .rol small{display:block;font-weight:500;font-size:11px;opacity:.75}
 .rol,.rol small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -524,6 +533,7 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
   <div class="tr"><span id="rol" class="rol"></span><a id="conn" class="conn" href="#/ajustes"></a><button id="recargar" class="rf-btn" title="Actualizar" aria-label="Actualizar"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button></div>
 </div></div>
 <nav class="nav" id="nav"></nav>
+<div id="adm-bar" hidden></div>
 <main id="app"></main>
 <div id="toast"></div>
 <div id="etiqueta-print"></div>
@@ -558,7 +568,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v77';
+const VERSION = 'v78';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1018,8 +1028,14 @@ function pintaModo(){
   else if(Store === Cloud){ c.className = 'conn cloud'; c.textContent = 'Conectado'; c.title = 'Los envíos se comparten entre todos los dispositivos'; }
   else { c.className = 'conn local'; c.textContent = 'Solo este equipo'; c.title = 'Los envíos solo se guardan en este dispositivo. Conecta Firebase en Ajustes.'; }
   const r = rol(), rc = $('#rol'), nom = (LS.get('log_rol', {}) || {}).nombre;
-  rc.innerHTML = hayPin() ? (r === 'admin' ? 'Admin' : r === 'almacen' ? esc(miPuesto()) + (nom ? `<small>${esc(nom)}</small>` : '') : '') : '';
+  rc.innerHTML = hayPin() ? (r === 'admin' ? icon('lock') + ' Administrador' : r === 'almacen' ? esc(miPuesto()) + (nom ? `<small>${esc(nom)}</small>` : '') : '') : '';
   document.body.classList.toggle('con-rol', !!rc.innerHTML);
+  rc.classList.toggle('adm', hayPin() && r === 'admin');
+  { const ab = $('#adm-bar'), on = hayPin() && r === 'admin';
+    ab.hidden = !on; document.body.classList.toggle('modo-adm', on);
+    if(on && !ab.innerHTML) ab.innerHTML = `<div class="adm-in">${icon('lock')}<div><b>Modo administrador activo</b><small>Puedes cambiar toda la configuración. Sal al terminar, sobre todo si el ordenador es compartido.</small></div><button type="button" class="adm-salir">Salir<span class="adm-l"> del modo administrador</span></button></div>`;
+    if(on) ab.querySelector('.adm-salir').onclick = () => { if(confirm('¿Salir del modo administrador?')){ LS.set('log_rol', {}); toast('Has salido del modo administrador'); pintaModo(); route(); } };
+    if(!on) ab.innerHTML = ''; }
   rc.title = r === 'almacen' ? [nom, miPuesto()].filter(Boolean).join(' · ') : '';
   $('#h-emp').textContent = cfg.empresa || 'Logística';
   document.title = cfg.empresa && cfg.empresa !== 'Logística' ? cfg.empresa + ' · Logística' : 'Logística';
@@ -2833,7 +2849,7 @@ function vAjustes(){
         </div>
       </div>
       ${hayPinAdmin() ? `<div class="card"><div class="card-t">${icon('lock')} Administrador</div>
-        <div class="row-in">${inPin('ad-pin', 'PIN de administrador')}<button class="btn ghost" id="ac-adm">Entrar</button></div></div>` : ''}`;
+        <div class="row-in">${inPin('ad-pin', 'PIN de administrador')}<button class="btn" id="ac-adm">Entrar</button></div></div>` : ''}`;
     else if(r === 'almacen') acceso = `
       <div class="card"><div class="card-t">${icon('lock')} ${miPuesto() === LOGI ? 'Modo Logística' : esLogU() ? 'Logística de ' + esc(miUnidad()) : 'Modo almacén'}</div>
         <p class="muted" style="margin:-6px 0 12px">${sesion.nombre ? `Has entrado como <b style="color:var(--ink)">${esc(sesion.nombre)}</b>. ` : ''}Estás en el puesto <b style="color:var(--ink)">${esc(miPuesto())}</b>. ${miPuesto() === LOGI ? 'Asignas el transporte de los envíos, confirmas las entregas fuera de la empresa y llevas las rutas de valija y las reglas.' : 'Registras la salida de lo que sale de aquí, y el recibí y la entrega de lo que llega aquí.'}</p>
@@ -2854,8 +2870,9 @@ function vAjustes(){
       </div>` : ''}`;
     else acceso = `
       <div class="card"><div class="card-t">${icon('lock')} Administrador</div>
-        <p class="muted" style="margin:-6px 0 12px">Puedes hacer cualquier paso desde cualquier sitio y configurar la app.</p>
-        <button class="btn ghost" id="ac-not" type="button">${icon('alert')} Avisos del navegador</button><button class="btn ghost" id="ac-salir">Salir del modo administrador</button></div>`;
+        <p class="muted" style="margin:-6px 0 12px">Estás en modo administrador: puedes hacer cualquier paso desde cualquier sitio y configurar la app. Cuando termines, sal para que nadie cambie nada sin querer.</p>
+        <button class="btn adm-btn-salir" id="ac-salir" type="button">${icon('lock')} Salir del modo administrador</button>
+        <button class="btn ghost" id="ac-not" type="button" style="margin-top:8px">${icon('alert')} Avisos del navegador</button></div>`;
   }
   const cardPersonas = adm && nube ? `
   <div class="card"><div class="card-t">${icon('lock')} Seguridad</div>
