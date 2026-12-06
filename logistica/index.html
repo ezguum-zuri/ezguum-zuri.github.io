@@ -570,7 +570,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v82';
+const VERSION = 'v83';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -800,6 +800,21 @@ function costeInfo(e, lista){
   return { v:pv / n };
 }
 const costeValija = (e, lista) => costeInfo(e, lista).v;
+/* Importar factura: lee CSV o filas pegadas de Excel */
+function leeTabla(txt){
+  txt = String(txt || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim(); if(!txt) return [];
+  const l0 = txt.split('\n')[0], cnt = c => (l0.match(new RegExp(c === '\t' ? '\t' : '\\' + c, 'g')) || []).length;
+  const sep = ['\t', ';', ','].sort((a, b) => cnt(b) - cnt(a))[0];
+  const filas = []; let f = [], c = '', q = false;
+  for(let i = 0; i < txt.length; i++){ const ch = txt[i];
+    if(q){ if(ch === '"'){ if(txt[i + 1] === '"'){ c += '"'; i++; } else q = false; } else c += ch; }
+    else if(ch === '"') q = true; else if(ch === sep){ f.push(c.trim()); c = ''; } else if(ch === '\n'){ f.push(c.trim()); filas.push(f); f = []; c = ''; } else c += ch; }
+  f.push(c.trim()); filas.push(f);
+  return filas.filter(r => r.some(x => x !== ''));
+}
+const numES = v => { let t = String(v || '').replace(/[€\s]/g, ''); if(!t || !/\d/.test(t)) return NaN;
+  if(/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.'); else t = t.replace(/,/g, ''); const n = Number(t); return isFinite(n) ? n : NaN; };
+const claveRef = v => String(v || '').toUpperCase().replace(/[\s.\-_/]/g, '');
 /* Expedición de valija abierta hoy para la misma ruta y el mismo edificio de salida (aún sin orden mandada ni recogida):
    un envío que se carga después, aunque sea desde su ficha, se une a ella en vez de crear otra */
 const mismoEdif = (a, b) => !!a && !!b && norm(donde(a)) === norm(donde(b));
@@ -2745,6 +2760,12 @@ async function vFacturacion(){
     ${cruce}${mesAMes}
     <div class="btns" style="margin-bottom:14px"><button class="btn sec" id="f-csv">${icon('download')} Excel: detalle de envíos</button><button class="btn ghost" id="f-csv2">${icon('download')} Excel: resumen</button></div>
     ${cardExp}
+    ${puedeFact ? `<details class="card more" style="padding:14px 18px" id="if-card"><summary style="font-size:16px">${icon('download')} Importar factura de un transportista</summary>
+      <p class="muted" style="margin:10px 0">Sube el CSV del detalle de envíos que manda el transportista (MRW, DHL…) o abre su Excel, copia las filas <b>con la fila de títulos</b> y pégalas aquí. La app busca cada envío por su nº de expedición, de seguimiento o de pedido y pone el importe en su expedición.</p>
+      <input type="file" id="if-file" accept=".csv,.txt,text/csv,text/plain" style="margin-bottom:8px">
+      <textarea id="if-txt" style="min-height:90px" placeholder="…o pega aquí las filas del Excel"></textarea>
+      <button type="button" class="btn ghost" id="if-leer" style="margin-top:8px">${icon('search')} Leer factura</button>
+      <div id="if-res"></div></details>` : ''}
     ${cardRech}
     ${marca ? '' : '<p class="muted" style="margin:0 0 10px">Para marcar como facturado, elige «Un mes».</p>'}
     <details class="card more" ${F_.tipo === 'mes' ? 'open' : ''} style="padding:14px 18px"><summary style="font-size:16px">Detalle por unidad y pedido (${l.length})</summary><div style="margin-top:12px">${detalle}</div></details>`}`;
@@ -2775,6 +2796,45 @@ async function vFacturacion(){
     const rows = Object.keys(filas).sort().map(k => { const [m, u, t] = k.split('|'), s = suma(filas[k]); return [m, sociedadDe(u) || '', u, t, s.n, s.b, s.kg ? String(Math.round(s.kg * 10) / 10).replace('.', ',') : '', s.eur ? s.eur.toFixed(2).replace('.', ',') : '']; });
     bajaCSV(['Mes','Sociedad','Unidad de negocio','Transportista','Envíos','Bultos','Peso kg','Coste €'], rows, 'resumen-' + sufijo + '.csv');
   };
+  if($('#if-card')){
+    $('#if-file').onchange = ev => { const f = ev.target.files[0]; if(!f) return; const rd = new FileReader(); rd.onload = () => { let t = rd.result; if(/Ã[\x80-\xBF]/.test(t) === false && /\uFFFD/.test(t)){ const r2 = new FileReader(); r2.onload = () => { $('#if-txt').value = r2.result; $('#if-leer').click(); }; r2.readAsText(f, 'windows-1252'); return; } $('#if-txt').value = t; $('#if-leer').click(); }; rd.readAsText(f, 'utf-8'); };
+    // índice: nº de expedición, seguimiento, pedido o código LOG → expedición
+    const IX = new Map(), ANU = new Map();
+    crudos.forEach(e => { const seg = (ultimo(e, 'transito') || {}).seguimiento; if(e.expedicion) [e.expedicion, seg, e.pedido, e.id].forEach(k => { const c = claveRef(k); if(c && c.length >= 4 && !IX.has(c)) IX.set(c, e.expedicion); });
+      (e.expAnuladas || []).forEach(a => ANU.set(claveRef(a.exp), a.trans + ' no lo hizo (' + e.id + ')')); });
+    $('#if-leer').onclick = () => {
+      const T = leeTabla($('#if-txt').value); if(T.length < 2){ $('#if-res').innerHTML = '<p class="muted" style="margin-top:10px">No hay filas que leer: hace falta la fila de títulos y al menos un envío.</p>'; return; }
+      const cab = T[0], filas = T.slice(1), nc = cab.length;
+      const esNum = j => filas.filter(r => !isNaN(numES(r[j]))).length >= Math.max(1, filas.length * .6);
+      const okRef = j => filas.some(r => IX.has(claveRef(r[j])) || ANU.has(claveRef(r[j])));
+      const refs = [...Array(nc).keys()].filter(j => okRef(j)), guessId = refs[0] ?? [...Array(nc).keys()].find(j => /exped|seguim|albar|track|env[ií]o|ref/i.test(cab[j])) ?? 0;
+      const imps = [...Array(nc).keys()].filter(j => esNum(j) && /porte|comb|otro|import|total|neto|cargo|suplem|seguro|precio|€/i.test(cab[j]) && !/iva|peso|kg|bult|blt|cp|unid/i.test(cab[j]));
+      const total = imps.find(j => /total|import/i.test(cab[j])), defI = total !== undefined ? [total] : imps;
+      $('#if-res').innerHTML = `<div style="margin-top:12px;padding:12px;border:1.5px solid var(--edge);border-radius:12px">
+        <label class="cl">Columnas donde buscar el envío</label>
+        <div class="emp-eds" id="if-ids">${cab.map((h, j) => `<label><input type="checkbox" value="${j}" ${refs.includes(j) || (!refs.length && j === guessId) ? 'checked' : ''}> ${esc(h || 'Columna ' + (j + 1))}</label>`).join('')}</div>
+        <label class="cl" style="margin-top:10px">Columnas que suman el importe <i>(sin IVA)</i></label>
+        <div class="emp-eds" id="if-imp">${cab.map((h, j) => esNum(j) ? `<label><input type="checkbox" value="${j}" ${defI.includes(j) ? 'checked' : ''}> ${esc(h || 'Columna ' + (j + 1))}</label>` : '').join('')}</div>
+        <div id="if-prev" style="margin-top:12px"></div></div>`;
+      const calc = () => {
+        const ids = [...document.querySelectorAll('#if-ids input:checked')].map(i => +i.value), im = [...document.querySelectorAll('#if-imp input:checked')].map(i => +i.value);
+        const por = {}, sin = [], anu = []; let tot = 0;
+        filas.forEach(r => { const imp = im.reduce((n, j) => n + (isNaN(numES(r[j])) ? 0 : numES(r[j])), 0); tot += imp;
+          let x = '', a = ''; for(const j of ids){ const c = claveRef(r[j]); if(IX.has(c)){ x = IX.get(c); break; } if(ANU.has(c)) a = ANU.get(c) + ' · ' + r[j]; }
+          if(x) (por[x] = por[x] || { imp:0, n:0 }), por[x].imp += imp, por[x].n++; else if(a) anu.push([a, imp]); else sin.push([ids.map(j => r[j]).filter(Boolean).join(' / ') || r.join(' '), imp]); });
+        const ks = Object.keys(por), sumOk = ks.reduce((n, k) => n + por[k].imp, 0);
+        $('#if-prev').innerHTML = `<p style="margin:0 0 8px"><b>${ks.length}</b> ${ks.length === 1 ? 'expedición' : 'expediciones'} encontrada${ks.length === 1 ? '' : 's'} · ${feur(sumOk)} de ${feur(tot)}</p>
+          ${ks.length ? `<table class="rep"><thead><tr><th>Expedición</th><th>Transportista</th><th>Unidad</th><th>Importe</th></tr></thead><tbody>${ks.map(k => { const e0 = crudos.find(e => e.expedicion === k) || {}; return `<tr><td style="font-family:ui-monospace,Menlo,monospace">${esc(k)}</td><td>${esc(trE(e0))}</td><td>${esc([...new Set(grupoExp(e0, crudos).map(e => e.unidad || 'Sin unidad'))].join(', '))}</td><td>${feur(por[k].imp)}${costeInfo(e0, crudos).real ? ' <i>(sustituye ' + feur(Number(e0.importeExp) || 0) + ')</i>' : ''}</td></tr>`; }).join('')}</tbody></table>` : ''}
+          ${anu.length ? `<div class="warn" style="margin-top:10px">${icon('alert')}<div><b>Facturan expediciones anuladas</b> (el transportista no hizo el envío): ${anu.map(([t, v]) => esc(t) + ' · ' + feur(v)).join('; ')}. Reclámalas.</div></div>` : ''}
+          ${sin.length ? `<div class="warn" style="margin-top:10px;background:#fff7ed">${icon('alert')}<div><b>No encontradas en la app (${sin.length})</b>: ${sin.slice(0, 12).map(([t, v]) => esc(t) + ' · ' + feur(v)).join('; ')}${sin.length > 12 ? '…' : ''}. Pueden ser envíos de fuera del periodo cargado, hechos sin la app o con otra referencia.</div></div>` : ''}
+          ${ks.length ? `<button type="button" class="btn" id="if-ok" style="width:100%;margin-top:10px">${icon('check')} Poner estos importes en ${ks.length} ${ks.length === 1 ? 'expedición' : 'expediciones'}</button>` : ''}`;
+        if($('#if-ok')) $('#if-ok').onclick = async () => { $('#if-ok').disabled = true; let n = 0;
+          for(const k of ks){ const e0 = crudos.find(e => e.expedicion === k); for(const e of grupoExp(e0, crudos)){ try{ await Store.update(e.id, cur => { cur.importeExp = Math.round(por[k].imp * 100) / 100; cur.actualizado = Date.now(); return cur; }); n++; }catch(_){} } }
+          toast(`Importes puestos en ${ks.length} ${ks.length === 1 ? 'expedición' : 'expediciones'}`); re(); };
+      };
+      document.querySelectorAll('#if-ids input, #if-imp input').forEach(i => i.onchange = calc); calc();
+    };
+  }
   document.querySelectorAll('.fx-ok').forEach(b => b.onclick = async () => {
     const x = b.dataset.x, inp = document.querySelector(`.fx-imp[data-x="${CSS.escape(x)}"]`), v = inp.value.trim(), imp = v === '' ? null : Math.round(Number(v.replace(',', '.')) * 100) / 100;
     if(v !== '' && !(imp >= 0)){ toast('Importe no válido'); return; }
