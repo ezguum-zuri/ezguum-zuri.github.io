@@ -558,7 +558,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v76';
+const VERSION = 'v77';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1967,8 +1967,9 @@ function camposDir(o){
 }
 /* ===== Orden de transporte (transportistas sin web) ===== */
 function bloqueOrden(e){
-  if(!esOrden(e) || !esAlmacen() || e.estado === 'entregado') return '';
-  const T = esc(trE(e)), t = transDe(trE(e)) || {}, o = e.orden || {}, env = e.ordenEnviada, puede = gestionaTrans(e);
+  const Gv = e.asig && e.asig.modo === 'valija' && e.expedicion ? grupoExp(e) : [e];
+  if(!esOrden(e) || !esAlmacen() || !Gv.some(x => x.estado !== 'entregado')) return '';
+  const T = esc(trE(e)), t = transDe(trE(e)) || {}, o = e.orden || {}, env = e.ordenEnviada, puede = gestionaTrans(e) || (Gv.length > 1 && rol() === 'almacen' && Gv.some(x => enPuesto(x.origen, miPuesto())));
   if(!e.expedicion) return `<div class="modo orden-box" style="display:block;font-size:14px"><b>Orden de transporte</b><div class="muted" style="margin-top:2px">${T} no tiene web: al confirmar la expedición se genera el nº y aquí podrás sacar la orden en PDF y mandársela.</div></div>`;
   let h = `<div class="modo orden-box" style="display:block"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:14px;font-weight:700">${icon('mail')} Orden de transporte para ${T}</span>${env ? `<span class="badge" style="--c:var(--c-entregado)">Enviada</span>` : ''}</div>`;
   if(puede) h += `<div class="grid2" style="margin-top:10px">
@@ -2045,7 +2046,8 @@ function ordenPDF(e){
   fila('Carga en origen', c.cargaO && c.cargaO !== 'No lo sé' ? c.cargaO : '');
   fila('Descarga en destino', c.cargaD && c.cargaD !== 'No lo sé' ? c.cargaD : '');
   fila('Proyecto / OF', e.trazabilidad || '');
-  { const so = datosSoc(sociedadDe(e.unidad)); if(so) fila('Facturar a', socTxt(so), true); }
+  { const ss = [...new Set(G.map(x => sociedadDe(x.unidad)).filter(Boolean))].map(datosSoc).filter(Boolean);
+    if(ss.length > 1) fila('Facturar a', 'Una sola factura por expedición a ' + socTxt(datosSoc(sociedadDe(e.unidad)) || ss[0]) + ' (se reparte internamente)', true); else if(ss[0]) fila('Facturar a', socTxt(ss[0]), true); }
   fila('Observaciones', [c.notas, o.notas].filter(Boolean).join(' · '));
   y += 7; if(y > 245){ d.addPage(); y = 20; }
   d.setFont('helvetica', 'bold'); d.setFontSize(10);
