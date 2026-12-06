@@ -459,6 +459,7 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 #tr-list .ed-plg>summary svg.i{color:var(--pri)}
 .ed-plg.ed-log{margin-top:14px}
 .emp-g{grid-template-columns:1fr 1.6fr 1fr}
+.np-row{display:flex;gap:8px}.np-row select{flex:1;min-width:0}.np-row .btn{flex:none}
 .rg-alts{grid-template-columns:1fr 1fr 1fr !important;margin-top:8px}@media(max-width:700px){.rg-alts{grid-template-columns:1fr !important}}
 #ru-list .ruta-row{display:block;border:1.5px solid var(--edge);border-radius:14px;padding:0;margin:0 0 10px}
 #ru-list .ruta-row>*{min-width:0}
@@ -569,7 +570,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v80';
+const VERSION = 'v81';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -742,20 +743,23 @@ function listaTrans(e){
   let r = {}; try{ r = reglas(e) || {}; }catch(_){}
   return r.modo === 'transportista' && (r.alt || []).length ? [r.trans, ...r.alt] : [];
 }
+const _np = 1;
 const siguienteTrans = e => listaTrans(e).find(t => norm(t) !== norm(e.asig.trans) && !rechazadosDe(e).includes(norm(t))) || '';
 const puedeNoPuede = e => !!e.asig && e.asig.modo === 'transportista' && (e.estado === 'asignado' || (e.estado === 'transito' && !e.recogidoTrans && !(ultimo(e, 'transito') || {}).seguimiento)) && gestionaTrans(e);
 function bloqueNoPuede(e){
   const rc = (e.rechazos || []).map(r => `<div style="font-size:13px;color:var(--mute);margin-top:3px">${icon('alert')} ${esc(r.trans)} no pudo${r.motivo ? ' (' + esc(r.motivo) + ')' : ''} · ${esc(corto(r.ts))}${r.exp ? ` · <s>${esc(r.exp)}</s> anulada` : ''}</div>`).join('');
   if(!puedeNoPuede(e)) return rc ? `<div class="modo" style="display:block;background:#f8fafc">${rc}</div>` : '';
-  const sig = siguienteTrans(e);
+  const sig = siguienteTrans(e), otros = (cfg.transportistas || []).map(t => t.nombre).filter(n => norm(n) !== norm(e.asig.trans) && !rechazadosDe(e).includes(norm(n)));
   return `<div class="modo nopuede" style="display:block;background:#f8fafc">${rc}
-    <button type="button" class="btn ghost" id="np-btn" style="width:100%;margin-top:${rc ? 8 : 0}px">${icon('truck')} ${esc(e.asig.trans)} no puede · pasar a ${sig ? esc(sig) : 'Logística para que elija otro'}</button>
-    ${e.expedicion ? `<div class="muted" style="font-size:12.5px;margin-top:6px">El nº ${esc(e.expedicion)} quedará anulado (por si ${esc(e.asig.trans)} lo factura) y ${sig ? esc(sig) : 'el nuevo transportista'} tendrá uno nuevo.</div>` : ''}</div>`;
+    <div style="font-weight:700;margin:${rc ? 8 : 0}px 0 6px">¿${esc(e.asig.trans)} no puede hacerlo?</div>
+    <div class="np-row"><select id="np-sel">${sig ? `<option value="${esc(sig)}">${esc(sig)} (siguiente de la regla)</option>` : ''}${otros.filter(n => n !== sig).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}<option value="">Que lo decida Logística</option></select>
+    <button type="button" class="btn ghost" id="np-btn">${icon('truck')} Pasar</button></div>
+    ${e.expedicion ? `<div class="muted" style="font-size:12.5px;margin-top:6px">El nº ${esc(e.expedicion)} quedará anulado (por si ${esc(e.asig.trans)} lo factura) y el nuevo transportista tendrá uno nuevo.</div>` : ''}</div>`;
 }
-async function noPuede(e){
-  const t = e.asig.trans, sig = siguienteTrans(e);
+async function noPuede(e, elegido){
+  const t = e.asig.trans, sig = elegido === undefined ? siguienteTrans(e) : elegido;
   const motivo = prompt(`¿Por qué no puede ${t}? (p. ej.: a tope de trabajo, no llega a tiempo, no hace esa zona)`, 'A tope de trabajo'); if(motivo === null) return;
-  if(!confirm(sig ? `Pasar el envío de ${t} a ${sig}?` : `No hay más transportistas en la regla: el envío vuelve a Logística para que elija otro. ¿Seguir?`)) return;
+  if(!confirm(sig ? `¿Pasar el envío de ${t} a ${sig}?` : `El envío vuelve a Logística para que elija otro transportista. ¿Seguir?`)) return;
   const ts = Date.now(), por = porQuien();
   try{
     await Store.update(e.id, cur => {
@@ -766,7 +770,7 @@ async function noPuede(e){
       cur.historial.forEach(h => { if(h.estado === 'transito' && !h.anulado){ h.anulado = true; h.nota = ((h.nota ? h.nota + ' · ' : '') + 'anulado: ' + t + ' no pudo'); } });
       if(sig){ const lista = listaTrans(cur); cur.asig = Object.assign({}, cur.asig, { trans:sig, auto:false, por, ts }, lista.length ? { alt:lista } : {}); cur.estado = 'asignado';
         cur.historial.push({ estado:'asignado', ts, por, lugar:sig, nota:`${t} no puede${motivo.trim() ? ' (' + motivo.trim() + ')' : ''}: pasado a ${sig}` }); }
-      else { cur.asig = null; cur.estado = 'solicitado'; cur.motivo = `Ningún transportista de la regla ha podido (${[...new Set((cur.rechazos || []).map(x => x.trans))].join(', ')}): elige otro`;
+      else { cur.asig = null; cur.estado = 'solicitado'; cur.motivo = `No han podido: ${[...new Set((cur.rechazos || []).map(x => x.trans))].join(', ')}. Elige otro transportista`;
         cur.historial.push({ estado:'solicitado', ts, por, nota:`${t} no puede${motivo.trim() ? ' (' + motivo.trim() + ')' : ''}: vuelve a Logística` }); }
       cur.actualizado = ts; return cur; });
     toast(sig ? `Pasado a ${sig}` : 'Vuelve a Logística para que elija otro transportista'); vFicha(e.id);
@@ -2417,7 +2421,7 @@ async function vFicha(id, nuevo){
   document.querySelectorAll('[data-cpv]').forEach(b => b.onclick = async () => { const v = b.dataset.cpv;
     try{ await navigator.clipboard.writeText(v); document.querySelectorAll('.cpf button.ok').forEach(x => x.classList.remove('ok')); b.classList.add('ok'); toast('Copiado: ' + v); }catch(_){ prompt('Copia:', v); } });
   document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { const t = $('#' + b.dataset.copy).textContent; try{ await navigator.clipboard.writeText(t); toast('Dirección copiada'); }catch(_){ prompt('Copia la dirección:', t.replace(/\n/g, ', ')); } });
-  bindEtiqueta(e); bindOrden(e); bindGestion(e); if($('#np-btn')) $('#np-btn').onclick = () => noPuede(e);
+  bindEtiqueta(e); bindOrden(e); bindGestion(e); if($('#np-btn')) $('#np-btn').onclick = () => noPuede(e, $('#np-sel').value);
   if($('#b-exp')) $('#b-exp').onclick = async () => { try{ await navigator.clipboard.writeText(e.expedicion); toast('Copiado: ' + e.expedicion); }catch(_){ prompt('Copia el nº de expedición:', e.expedicion); } };
   if($('#seg-save')){
     // El nº del transportista se guarda solo: al salir del campo, con Enter o al dejar de escribir (no hace falta pulsar «Guardar nº»)
