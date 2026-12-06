@@ -558,7 +558,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v74';
+const VERSION = 'v75';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -691,7 +691,7 @@ const labelDe = e => {
 };
 const PASOS = {
   transito:  { titulo:e => e.sinCoste ? 'Se lo lleva una persona' : esRec(e) ? 'Pedir la recogida a ' + (trE(e) || 'el transportista') : esExt(e) ? 'Expedir con ' + (trE(e) || 'el transportista') : e.asig.modo === 'valija' ? 'Cargar en la valija' : 'Dar salida',
-               texto:e => e.sinCoste ? `Pulsa cuando la persona se lleve el paquete de ${donde(e.origen)}. Lo cerrará ${donde(e.destino)} al recibirlo.` : esRec(e) ? `Pide a ${trE(e)} que lo recoja en ${donde(e.origen)}. ${esOrden(e) ? `Al confirmar se genera el nº de expedición y podrás sacar la orden de transporte en PDF para mandársela a ${trE(e)}.` : `Al confirmar se genera el nº de expedición, se copia y se abre la web de ${trE(e)} para pedir la recogida con esa referencia.`}` : esExt(e) ? `Prepara el paquete en ${donde(e.origen)}. ${esOrden(e) ? `Al confirmar se genera el nº de expedición y podrás sacar la orden de transporte en PDF para mandársela a ${trE(e)}.` : `Al confirmar se genera el nº de expedición, se copia y se abre la web de ${trE(e)} para crear el envío con esa referencia.`}` : e.asig.modo === 'valija' ? `Pulsa cuando el paquete salga de ${donde(e.origen)} en la valija.` : `Pulsa cuando el paquete salga de ${donde(e.origen)}.`,
+               texto:e => e.sinCoste ? `Pulsa cuando la persona se lleve el paquete de ${donde(e.origen)}. Lo cerrará ${donde(e.destino)} al recibirlo.` : esRec(e) ? `Pide a ${trE(e)} que lo recoja en ${donde(e.origen)}. ${esOrden(e) ? `Al confirmar se genera el nº de expedición y podrás sacar la orden de transporte en PDF para mandársela a ${trE(e)}.` : `Al confirmar se genera el nº de expedición, se copia y se abre la web de ${trE(e)} para pedir la recogida con esa referencia.`}` : esExt(e) ? `Prepara el paquete en ${donde(e.origen)}. ${esOrden(e) ? `Al confirmar se genera el nº de expedición y podrás sacar la orden de transporte en PDF para mandársela a ${trE(e)}.` : `Al confirmar se genera el nº de expedición, se copia y se abre la web de ${trE(e)} para crear el envío con esa referencia.`}` : e.asig.modo === 'valija' ? `Pulsa cuando el paquete salga de ${donde(e.origen)} en la valija.${valijaExt(e) ? (x => x ? ` Se une a la expedición ${x} de hoy, con los demás envíos de esta valija.` : '')(expAbierta(e)) : ''}${(o => o.length ? ` Hay ${o.length} envío${o.length > 1 ? 's' : ''} más para esta valija (${o.map(x => x.id).join(', ')}): puedes cargarlos todos juntos en la pestaña Valija.` : '')(otrosParaCargar(e))}` : `Pulsa cuando el paquete salga de ${donde(e.origen)}.`,
                boton:e => e.sinCoste ? 'Se lo ha llevado' : esRec(e) ? 'Recogida pedida' : esExt(e) ? 'Confirmar expedición' : e.asig.modo === 'valija' ? 'Cargado en la valija' : 'Confirmar salida' },
   recibido:  { titulo:() => 'Recibir en destino',       texto:e => `Pulsa cuando el paquete llegue a ${donde(e.destino)}.`,                   boton:() => 'Confirmar llegada' },
   entregado: { titulo:e => esStock(e) ? 'Dar entrada en almacén' : esExt(e) ? 'Confirmar la entrega' : 'Entregar al destinatario',
@@ -743,6 +743,17 @@ function costeInfo(e, lista){
   return { v:pv / n };
 }
 const costeValija = (e, lista) => costeInfo(e, lista).v;
+/* Expedición de valija abierta hoy para la misma ruta y el mismo edificio de salida (aún sin orden mandada ni recogida):
+   un envío que se carga después, aunque sea desde su ficha, se une a ella en vez de crear otra */
+const mismoEdif = (a, b) => !!a && !!b && norm(donde(a)) === norm(donde(b));
+function expAbierta(e){
+  const hoy = diaDe(Date.now());
+  const x = todosLoc().find(x => x && x.id !== e.id && x.expedicion && x.estado === 'transito' && x.asig && x.asig.modo === 'valija' && x.asig.ruta === e.asig.ruta
+    && mismoEdif(x.origen, e.origen) && !x.ordenEnviada && !x.recogidoTrans && (ultimo(x, 'transito') || {}).ts && diaDe(ultimo(x, 'transito').ts) === hoy);
+  return x ? x.expedicion : '';
+}
+/* Otros envíos esperando a cargarse en la misma valija desde el mismo edificio */
+const otrosParaCargar = e => !e || !e.asig || e.asig.modo !== 'valija' ? [] : todosLoc().filter(x => x && x.id !== e.id && x.estado === 'asignado' && x.asig && x.asig.modo === 'valija' && x.asig.ruta === e.asig.ruta && mismoEdif(x.origen, e.origen));
 const DIAS = ['D','L','M','X','J','V','S'], NDIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
 function diasRuta(txt){
   const t = String(txt || '').toUpperCase().replace(/\s/g, ''); if(!t) return [1,2,3,4,5];
@@ -2401,7 +2412,7 @@ async function vFicha(id, nuevo){
       const web = necesitaExp ? (transDe(trE(e)) || {}).web : '';
       let win = null; if(web){ try{ win = window.open('', '_blank'); if(win) win.document.write('<p style="font:16px system-ui;padding:24px">Abriendo ' + esc(trE(e)) + '…</p>'); }catch(_){ win = null; } }
       try{
-        if((necesitaExp || (nx === 'transito' && valijaExt(e))) && !e.expedicion){ ev.expedicion = extra.expedicion = await Store.nextExp(); }
+        if((necesitaExp || (nx === 'transito' && valijaExt(e))) && !e.expedicion){ ev.expedicion = extra.expedicion = (nx === 'transito' && valijaExt(e) && expAbierta(e)) || await Store.nextExp(); }
         await Store.update(e.id, cur => {
           if(cur.estado !== e.estado) throw new Error('Otra persona ya actualizó este envío (' + labelDe(cur) + ').');
           Object.assign(cur, extra); cur.historial.push(ev); cur.estado = nx; cur.actualizado = ev.ts; return cur;
@@ -2534,7 +2545,7 @@ async function vValija(){
       for(const e of l){
         const ev = carga ? { estado:'transito', ts, por, lugar:donde(e.origen), viaje } : { estado:'recibido', ts, por, lugar:donde(e.destino) };
         if(reg) ev.registra = reg;
-        if(carga && valijaExt(e) && !e.expedicion){ if(!expG) expG = await Store.nextExp(); ev.expedicion = expG; }
+        if(carga && valijaExt(e) && !e.expedicion){ if(!expG) expG = expAbierta(e) || await Store.nextExp(); ev.expedicion = expG; }
         try{ await Store.update(e.id, cur => { if(cur.estado !== (carga ? 'asignado' : 'transito')) throw new Error(labelDe(cur)); cur.historial.push(ev); cur.estado = ev.estado; cur.actualizado = ts; if(ev.expedicion && !cur.expedicion) cur.expedicion = ev.expedicion; return cur; }); ok++; }
         catch(err){ fallos.push(e.id + ' (' + err.message + ')'); }
       }
