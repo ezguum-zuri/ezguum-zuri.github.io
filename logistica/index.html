@@ -459,6 +459,7 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 #tr-list .ed-plg>summary svg.i{color:var(--pri)}
 .ed-plg.ed-log{margin-top:14px}
 .emp-g{grid-template-columns:1fr 1.6fr 1fr}
+.rg-alts{grid-template-columns:1fr 1fr 1fr !important;margin-top:8px}@media(max-width:700px){.rg-alts{grid-template-columns:1fr !important}}
 #ru-list .ruta-row{display:block;border:1.5px solid var(--edge);border-radius:14px;padding:0;margin:0 0 10px}
 #ru-list .ruta-row>*{min-width:0}
 .ru-g{grid-template-columns:1.3fr 1.3fr .7fr .7fr}.ru-g2{grid-template-columns:1.2fr 1.3fr 1fr 1fr;margin-bottom:0}
@@ -568,7 +569,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v78';
+const VERSION = 'v79';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -732,6 +733,38 @@ function rutaVia(o, d){
   return null;
 }
 const KG_MANO = () => Number(cfg.kgMano) || 5;
+/* Transportista que no puede: siguiente de la lista de la regla */
+const rechazadosDe = e => (e.rechazos || []).map(r => norm(r.trans));
+const siguienteTrans = e => !e.asig || e.asig.modo !== 'transportista' ? '' : ((e.asig.alt || []).find(t => norm(t) !== norm(e.asig.trans) && !rechazadosDe(e).includes(norm(t))) || '');
+const puedeNoPuede = e => !!e.asig && e.asig.modo === 'transportista' && (e.estado === 'asignado' || (e.estado === 'transito' && !e.recogidoTrans && !(ultimo(e, 'transito') || {}).seguimiento)) && gestionaTrans(e);
+function bloqueNoPuede(e){
+  const rc = (e.rechazos || []).map(r => `<div style="font-size:13px;color:var(--mute);margin-top:3px">${icon('alert')} ${esc(r.trans)} no pudo${r.motivo ? ' (' + esc(r.motivo) + ')' : ''} · ${esc(corto(r.ts))}${r.exp ? ` · <s>${esc(r.exp)}</s> anulada` : ''}</div>`).join('');
+  if(!puedeNoPuede(e)) return rc ? `<div class="modo" style="display:block;background:#f8fafc">${rc}</div>` : '';
+  const sig = siguienteTrans(e);
+  return `<div class="modo nopuede" style="display:block;background:#f8fafc">${rc}
+    <button type="button" class="btn ghost" id="np-btn" style="width:100%;margin-top:${rc ? 8 : 0}px">${icon('truck')} ${esc(e.asig.trans)} no puede · pasar a ${sig ? esc(sig) : 'Logística para que elija otro'}</button>
+    ${e.expedicion ? `<div class="muted" style="font-size:12.5px;margin-top:6px">El nº ${esc(e.expedicion)} quedará anulado (por si ${esc(e.asig.trans)} lo factura) y ${sig ? esc(sig) : 'el nuevo transportista'} tendrá uno nuevo.</div>` : ''}</div>`;
+}
+async function noPuede(e){
+  const t = e.asig.trans, sig = siguienteTrans(e);
+  const motivo = prompt(`¿Por qué no puede ${t}? (p. ej.: a tope de trabajo, no llega a tiempo, no hace esa zona)`, 'A tope de trabajo'); if(motivo === null) return;
+  if(!confirm(sig ? `Pasar el envío de ${t} a ${sig}?` : `No hay más transportistas en la regla: el envío vuelve a Logística para que elija otro. ¿Seguir?`)) return;
+  const ts = Date.now(), por = porQuien();
+  try{
+    await Store.update(e.id, cur => {
+      if(!cur.asig || cur.asig.trans !== t) throw new Error('El envío ha cambiado mientras tanto: vuelve a abrirlo');
+      const r = { trans:t, motivo:motivo.trim(), ts, por }; if(cur.expedicion){ r.exp = cur.expedicion; (cur.expAnuladas = cur.expAnuladas || []).push({ exp:cur.expedicion, trans:t, ts, motivo:motivo.trim() }); }
+      (cur.rechazos = cur.rechazos || []).push(r);
+      ['expedicion', 'orden', 'ordenEnviada', 'etiqueta', 'preparado', 'recogidoTrans'].forEach(k => delete cur[k]);
+      cur.historial.forEach(h => { if(h.estado === 'transito' && !h.anulado){ h.anulado = true; h.nota = ((h.nota ? h.nota + ' · ' : '') + 'anulado: ' + t + ' no pudo'); } });
+      if(sig){ cur.asig = Object.assign({}, cur.asig, { trans:sig, auto:false, por, ts }); cur.estado = 'asignado';
+        cur.historial.push({ estado:'asignado', ts, por, lugar:sig, nota:`${t} no puede${motivo.trim() ? ' (' + motivo.trim() + ')' : ''}: pasado a ${sig}` }); }
+      else { cur.asig = null; cur.estado = 'solicitado'; cur.motivo = `Ningún transportista de la regla ha podido (${[...new Set((cur.rechazos || []).map(x => x.trans))].join(', ')}): elige otro`;
+        cur.historial.push({ estado:'solicitado', ts, por, nota:`${t} no puede${motivo.trim() ? ' (' + motivo.trim() + ')' : ''}: vuelve a Logística` }); }
+      cur.actualizado = ts; return cur; });
+    toast(sig ? `Pasado a ${sig}` : 'Vuelve a Logística para que elija otro transportista'); vFicha(e.id);
+  }catch(err){ alert(err.message); }
+}
 /* Valija hecha por un transportista externo (Lizutrans…): lleva nº de expedición y coste */
 const rutaEnvio = e => e && e.asig && e.asig.modo === 'valija' ? rutaDe(e.asig.ruta) : null;
 const valijaExt = e => !!(rutaEnvio(e) || {}).trans;
@@ -863,14 +896,14 @@ function reglas(e){
     }
     // Sin valija (p. ej. a otra sede del grupo): solo valen las reglas de su unidad de negocio
     const ru = buscaRegla(e, true, true);
-    if(ru && norm(ru.trans) !== 'manual') return { modo:'transportista', trans:ru.trans, gestiona:ru.gestiona || '' };
+    if(ru && norm(ru.trans) !== 'manual') return { modo:'transportista', trans:ru.trans, gestiona:ru.gestiona || '', ...((ru.alt || []).length ? { alt:ru.alt } : {}) };
     return { manual:'No hay ruta de valija entre ' + donde(e.origen) + ' y ' + donde(e.destino) };
   }
   const nac = esNacional(esRec(e) ? e.origen : e.destino), kg = Number(e.peso) || 0;
   const r = buscaRegla(e, nac, false);
   if(!r) return { manual:'Ninguna regla encaja (' + ZONAS[zonaEnvio(e)] + (kg ? ', ' + kg + ' kg' : '') + ')' };
   if(norm(r.trans) === 'manual') return { manual:'La regla dice que lo decida Logística' };
-  return { modo:'transportista', trans:r.trans, gestiona:r.gestiona || '' };
+  return { modo:'transportista', trans:r.trans, gestiona:r.gestiona || '', ...((r.alt || []).length ? { alt:r.alt } : {}) };
 }
 /* Aplica las reglas a un envío nuevo o modificado (no toca lo que Logística asignó a mano) */
 function autoAsignar(e, ts){
@@ -1217,7 +1250,7 @@ function alertasDe(l){
     const T = e.asig && trE(e);
     if(esLogistica()){
       if(e.estado === 'asignado' && e.gestiona === 'logistica' && e.pasadoLog && !e.preparado) out.push({ k:e.id + '|pas|' + e.pasadoLog.ts, id:e.id, txt:`${e.pasadoLog.por} te ha pasado un envío (${T})` });
-      if(e.estado === 'solicitado') out.push({ k:e.id + '|sol', id:e.id, txt:'Nuevo envío por asignar transporte' });
+      if(e.estado === 'solicitado') out.push({ k:e.id + '|sol|' + (e.rechazos || []).length, id:e.id, txt:(e.rechazos || []).length ? 'Ningún transportista ha podido: elige otro' : 'Nuevo envío por asignar transporte' });
       if(e.estado === 'asignado' && conTrans(e) && e.preparado && centralizado(e)) out.push({ k:e.id + '|prep|' + e.preparado.ts, id:e.id, txt:`Preparado para ${T}: falta crearlo en su web` });
       if(e.estado === 'asignado' && conTrans(e) && esRec(e) && puedePaso(e, 'transito')) out.push({ k:e.id + '|rec', id:e.id, txt:`Recogida por pedir a ${T}` });
     }
@@ -1312,7 +1345,7 @@ document.addEventListener('keydown', ev => {
 });
 
 /* ===== Componentes ===== */
-const ultimo = (e, est) => e.historial.filter(h => h.estado === est).pop() || {};
+const ultimo = (e, est) => e.historial.filter(h => h.estado === est && !h.anulado).pop() || {};
 function frase(e){
   const u = ultimo(e, e.estado);
   switch(e.estado){
@@ -2182,7 +2215,7 @@ function bloqueDirs(e){
 }
 function bloqueAsig(e){
   const a = e.asig;
-  if(!a) return `<div class="modo pend"><span class="ic">${icon('clock')}</span><div><b>Transporte por asignar</b><span>${esc(e.motivo || 'Lo decide Logística')}</span></div></div>`;
+  if(!a) return `<div class="modo pend"><span class="ic">${icon('clock')}</span><div><b>Transporte por asignar</b><span>${esc(e.motivo || 'Lo decide Logística')}</span></div></div>${bloqueNoPuede(e)}`;
   const t = ultimo(e, 'transito');
   let det = '';
   if(a.modo === 'valija' && trE(e)){ const r = rutaDe(a.ruta), px = e.estado === 'asignado' ? proximaSalida(r) : '';
@@ -2195,6 +2228,7 @@ function bloqueAsig(e){
     det = t.seguimiento ? `Nº de ${esc(a.trans)}: ${esc(t.seguimiento)}${u ? ` · <a href="${esc(u)}" target="_blank" rel="noopener">Ver seguimiento</a>` : ''}` : ['transito','recibido','entregado'].includes(e.estado) ? `Sin nº de ${esc(a.trans)}${e.estado === 'transito' ? ' todavía' : ''}` : (esRec(e) ? 'Pendiente de pedir la recogida' : 'Pendiente de expedir');
     const puedeSeg = e.estado === 'transito' && !t.seguimiento && (esLogistica() || enPuesto(e.origen, miPuesto()) || enPuesto(e.destino, miPuesto()));
     return `<div class="modo"><span class="ic">${icon('truck')}</span><div style="flex:1;min-width:0"><b>${esc(a.trans)}</b><span>${det} · ${a.auto ? 'asignado por las reglas' : 'asignado por ' + esc(a.por)}</span></div></div>
+      ${bloqueNoPuede(e)}
       ${bloqueDirs(e)}
       ${e.expedicion ? `<div class="modo" style="background:#fff7ed"><span class="ic" style="background:var(--c-transito)">${icon('tag')}</span><div style="flex:1;min-width:0"><b style="font-family:ui-monospace,Menlo,monospace">${esc(e.expedicion)}</b><span>Nº de expedición: ponlo como referencia en ${esc(a.trans)}</span></div><button class="btn ghost" id="b-exp" style="padding:10px 12px">${icon('link')} Copiar</button></div>` : ''}
       ${puedeSeg ? `<div class="grid2" style="margin-top:10px;align-items:end"><div><label class="l">Nº de envío que da ${esc(a.trans)}</label><input id="seg-add" autocomplete="off" placeholder="Cuando lo tengas"></div><button class="btn sec" id="seg-save">${icon('check')} Guardar nº</button></div>` : ''}
@@ -2376,7 +2410,7 @@ async function vFicha(id, nuevo){
   document.querySelectorAll('[data-cpv]').forEach(b => b.onclick = async () => { const v = b.dataset.cpv;
     try{ await navigator.clipboard.writeText(v); document.querySelectorAll('.cpf button.ok').forEach(x => x.classList.remove('ok')); b.classList.add('ok'); toast('Copiado: ' + v); }catch(_){ prompt('Copia:', v); } });
   document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { const t = $('#' + b.dataset.copy).textContent; try{ await navigator.clipboard.writeText(t); toast('Dirección copiada'); }catch(_){ prompt('Copia la dirección:', t.replace(/\n/g, ', ')); } });
-  bindEtiqueta(e); bindOrden(e); bindGestion(e);
+  bindEtiqueta(e); bindOrden(e); bindGestion(e); if($('#np-btn')) $('#np-btn').onclick = () => noPuede(e);
   if($('#b-exp')) $('#b-exp').onclick = async () => { try{ await navigator.clipboard.writeText(e.expedicion); toast('Copiado: ' + e.expedicion); }catch(_){ prompt('Copia el nº de expedición:', e.expedicion); } };
   if($('#seg-save')){
     // El nº del transportista se guarda solo: al salir del campo, con Enter o al dejar de escribir (no hace falta pulsar «Guardar nº»)
@@ -2498,7 +2532,7 @@ async function vLista(){
     const num = /^\d{1,6}$/.test(q) ? Number(q) : null;
     const l = todos.filter(e => {
       if(num !== null) return Number(e.id.slice(-6)) === num;   // número de envío: busca ese envío exacto, en cualquier estado
-      if(q){ const t = [e.id, e.origen.persona, e.origen.sede, e.origen.edificio, e.destino.persona, e.destino.sede, e.destino.edificio, e.destino.empresa, e.destino.poblacion, e.origen.empresa, e.origen.poblacion, e.origen.referencia, e.unidad, e.pedido, e.expedicion, textoAsig(e), (ultimo(e, 'transito').seguimiento || ''), e.tipo, e.descripcion, ...e.historial.map(h => h.por + ' ' + (h.receptor || ''))].join(' ').toLowerCase(); return t.includes(q); }  // texto: en todos los estados
+      if(q){ const t = [e.id, e.origen.persona, e.origen.sede, e.origen.edificio, e.destino.persona, e.destino.sede, e.destino.edificio, e.destino.empresa, e.destino.poblacion, e.origen.empresa, e.origen.poblacion, e.origen.referencia, e.unidad, e.pedido, e.expedicion, ...(e.expAnuladas || []).map(x => x.exp), textoAsig(e), (ultimo(e, 'transito').seguimiento || ''), e.tipo, e.descripcion, ...e.historial.map(h => h.por + ' ' + (h.receptor || ''))].join(' ').toLowerCase(); return t.includes(q); }  // texto: en todos los estados
       if(filtro.estado === 'activos' && e.estado === 'entregado') return false;
       if(filtro.estado === 'urgentes' && !(e.prioridad === 'urgente' && e.estado !== 'entregado')) return false;
       if(ESTADOS[filtro.estado] && e.estado !== filtro.estado) return false;
@@ -3263,6 +3297,7 @@ const filaRegla = (r = {}) => { const am = r.ambito || 'nacional', alms = ALM_RE
     <div><label class="cl">Transportista</label><select class="rg-tr">${opts([...(cfg.transportistas || []).map(t => [t.nombre, t.nombre]), ['Manual','Lo decide Logística']], tr)}</select></div>
     <div><label class="cl">Lo gestiona</label><select class="rg-ge">${opts([['', 'Según el transportista'], ['almacen', 'El almacén'], ['logistica', 'Logística']], r.gestiona || '')}</select></div>
   </div>
+  <div class="car-g rg-g2 rg-alts">${[0, 1, 2].map(i => `<div><label class="cl">Si no puede, ${['2º', '3º', '4º'][i]}</label><select class="rg-alt">${opts([['', '—'], ...(cfg.transportistas || []).map(t => [t.nombre, t.nombre])], (r.alt || [])[i] || '')}</select></div>`).join('')}</div>
   <p class="rg-txt"></p>
 </div>`; };
 /* Lee una regla de su recuadro (para guardar, para la frase y para probar sin guardar) */
@@ -3276,7 +3311,7 @@ function gruposReglas(){
 }
 const leeRegla = r => ({ desde:r.querySelector('.rg-de').value, unidad:r.querySelector('.rg-un').value, ambito:r.querySelector('.rg-am').value, prio:r.querySelector('.rg-pr').value,
   bulto:r.querySelector('.rg-bu').value, pesoMin:r.querySelector('.rg-kmin').value.trim(), pesoMax:r.querySelector('.rg-kg').value.trim(), porBulto:r.querySelector('.rg-po').value === 'bulto',
-  trans:r.querySelector('.rg-tr').value, gestiona:r.querySelector('.rg-ge').value });
+  trans:r.querySelector('.rg-tr').value, gestiona:r.querySelector('.rg-ge').value, alt:[...r.querySelectorAll('.rg-alt')].map(x => x.value).filter((v, i, a) => v && v !== r.querySelector('.rg-tr').value && a.indexOf(v) === i) });
 function fraseRegla(x){
   const cond = [];
   cond.push(x.desde ? 'Desde ' + x.desde : 'Desde cualquier almacén (si no hay regla del edificio)');
@@ -3287,7 +3322,7 @@ function fraseRegla(x){
   if(kmin && kmax) cond.push(`de más de ${kmin} hasta ${kmax} kg${cada}`); else if(kmax) cond.push(`hasta ${kmax} kg${cada}`); else if(kmin) cond.push(`de más de ${kmin} kg${cada}`);
   if(x.prio && x.prio !== 'cualquiera') cond.push(x.prio === 'urgente' ? 'urgentes' : 'normales');
   const quien = norm(x.trans) === 'manual' ? 'lo decide Logística' : x.trans + (x.gestiona === 'almacen' ? ', lo hace el almacén' : x.gestiona === 'logistica' ? ', lo hace Logística' : '');
-  return cond.filter(Boolean).join(', ') + ' → ' + quien;
+  return cond.filter(Boolean).join(', ') + ' → ' + quien + (norm(x.trans) !== 'manual' && (x.alt || []).length ? ' (si no puede: ' + x.alt.join(', luego ') + ')' : '');
 }
 const resTrans = t => [t.orden ? 'Orden PDF' : t.web ? 'Con web' : 'Sin web', t.gestiona === 'almacen' ? 'cada almacén' : t.gestiona === 'logistica' ? 'Logística' : 'ajuste general'].join(' · ');
 const filaTrans = (t = {}) => `<details class="car-row ed-plg"${t.nombre ? '' : ' open'}>
