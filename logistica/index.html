@@ -558,7 +558,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v75';
+const VERSION = 'v76';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -691,7 +691,7 @@ const labelDe = e => {
 };
 const PASOS = {
   transito:  { titulo:e => e.sinCoste ? 'Se lo lleva una persona' : esRec(e) ? 'Pedir la recogida a ' + (trE(e) || 'el transportista') : esExt(e) ? 'Expedir con ' + (trE(e) || 'el transportista') : e.asig.modo === 'valija' ? 'Cargar en la valija' : 'Dar salida',
-               texto:e => e.sinCoste ? `Pulsa cuando la persona se lleve el paquete de ${donde(e.origen)}. Lo cerrará ${donde(e.destino)} al recibirlo.` : esRec(e) ? `Pide a ${trE(e)} que lo recoja en ${donde(e.origen)}. ${esOrden(e) ? `Al confirmar se genera el nº de expedición y podrás sacar la orden de transporte en PDF para mandársela a ${trE(e)}.` : `Al confirmar se genera el nº de expedición, se copia y se abre la web de ${trE(e)} para pedir la recogida con esa referencia.`}` : esExt(e) ? `Prepara el paquete en ${donde(e.origen)}. ${esOrden(e) ? `Al confirmar se genera el nº de expedición y podrás sacar la orden de transporte en PDF para mandársela a ${trE(e)}.` : `Al confirmar se genera el nº de expedición, se copia y se abre la web de ${trE(e)} para crear el envío con esa referencia.`}` : e.asig.modo === 'valija' ? `Pulsa cuando el paquete salga de ${donde(e.origen)} en la valija.${valijaExt(e) ? (x => x ? ` Se une a la expedición ${x} de hoy, con los demás envíos de esta valija.` : '')(expAbierta(e)) : ''}${(o => o.length ? ` Hay ${o.length} envío${o.length > 1 ? 's' : ''} más para esta valija (${o.map(x => x.id).join(', ')}): puedes cargarlos todos juntos en la pestaña Valija.` : '')(otrosParaCargar(e))}` : `Pulsa cuando el paquete salga de ${donde(e.origen)}.`,
+               texto:e => e.sinCoste ? `Pulsa cuando la persona se lleve el paquete de ${donde(e.origen)}. Lo cerrará ${donde(e.destino)} al recibirlo.` : esRec(e) ? `Pide a ${trE(e)} que lo recoja en ${donde(e.origen)}. ${esOrden(e) ? `Al confirmar se genera el nº de expedición y podrás sacar la orden de transporte en PDF para mandársela a ${trE(e)}.` : `Al confirmar se genera el nº de expedición, se copia y se abre la web de ${trE(e)} para pedir la recogida con esa referencia.`}` : esExt(e) ? `Prepara el paquete en ${donde(e.origen)}. ${esOrden(e) ? `Al confirmar se genera el nº de expedición y podrás sacar la orden de transporte en PDF para mandársela a ${trE(e)}.` : `Al confirmar se genera el nº de expedición, se copia y se abre la web de ${trE(e)} para crear el envío con esa referencia.`}` : e.asig.modo === 'valija' ? `Pulsa cuando el paquete salga de ${donde(e.origen)} en la valija.${valijaExt(e) ? (x => x ? ` Se une a la expedición ${x} de hoy de ${trE(e)}: todos los envíos de la valija de hoy van con el mismo número.` : '')(expAbierta(e)) : ''}${(o => o.length ? ` Hay ${o.length} envío${o.length > 1 ? 's' : ''} más para esta valija (${o.map(x => x.id).join(', ')}): puedes cargarlos todos juntos en la pestaña Valija.` : '')(otrosParaCargar(e))}` : `Pulsa cuando el paquete salga de ${donde(e.origen)}.`,
                boton:e => e.sinCoste ? 'Se lo ha llevado' : esRec(e) ? 'Recogida pedida' : esExt(e) ? 'Confirmar expedición' : e.asig.modo === 'valija' ? 'Cargado en la valija' : 'Confirmar salida' },
   recibido:  { titulo:() => 'Recibir en destino',       texto:e => `Pulsa cuando el paquete llegue a ${donde(e.destino)}.`,                   boton:() => 'Confirmar llegada' },
   entregado: { titulo:e => esStock(e) ? 'Dar entrada en almacén' : esExt(e) ? 'Confirmar la entrega' : 'Entregar al destinatario',
@@ -703,13 +703,16 @@ const PASOS = {
 const ALMACENES = () => (cfg.puestos || []).filter(p => !parsePuesto(p).pu);
 const mismoSitio = (o, puesto) => { const P = parsePuesto(puesto); return norm(o.sede) === norm(P.se) && (!o.edificio || !P.ed || norm(o.edificio) === norm(P.ed)); };
 const rutaDe = id => (cfg.rutas || []).find(r => r.id === id);
-const textoRuta = r => r ? `${r.a} ⇄ ${r.b}` : 'Ruta borrada';
+// Paradas de una ruta: sus dos almacenes y, si es un circuito, los demás edificios por los que pasa
+const paradasRuta = r => [r.a, r.b, ...(r.paradas || [])].filter((x, i, a) => x && a.indexOf(x) === i);
+const textoRuta = r => !r ? 'Ruta borrada' : (r.paradas || []).length ? 'Circuito ' + paradasRuta(r).map(x => parsePuesto(x).ed || x).join(' · ') : `${r.a} ⇄ ${r.b}`;
 function rutaPara(o, d){
-  return (cfg.rutas || []).find(r => (mismoSitio(o, r.a) && mismoSitio(d, r.b)) || (mismoSitio(o, r.b) && mismoSitio(d, r.a)));
+  if(mismoEdificio(o, d)) return null;
+  return (cfg.rutas || []).find(r => { const P = paradasRuta(r); return P.some(x => mismoSitio(o, x)) && P.some(y => mismoSitio(d, y) && !mismoSitio(o, y)); });
 }
-const mismaSede = (o, d) => !!o && !!d && !o.externo && !d.externo && !!o.sede && norm(o.sede) === norm(d.sede);
+function mismaSede(o, d){ return !!o && !!d && !o.externo && !d.externo && !!o.sede && norm(o.sede) === norm(d.sede); }
 /* Valija con transbordo: p. ej. del 106 a Ortuella va primero al 108 (misma sede) y allí entra en la valija; o al revés, llega al 108 y se reparte */
-const mismoEdificio = (o, d) => mismaSede(o, d) && !!o.edificio && norm(o.edificio) === norm(d.edificio || '');
+function mismoEdificio(o, d){ return mismaSede(o, d) && !!o.edificio && norm(o.edificio) === norm(d.edificio || ''); }
 function rutaVia(o, d){
   if(mismoEdificio(o, d)) return null;
   for(const r of (cfg.rutas || [])) for(const [x, y] of [[r.a, r.b], [r.b, r.a]]){
@@ -739,7 +742,7 @@ function costeInfo(e, lista){
   if(!r.trans) return { v:0 };
   if(r.cobro === 'bulto') return { v:(Number(r.precioEnvio) || 0) + (Number(r.precioBulto) || 0) * (e.bultos || 1) };
   const pv = Number(r.precioViaje) || 0; if(!pv) return { v:0 };
-  const k = diaDe(t), n = lista.filter(x => x.asig && x.asig.modo === 'valija' && x.asig.ruta === e.asig.ruta && (ultimo(x, 'transito') || {}).ts && diaDe(ultimo(x, 'transito').ts) === k).length || 1;
+  const k = diaDe(t), n = lista.filter(x => x.asig && x.asig.modo === 'valija' && trE(x) === r.trans && (ultimo(x, 'transito') || {}).ts && diaDe(ultimo(x, 'transito').ts) === k).length || 1;
   return { v:pv / n };
 }
 const costeValija = (e, lista) => costeInfo(e, lista).v;
@@ -748,8 +751,9 @@ const costeValija = (e, lista) => costeInfo(e, lista).v;
 const mismoEdif = (a, b) => !!a && !!b && norm(donde(a)) === norm(donde(b));
 function expAbierta(e){
   const hoy = diaDe(Date.now());
-  const x = todosLoc().find(x => x && x.id !== e.id && x.expedicion && x.estado === 'transito' && x.asig && x.asig.modo === 'valija' && x.asig.ruta === e.asig.ruta
-    && mismoEdif(x.origen, e.origen) && !x.ordenEnviada && !x.recogidoTrans && (ultimo(x, 'transito') || {}).ts && diaDe(ultimo(x, 'transito').ts) === hoy);
+  const t = trE(e); if(!t) return '';
+  const x = todosLoc().find(x => x && x.id !== e.id && x.expedicion && x.asig && x.asig.modo === 'valija' && trE(x) === t
+    && (ultimo(x, 'transito') || {}).ts && diaDe(ultimo(x, 'transito').ts) === hoy);
   return x ? x.expedicion : '';
 }
 /* Otros envíos esperando a cargarse en la misma valija desde el mismo edificio */
@@ -2002,7 +2006,9 @@ function ordenPDF(e){
   y = 44; const caja = (x, tit, lin) => { d.setFont('helvetica', 'bold'); d.setFontSize(7.5); d.text(tit, x + 3, y + 5);
     d.setFont('helvetica', 'normal'); d.setFontSize(9.5); let yy = y + 10;
     lin.forEach(l => d.splitTextToSize(txt(l), 81).forEach(t => { d.text(t, x + 3, yy); yy += 4.4; })); return yy; };
-  const h1 = caja(L, 'RECOGER EN', lineasDir(e.origen) || [donde(e.origen)]), h2 = caja(L + 93, 'ENTREGAR EN', lineasDir(e.destino) || [donde(e.destino)]);
+  const G = grupoExp(e), varO = new Set(G.map(x => norm(donde(x.origen)))).size > 1, varD = new Set(G.map(x => norm(donde(x.destino)))).size > 1;
+  const varios = q => ['Varios edificios:', [...new Set(G.map(x => donde(x[q])))].join(', '), 'Ver «Paradas» más abajo'];
+  const h1 = caja(L, 'RECOGER EN', varO ? varios('origen') : lineasDir(e.origen) || [donde(e.origen)]), h2 = caja(L + 93, 'ENTREGAR EN', varD ? varios('destino') : lineasDir(e.destino) || [donde(e.destino)]);
   const hb = Math.max(h1, h2, y + 34) - y; d.setLineWidth(.3); d.rect(L, y, 87, hb); d.rect(L + 93, y, 87, hb);
   y += hb + 8;
   const seccion = t => { d.setFont('helvetica', 'bold'); d.setFontSize(10); d.text(t, L, y); d.setLineWidth(.5); d.line(L, y + 1.5, L + W, y + 1.5); y += 4; };
@@ -2015,13 +2021,20 @@ function ordenPDF(e){
   fila('Recogida', (o.recogida ? fdia(o.recogida) : 'A convenir') + (o.hora ? ' · ' + o.hora : ''));
   fila('Entregar como tarde', e.entregaMax ? fdia(e.entregaMax) : '', true);
   y += 6; seccion('MERCANCÍA');
-  const G = grupoExp(e);
   if(G.length > 1){
     fila('Envíos', String(G.length) + ' (van juntos con esta expedición)', true);
     fila('Bultos', String(G.reduce((n, x) => n + (x.bultos || 1), 0)));
     { const kg = G.reduce((n, x) => n + (Number(x.peso) || 0), 0); fila('Peso total', kg ? String(Math.round(kg * 10) / 10).replace('.', ',') + ' kg' : ''); }
     y += 6; seccion('ENVÍOS DE LA EXPEDICIÓN');
     G.forEach(x => fila(x.id, `${donde(x.origen)} -> ${donde(x.destino)} · ${paraQuien(x)} · ${x.bultos || 1} bulto${(x.bultos || 1) > 1 ? 's' : ''}${x.peso ? ' · ' + String(x.peso).replace('.', ',') + ' kg' : ''} · ${x.tipo}${x.descripcion ? ' – ' + x.descripcion : ''}`));
+    if(varO || varD){
+      y += 6; seccion('PARADAS (QUÉ RECOGER Y QUÉ ENTREGAR EN CADA EDIFICIO)');
+      const st = []; G.forEach(x => [x.origen, x.destino].forEach(o => { if(!st.some(z => norm(donde(z)) === norm(donde(o)))) st.push(o); }));
+      const bl = x => `${x.id} (${x.bultos || 1} bulto${(x.bultos || 1) > 1 ? 's' : ''})`;
+      st.forEach(o => { const rec = G.filter(x => norm(donde(x.origen)) === norm(donde(o))), ent = G.filter(x => norm(donde(x.destino)) === norm(donde(o)));
+        const dir = (lineasDir(o) || []).slice(1).filter(l => !/^Att\./.test(l)).slice(0, 2).join(', ');
+        fila(donde(o), [dir, rec.length ? 'RECOGER: ' + rec.map(bl).join(', ') : '', ent.length ? 'ENTREGAR: ' + ent.map(x => bl(x) + ' a ' + paraQuien(x)).join(', ') : ''].filter(Boolean).join(' · ')); });
+    }
     y += 6;
   } else {
   fila('Contenido', e.tipo + (e.descripcion ? ' – ' + e.descripcion : ''));
@@ -3191,10 +3204,12 @@ const resRuta = r => [r.dias || 'L-V', r.hora, r.trans ? r.trans + (r.cobro === 
 const filaRuta = (r = {}) => { const al = ALMACENES().map(p => [p, p]); const o = x => opts(al.some(([v]) => v === x) || !x ? al : [[x, x], ...al], x);
   const nuevo = !r.a, cobro = r.cobro === 'bulto' ? 'bulto' : 'viaje', num = v => v === undefined || v === null || v === '' ? '' : esc(String(v));
   return `<details class="ruta-row ed-plg" data-id="${esc(r.id || 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5))}"${nuevo ? ' open' : ''}>
-  <summary><span class="car-t ru-t">${icon('bag')} ${nuevo ? 'Ruta nueva' : esc(r.a + ' ⇄ ' + r.b)}</span><span class="ed-cnt ru-res">${nuevo ? 'nueva' : esc(resRuta(r))}</span></summary>
+  <summary><span class="car-t ru-t">${icon('bag')} ${nuevo ? 'Ruta nueva' : esc(textoRuta(r))}</span><span class="ed-cnt ru-res">${nuevo ? 'nueva' : esc(resRuta(r))}</span></summary>
   <div class="ed-body"><div class="ed-qx"><button type="button" class="btn ghost sm x" style="color:#b91c1c" title="Quitar esta ruta">✕ Quitar ruta</button></div>
     <div class="car-g ru-g"><div><label class="cl">Almacén</label><select class="ru-a w">${o(r.a)}</select></div><div><label class="cl">Almacén</label><select class="ru-b w">${o(r.b)}</select></div>
       <div><label class="cl">Días</label><input class="ru-d" value="${esc(r.dias || 'L-V')}" placeholder="L-V"></div><div><label class="cl">Hora</label><input class="ru-h" value="${esc(r.hora || '')}" placeholder="9:30"></div></div>
+    <label class="cl">También para en <i>(circuito: la valija pasa por todos y lleva cualquier envío entre ellos)</i></label>
+    <div class="emp-eds ru-par" style="margin-bottom:12px">${edificiosDe().map(b => textoPuesto(b.se, b.ed)).filter(x => x !== r.a && x !== r.b).map(x => `<label><input type="checkbox" value="${esc(x)}" ${(r.paradas || []).includes(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('') || '<span class="muted" style="font-size:13px">No hay más edificios.</span>'}</div>
     <div class="car-g ru-g2"><div><label class="cl">La hace</label><select class="ru-tr"><option value="">Medios propios (sin coste)</option>${(cfg.transportistas || []).map(t => `<option ${r.trans === t.nombre ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}${r.trans && !(cfg.transportistas || []).some(t => t.nombre === r.trans) ? `<option selected>${esc(r.trans)}</option>` : ''}</select></div>
       <div class="ru-pr"><label class="cl">Cómo cobra</label><select class="ru-co"><option value="viaje" ${cobro === 'viaje' ? 'selected' : ''}>Por viaje</option><option value="bulto" ${cobro === 'bulto' ? 'selected' : ''}>Por envío y bulto</option></select></div>
       <div class="ru-pr" data-co="viaje"><label class="cl">Precio por viaje (€)</label><input class="ru-pv" type="number" min="0" step="0.01" value="${num(r.precioViaje)}" placeholder="Ej.: 60"></div>
@@ -3347,7 +3362,7 @@ function cardReglas(){
   </div>`,
     valija:`  <div class="card"><div class="card-t">${icon('bag')} Valija y entregas en mano</div>
     <div class="rg-sec" style="margin-top:4px">Rutas de valija</div>
-    <p class="muted" style="margin:-6px 0 12px">Entre qué almacenes va la valija (vale en los dos sentidos), qué días (L M X J V S D; «L-V» o «L,X,V») y a qué hora sale. Los envíos internos entre dos almacenes con ruta se asignan solos a la valija.</p>
+    <p class="muted" style="margin:-6px 0 12px">Entre qué almacenes va la valija (vale en los dos sentidos), qué días (L M X J V S D; «L-V» o «L,X,V») y a qué hora sale. Si la valija hace un recorrido por varios edificios (p. ej. Lizutrans por 104, 106, 108, 110 y Ballonti), crea <b>una sola ruta</b> y marca los demás edificios en «También para en»: cualquier envío entre dos de ellos va en la valija, y todos los del día van con <b>un solo nº de expedición</b> y una sola orden con las paradas.</p>
     <div id="ru-list">${(cfg.rutas || []).map(filaRuta).join('')}</div>
     <button type="button" class="btn ghost" id="ru-add" style="width:100%;margin-top:4px">${icon('plus')} Añadir ruta</button>
     <div class="checks" style="margin-top:14px"><label><input type="checkbox" id="rg-urg" ${cfg.manualUrgInt ? 'checked' : ''}> Los urgentes internos los asigna Logística a mano</label></div>
@@ -3415,7 +3430,7 @@ function bindReglas(){
       const c = row.querySelector('.ru-res'); if(c.textContent !== 'nueva') c.textContent = resRuta({ dias:row.querySelector('.ru-d').value, hora:row.querySelector('.ru-h').value, trans:t, cobro:co, precioViaje:row.querySelector('.ru-pv').value });
       row.querySelector('.ru-ay1').textContent = co === 'bulto' ? 'Cada envío paga: precio por envío + precio por bulto × sus bultos.' : 'Estimado: el precio de cada viaje (un día de valija) se reparte a partes iguales entre los envíos de ese día. Cuando llegue la factura, pon el importe real de cada expedición en Facturación.'; };
     document.querySelectorAll('#ru-list .ruta-row').forEach(pr);
-    $('#ru-list').addEventListener('change', ev => { const r = ev.target.closest('.ruta-row'); if(!r) return; pr(r); if(ev.target.matches('.ru-a, .ru-b')) r.querySelector('.ru-t').innerHTML = icon('bag') + ' ' + esc(r.querySelector('.ru-a').value + ' ⇄ ' + r.querySelector('.ru-b').value); });
+    $('#ru-list').addEventListener('change', ev => { const r = ev.target.closest('.ruta-row'); if(!r) return; pr(r); if(ev.target.matches('.ru-a, .ru-b, .ru-par input')) r.querySelector('.ru-t').innerHTML = icon('bag') + ' ' + esc(textoRuta({ a:r.querySelector('.ru-a').value, b:r.querySelector('.ru-b').value, paradas:[...r.querySelectorAll('.ru-par input:checked')].map(i => i.value) })); });
     $('#ru-list').addEventListener('input', ev => { const r = ev.target.closest('.ruta-row'); if(r && ev.target.matches('.ru-d, .ru-h, .ru-pv')) pr(r); });
     new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if(n.classList && n.classList.contains('ruta-row')) pr(n); }))).observe($('#ru-list'), { childList:true });
   }
@@ -3429,7 +3444,7 @@ function bindReglas(){
   del();
 }
 function leerReglas(){
-  cfg.rutas = [...document.querySelectorAll('#ru-list .ruta-row')].map(r => { const n = c => { const v = r.querySelector(c).value; return v === '' ? '' : Number(v) || 0; }; return { id:r.dataset.id, a:r.querySelector('.ru-a').value, b:r.querySelector('.ru-b').value, dias:r.querySelector('.ru-d').value.trim().toUpperCase(), hora:r.querySelector('.ru-h').value.trim(), trans:r.querySelector('.ru-tr').value, cobro:r.querySelector('.ru-co').value, precioViaje:n('.ru-pv'), precioEnvio:n('.ru-pe'), precioBulto:n('.ru-pb') }; }).filter(r => r.a && r.b && r.a !== r.b);
+  cfg.rutas = [...document.querySelectorAll('#ru-list .ruta-row')].map(r => { const n = c => { const v = r.querySelector(c).value; return v === '' ? '' : Number(v) || 0; }; return { id:r.dataset.id, a:r.querySelector('.ru-a').value, b:r.querySelector('.ru-b').value, dias:r.querySelector('.ru-d').value.trim().toUpperCase(), hora:r.querySelector('.ru-h').value.trim(), paradas:[...r.querySelectorAll('.ru-par input:checked')].map(i => i.value).filter(x => x !== r.querySelector('.ru-a').value && x !== r.querySelector('.ru-b').value), trans:r.querySelector('.ru-tr').value, cobro:r.querySelector('.ru-co').value, precioViaje:n('.ru-pv'), precioEnvio:n('.ru-pe'), precioBulto:n('.ru-pb') }; }).filter(r => r.a && r.b && r.a !== r.b);
   cfg.reglas = [...document.querySelectorAll('#rg-list .rule-row')].map(leeRegla).filter(r => r.trans);
   cfg.transportistas = [...document.querySelectorAll('#tr-list .car-row')].map(r => ({ nombre:r.querySelector('.tr-n').value.trim(), url:r.querySelector('.tr-u').value.trim(), web:r.querySelector('.tr-w').value.trim(), usuario:r.querySelector('.tr-us').value.trim(), medidas:r.querySelector('.tr-m:not(.tr-o) input').checked, email:(r.querySelector('.tr-e') || {}).value ? r.querySelector('.tr-e').value.trim() : '', orden:!!(r.querySelector('.tr-o input') || {}).checked, gestiona:(r.querySelector('.tr-g') || {}).value || '' })).filter(t => t.nombre);
   cfg.manualUrgInt = $('#rg-urg').checked;
