@@ -463,6 +463,8 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 #tr-list .ed-plg>summary svg.i{color:var(--pri)}
 .ed-plg.ed-log{margin-top:14px}
 .emp-g{grid-template-columns:1fr 1.6fr 1fr}
+.adu-docs{display:grid;gap:8px;margin-top:8px}.adu-doc{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fff;border-radius:12px;padding:8px 10px;box-shadow:inset 0 0 0 1.5px #fde68a}
+.adu-doc>span{flex:1;min-width:140px;font-weight:700;font-size:14.5px;color:var(--ink) !important;display:flex;align-items:center;gap:6px}.adu-doc>span svg.i{width:17px;height:17px;color:#b45309}
 .emp-lp{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1.5px #c7d2fe;cursor:pointer}
 .emp-lp input{width:20px;height:20px;margin:2px 0 0;flex:none}.emp-lp small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px;font-weight:400}
 .adu-box{background:#fffbeb !important;border:1.5px solid #fcd34d}
@@ -590,7 +592,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v99';
+const VERSION = 'v100';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -2041,6 +2043,7 @@ function editorAdu(a = {}){
     <div class="adu-lin">${((a.lineas || []).length ? a.lineas : [{}]).map(filaAdu).join('')}</div>
     <datalist id="adu-cat">${[...cat.values()].map(c => `<option value="${esc(c.desc)}">${esc(c.hs)}</option>`).join('')}</datalist>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn ghost sm au-add">${icon('plus')} Añadir artículo</button><b class="au-tot"></b></div>
+    <label class="l" style="margin-top:10px">Observaciones <i>(opcional: salen en la proforma y el packing list)</i></label><textarea class="au-obs" style="min-height:60px" placeholder="Ej.: material devuelto tras reparación en garantía; nº de serie 12345">${esc(a.obs || '')}</textarea>
     <p class="muted" style="margin:8px 0 0;font-size:12.5px">Con esto se hace la factura proforma y el packing list. El código HS (TARIC) puede dejarlo en blanco quien pide el envío: lo completa Logística o el almacén antes de expedir. Los artículos que ya se han mandado antes se autocompletan.</p></div>`;
 }
 function bindAdu(root){
@@ -2053,7 +2056,7 @@ function bindAdu(root){
 }
 function leeAdu(root){
   const v = c => (root.querySelector(c) || {}).value || '';
-  return { motivo:v('.au-mot'), incoterm:v('.au-inc'), divisa:v('.au-div'), vat:v('.au-vat').trim(),
+  return { motivo:v('.au-mot'), incoterm:v('.au-inc'), divisa:v('.au-div'), vat:v('.au-vat').trim(), obs:v('.au-obs').trim(),
     lineas:[...root.querySelectorAll('.adu-r')].map(r => ({ desc:r.querySelector('.au-d').value.trim(), hs:r.querySelector('.au-h').value.replace(/\s/g, ''), origen:r.querySelector('.au-o').value.trim(),
       cant:nAdu(r.querySelector('.au-c').value) || '', kg:nAdu(r.querySelector('.au-k').value) || '', valor:r.querySelector('.au-v').value === '' ? '' : nAdu(r.querySelector('.au-v').value) })).filter(l => l.desc || l.hs || l.valor !== '') };
 }
@@ -2079,11 +2082,14 @@ function bloqueAduana(e){
     ${a.resumen ? `<div style="font-size:13.5px;background:#fff;border-radius:10px;padding:8px 10px;margin-bottom:6px"><b style="display:inline">Según quien lo pide${a.venta === undefined ? '' : a.venta ? ' (es una venta)' : ' (no es una venta)'}:</b> ${esc(a.resumen)}</div>` : ''}
     ${!puede ? `<div class="muted" style="font-size:13.5px">Logística se encarga de la documentación de aduana.${falta.length ? '' : ' Ya está completa.'}</div>${esAlmacen() && (a.lineas || []).length ? `
       <div style="font-size:13.5px;font-weight:700;margin:10px 0 4px">Para imprimir y meter en la bolsa portadocumentos del bulto:</div>
-      <div class="btns"><button type="button" class="btn ghost" id="adu-pf">${icon('printer')} Factura proforma</button><button type="button" class="btn ghost" id="adu-pl">${icon('printer')} Packing list</button></div>
+      <div class="adu-docs"><div class="adu-doc"><span>${icon('tag')} Factura proforma</span><button type="button" class="btn ghost sm" id="adu-pf">${icon('search')} Ver / imprimir</button><button type="button" class="btn ghost sm" id="adu-pf-d">${icon('download')} Descargar</button></div>
+      <div class="adu-doc"><span>${icon('package')} Packing list</span><button type="button" class="btn ghost sm" id="adu-pl">${icon('search')} Ver / imprimir</button><button type="button" class="btn ghost sm" id="adu-pl-d">${icon('download')} Descargar</button></div></div>
       ${['fc', 'cert'].filter(k => dc[k]).map(k => `<div class="adu-ck ok">${icon('check')} ${k === 'fc' ? 'Factura comercial' : 'Otro documento'}: <a href="#" class="adu-ver" data-k="${k}">${esc(dc[k].nombre)}</a></div>`).join('')}
       <p class="muted" style="margin:6px 0 0;font-size:12.5px">Si el transportista no las tiene ya por su web, imprime la proforma (o la factura comercial) 3 veces y el packing list una.</p>` : ''}</div>` : ''}${!puede ? '' : `
     ${falta.length ? no('Falta: ' + falta.join('; ')) : ok('Datos de aduana completos')}
-    <div class="btns" style="margin-top:8px"><button type="button" class="btn ghost" id="adu-pf">${icon('download')} Factura proforma</button><button type="button" class="btn ghost" id="adu-pl">${icon('download')} Packing list</button></div>
+    <div class="adu-docs"><div class="adu-doc"><span>${icon('tag')} Factura proforma</span><button type="button" class="btn ghost sm" id="adu-pf">${icon('search')} Ver / imprimir</button><button type="button" class="btn ghost sm" id="adu-pf-d">${icon('download')} Descargar</button></div>
+      <div class="adu-doc"><span>${icon('package')} Packing list</span><button type="button" class="btn ghost sm" id="adu-pl">${icon('search')} Ver / imprimir</button><button type="button" class="btn ghost sm" id="adu-pl-d">${icon('download')} Descargar</button></div></div>
+    <p class="muted" style="margin:4px 0 0;font-size:12.5px">«Ver / imprimir» lo abre en otra pestaña para revisarlo e imprimirlo. Si hay que cambiar algo, pulsa «Completar datos»: el documento se rehace solo con lo nuevo. «Descargar» guarda el PDF con su nombre, para subirlo a la web del transportista.</p>
     <div style="margin-top:8px">${doc('fc', a.motivo === 'venta' ? 'Factura comercial (obligatoria en ventas)' : 'Factura comercial (si hay venta)')}${doc('cert', 'Certificado de origen u otro documento')}</div>
     <div id="adu-ed-w" hidden></div>
     <p class="muted" style="margin:8px 0 0;font-size:12.5px">Para el transportista: sube la proforma (o la factura comercial) y el packing list en su web si admite envío sin papel; si no, imprime la proforma 3 veces y métela en la bolsa portadocumentos del bulto.</p></div>`}`;
@@ -2091,8 +2097,11 @@ function bloqueAduana(e){
 function bindAduana(e){
   if(!$('#adu-pf')) return;
   const key = k => e.id + '|' + k;
-  $('#adu-pf').onclick = async () => { try{ await cargaPDF(); bajaPDF(proformaPDF(e), `Proforma ${e.expedicion || e.id}.pdf`); }catch(err){ alert('No se pudo crear: ' + err.message); } };
-  $('#adu-pl').onclick = async () => { try{ await cargaPDF(); bajaPDF(packingPDF(e), `Packing list ${e.expedicion || e.id}.pdf`); }catch(err){ alert('No se pudo crear: ' + err.message); } };
+  const ver = async gen => { let w = null; try{ w = window.open('', '_blank'); }catch(_){}
+    try{ await cargaPDF(); const url = URL.createObjectURL(gen(e).output('blob')); if(w) w.location.href = url; else location.href = url; }catch(err){ if(w) try{ w.close(); }catch(_){} alert('No se pudo crear: ' + err.message); } };
+  const baja = async (gen, n) => { try{ await cargaPDF(); bajaPDF(gen(e), `${n} ${e.expedicion || e.id}.pdf`); }catch(err){ alert('No se pudo crear: ' + err.message); } };
+  $('#adu-pf').onclick = () => ver(proformaPDF); $('#adu-pl').onclick = () => ver(packingPDF);
+  $('#adu-pf-d').onclick = () => baja(proformaPDF, 'Proforma'); $('#adu-pl-d').onclick = () => baja(packingPDF, 'Packing list');
   if($('#adu-edit')) $('#adu-edit').onclick = () => { const w = $('#adu-ed-w'); if(!w.hidden){ w.hidden = true; return; }
     w.hidden = false; w.innerHTML = editorAdu(e.aduana || {}) + `<button type="button" class="btn" id="adu-save" style="width:100%;margin-top:10px">${icon('check')} Guardar datos de aduana</button>`; bindAdu(w);
     $('#adu-save').onclick = async () => { const a = leeAdu(w); try{ await Store.update(e.id, cur => { cur.aduana = Object.assign({}, cur.aduana, a); cur.actualizado = Date.now(); return cur; }); toast('Datos de aduana guardados'); vFicha(e.id); }catch(err){ alert(err.message); } }; };
@@ -2146,6 +2155,7 @@ function proformaPDF(e){
   y += 4; d.setFont('helvetica', 'bold'); d.setFontSize(10); d.text('TOTAL: ' + fmtDiv(totAdu(a), div), L + 180, y, { align:'right' });
   d.setFont('helvetica', 'normal'); d.setFontSize(9); y += 6;
   d.text(`Bultos: ${e.bultos || 1}   ·   Peso bruto: ${e.peso ? String(e.peso).replace('.', ',') + ' kg' : '—'}${kgN ? '   ·   Peso neto: ' + String(Math.round(kgN * 100) / 100).replace('.', ',') + ' kg' : ''}${e.expedicion ? '   ·   Expedición: ' + e.expedicion : ''}`, L, y); y += 9;
+  if(a.obs){ d.setFont('helvetica', 'bold'); d.setFontSize(9); d.text('Observaciones:', L, y); d.setFont('helvetica', 'normal'); y += 4.5; d.splitTextToSize(a.obs, 180).forEach(t => { d.text(t, L, y); y += 4.2; }); y += 3; }
   d.setFontSize(8.5); d.splitTextToSize(venta ? 'Factura proforma a efectos aduaneros. La factura comercial definitiva acompaña al envío.' : 'Valor declarado solo a efectos aduaneros. Mercancía sin transacción comercial: no se ha realizado ninguna venta.', 180).forEach(t => { d.text(t, L, y); y += 4.2; });
   y += 2; d.text('Declaramos que la información de este documento es verdadera y correcta y que el origen de las mercancías es el indicado.', L, y); y += 16;
   d.text('Firma y sello: ______________________________', L, y); d.text('Nombre: ' + (cfg.usuario || ''), L + 110, y);
@@ -2159,6 +2169,7 @@ function packingPDF(e){
   const fb = Array.from({ length:n }, (_, i) => { const m = med[i] || (med.length === 1 && n > 1 ? null : null) || {}; return [String(i + 1) + ' / ' + n, (m.l || m.a || m.h) ? medTxt(m, u) : '', m.kg ? String(m.kg).replace('.', ',') + ' kg' : '', e.formato === 'palet' ? 'Palet' : 'Caja / paquete']; });
   y = tablaPDF(d, y, [{ t:'Bulto', w:25 }, { t:'Medidas (' + u + ')', w:60 }, { t:'Peso bruto', w:35, r:1 }, { t:'Tipo', w:60 }], fb);
   y += 4; d.setFont('helvetica', 'bold'); d.setFontSize(9.5); d.text(`Total: ${n} bulto${n > 1 ? 's' : ''}${e.peso ? ' · ' + String(e.peso).replace('.', ',') + ' kg' : ''}`, L, y); y += 9;
+  if(a.obs){ d.setFont('helvetica', 'normal'); d.setFontSize(9); d.splitTextToSize('Observaciones: ' + a.obs, 180).forEach(t => { d.text(t, L, y); y += 4.2; }); y += 4; d.setFont('helvetica', 'bold'); d.setFontSize(9.5); }
   if((a.lineas || []).length){ d.text('CONTENIDO', L, y); y += 3;
     y = tablaPDF(d, y, [{ t:'Descripción', w:90 }, { t:'Código HS', w:30 }, { t:'Cant.', w:25, r:1 }, { t:'Kg neto', w:35, r:1 }], a.lineas.map(l => [l.desc, l.hs || '', l.cant || '', l.kg ? String(l.kg).replace('.', ',') : ''])); }
   return d;
