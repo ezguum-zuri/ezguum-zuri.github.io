@@ -590,7 +590,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v97';
+const VERSION = 'v98';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -3203,9 +3203,9 @@ function vAjustes(){
         <div class="row-in">${inPin('ad-pin', 'PIN de administrador')}<button class="btn" id="ac-adm">Entrar</button></div></div>` : ''}`;
     else if(r === 'almacen') acceso = `
       <div class="card"><div class="card-t">${icon('lock')} ${miPuesto() === LOGI ? 'Modo Logística' : esLogU() ? 'Logística de ' + esc(miUnidad()) : 'Modo almacén'}</div>
-        <p class="muted" style="margin:-6px 0 12px">${sesion.nombre ? `Has entrado como <b style="color:var(--ink)">${esc(sesion.nombre)}</b>. ` : ''}Estás en el puesto <b style="color:var(--ink)">${esc(miPuesto())}</b>. ${miPuesto() === LOGI ? 'Asignas el transporte de los envíos, confirmas las entregas fuera de la empresa y llevas las rutas de valija y las reglas.' : 'Registras la salida de lo que sale de aquí, y el recibí y la entrega de lo que llega aquí.'}</p>
+        <p class="muted" style="margin:-6px 0 12px">${sesion.nombre ? `Has entrado como <b style="color:var(--ink)">${esc(sesion.nombre)}</b>. ` : ''}Estás en el puesto <b style="color:var(--ink)">${esc(miPuesto())}</b>. ${miPuesto() === LOGI ? 'Asignas el transporte de los envíos, confirmas las entregas fuera de la empresa y llevas las rutas de valija y las reglas.' : esLogU() ? `Ves y gestionas los envíos de ${esc(miUnidad())}: asignas el transporte, preparas la documentación (aduana incluida) y confirmas las entregas fuera de la empresa.` : 'Registras la salida de lo que sale de aquí, y el recibí y la entrega de lo que llega aquí.'}</p>
         ${misPuestos.length > 1 ? `<label class="l">Cambiar de puesto</label><select id="ac-cambia">${opPuestos}</select>` : ''}
-        <div class="btns" style="margin-top:12px"><button class="btn ghost" id="ac-not" type="button">${icon('alert')} Avisos del navegador</button><button class="btn salir-modo" id="ac-salir">${icon('lock')} Salir del modo ${miPuesto() === LOGI ? 'Logística' : 'almacén'}</button></div>
+        <div class="btns" style="margin-top:12px"><button class="btn ghost" id="ac-not" type="button">${icon('alert')} Avisos del navegador</button><button class="btn salir-modo" id="ac-salir">${icon('lock')} Salir del modo ${esLogistica() ? 'Logística' : parsePuesto(miPuesto()).pu ? 'recepción' : 'almacén'}</button></div>
       </div>
       ${personas && yo ? `<div class="card"><div class="card-t">${icon('userCheck')} Personas de ${esc(miPuesto())}</div>
         <p class="muted" style="margin:-6px 0 4px">Puedes dar de alta a un compañero de este puesto. Para cambiarle el PIN o quitarlo, habla con el administrador.</p>
