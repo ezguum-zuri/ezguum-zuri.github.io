@@ -463,6 +463,15 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 #tr-list .ed-plg>summary svg.i{color:var(--pri)}
 .ed-plg.ed-log{margin-top:14px}
 .emp-g{grid-template-columns:1fr 1.6fr 1fr}
+.adu-box{background:#fffbeb !important;border:1.5px solid #fcd34d}
+.adu-wrap{border:1.5px solid #fcd34d;background:#fffbeb;border-radius:14px;padding:14px;margin-bottom:14px}
+.adu-hd,.adu-r{display:grid;grid-template-columns:2.6fr 1fr 1fr .7fr .8fr .9fr 34px;gap:6px;align-items:center}
+.adu-hd{font-size:11.5px;font-weight:700;color:var(--mute);margin:2px 0 4px}.adu-r{margin-bottom:6px}.adu-r input{padding:9px 8px;font-size:14px;min-width:0}
+.au-x{border:0;background:#fff;color:#b91c1c;border-radius:9px;height:36px;cursor:pointer;box-shadow:inset 0 0 0 1.5px #fca5a5}
+.adu-ck{font-size:13.5px;display:flex;align-items:center;gap:6px;margin:3px 0}.adu-ck.ok{color:var(--c-entregado)}.adu-ck.no{color:#b45309;font-weight:600}.adu-ck svg.i{width:16px;height:16px;flex:none}
+.adu-up{display:inline-flex;align-items:center;gap:6px;margin:4px 8px 0 0;padding:8px 12px;border-radius:10px;background:#fff;box-shadow:inset 0 0 0 1.5px #c3ccd8;font-size:13.5px;font-weight:650;cursor:pointer}
+.adu-del{border:0;background:none;color:#b91c1c;cursor:pointer;font-size:13px}
+@media(max-width:700px){.adu-hd{display:none}.adu-r{grid-template-columns:1fr 1fr 1fr;padding:8px;border:1px solid var(--line);border-radius:10px;background:#fff}.adu-r .au-d{grid-column:1/-1}}
 .etq-acc{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .etq-acc>*{flex:1;min-width:150px;display:inline-flex;align-items:center;justify-content:center;gap:7px;height:44px;margin:0;padding:0 14px;border-radius:12px;font:inherit;font-size:14.5px;font-weight:700;cursor:pointer;box-sizing:border-box}
 .etq-cambia{background:#fff;color:var(--pri);border:2px solid var(--pri)}.etq-cambia:hover{background:#eef2ff}
@@ -579,7 +588,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v90';
+const VERSION = 'v91';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -711,7 +720,7 @@ const labelDe = e => {
   return ESTADOS[e.estado].label;
 };
 const PASOS = {
-  transito:  { titulo:e => e.sinCoste ? 'Se lo lleva una persona' : esRec(e) ? 'Pedir la recogida a ' + (trE(e) || 'el transportista') : esExt(e) ? 'Expedir con ' + (trE(e) || 'el transportista') : e.asig.modo === 'valija' ? 'Cargar en la valija' : 'Dar salida',
+  transito:  { aviso:e => faltaAdu(e).length ? 'Aduana: falta ' + faltaAdu(e).join('; ') : '', titulo:e => e.sinCoste ? 'Se lo lleva una persona' : esRec(e) ? 'Pedir la recogida a ' + (trE(e) || 'el transportista') : esExt(e) ? 'Expedir con ' + (trE(e) || 'el transportista') : e.asig.modo === 'valija' ? 'Cargar en la valija' : 'Dar salida',
                texto:e => e.sinCoste ? `Pulsa cuando la persona se lleve el paquete de ${donde(e.origen)}. Lo cerrará ${donde(e.destino)} al recibirlo.` : esRec(e) ? `Pide a ${trE(e)} que lo recoja en ${donde(e.origen)}. ${esOrden(e) ? `Al confirmar se genera el nº de expedición y podrás sacar la orden de transporte en PDF para mandársela a ${trE(e)}.` : `Al confirmar se genera el nº de expedición, se copia y se abre la web de ${trE(e)} para pedir la recogida con esa referencia.`}` : esExt(e) ? `Prepara el paquete en ${donde(e.origen)}. ${esOrden(e) ? `Al confirmar se genera el nº de expedición y podrás sacar la orden de transporte en PDF para mandársela a ${trE(e)}.` : `Al confirmar se genera el nº de expedición, se copia y se abre la web de ${trE(e)} para crear el envío con esa referencia.`}` : e.asig.modo === 'valija' ? `Pulsa cuando el paquete salga de ${donde(e.origen)} en la valija.${valijaExt(e) ? (x => x ? ` Se une a la expedición ${x} de hoy de ${trE(e)}: todos los envíos de la valija de hoy van con el mismo número.` : '')(expAbierta(e)) : ''}${(o => o.length ? ` Hay ${o.length} envío${o.length > 1 ? 's' : ''} más para esta valija (${o.map(x => x.id).join(', ')}): puedes cargarlos todos juntos en la pestaña Valija.` : '')(otrosParaCargar(e))}` : `Pulsa cuando el paquete salga de ${donde(e.origen)}.`,
                boton:e => e.sinCoste ? 'Se lo ha llevado' : esRec(e) ? 'Recogida pedida' : esExt(e) ? 'Confirmar expedición' : e.asig.modo === 'valija' ? 'Cargado en la valija' : 'Confirmar salida' },
   recibido:  { titulo:() => 'Recibir en destino',       texto:e => `Pulsa cuando el paquete llegue a ${donde(e.destino)}.`,                   boton:() => 'Confirmar llegada' },
@@ -1729,6 +1738,7 @@ function vNuevo(ed = null){
         </div>
         <p class="muted" style="margin:0">Hace falta el peso: el total arriba o el de cada bulto (si dejas el total vacío, se suma solo). Logística elige camión, grupaje o transitario y lo asigna a mano.</p>
       </div>
+      <div class="adu-wrap" id="adu-w" hidden><div style="font-weight:700;margin-bottom:6px">${icon('globe')} Aduana: el envío sale o llega de fuera de la UE</div>${editorAdu(ed && ed.aduana || {})}</div>
       <details class="more"><summary>Cambiar fecha y hora</summary><div style="margin-top:10px"><input name="fecha" type="datetime-local" value="${now.toISOString().slice(0,16)}"></div></details>
     </div>
     <div class="card"><div class="card-t"><span class="num">4</span>¿A quién se factura?</div>
@@ -1747,6 +1757,7 @@ function vNuevo(ed = null){
   const F = $('#f');
   if(!AGENDA) cargarAgenda(); autocompletar(F, 'x'); autocompletar(F, 'y');
   const ambito = () => F.ambito.value, origenTipo = () => F.origen.value;
+  bindAdu($('#adu-w'));
   const pintaAmbito = () => {
     const x = ambito() === 'ext', y = origenTipo() === 'ext';
     $('#d-int').hidden = x; $('#d-ext').hidden = !x;
@@ -1758,11 +1769,13 @@ function vNuevo(ed = null){
     ['x_emp','x_dir','x_cp','x_pob','x_pais'].forEach(n => F[n].required = x);
     F.o_se.required = F.o_pe.required = !y;
     ['y_emp','y_dir','y_cp','y_pob','y_pais'].forEach(n => F[n].required = y);
+    $('#adu-w').hidden = !((x && zonaPais(F.x_pais.value) === 'fuera') || (y && zonaPais(F.y_pais.value) === 'fuera'));
     F.pedido.required = !sc && (x || y || st);
     $('#l-ped').innerHTML = 'Nº de pedido o asunto ' + (st ? '<i>(obligatorio: es el pedido que entra en almacén)</i>' : x || y ? '<i>(obligatorio: va con transportista)</i>' : '<i>(opcional en envíos internos)</i>');
     $('#m-ped').textContent = sc ? 'No se factura: el transporte queda como «En mano» y no aparece en Facturación.' : x || y ? 'El transporte lo hace un transportista y se factura a esta unidad y este pedido.' : 'La valija interna no se factura por envío; la unidad sirve para el reparto y las estadísticas.';
   };
   F.querySelectorAll('input[name=ambito], input[name=origen], input[name=dtipo], input[name=sincoste]').forEach(r => r.onchange = pintaAmbito);
+  ['x_pais','y_pais'].forEach(n => { F[n].addEventListener('input', pintaAmbito); F[n].addEventListener('change', pintaAmbito); });
   const marcaPort = () => document.querySelectorAll('[data-port]').forEach(b => b.classList.toggle('on', norm(b.dataset.port) === norm(F.llevadopor.value)));
   document.querySelectorAll('[data-port]').forEach(b => b.onclick = () => { F.llevadopor.value = b.dataset.port; marcaPort(); });
   F.llevadopor.addEventListener('input', marcaPort); marcaPort(); pintaAmbito();
@@ -1813,6 +1826,7 @@ function vNuevo(ed = null){
     const r = { origen, destino, ...(cfg.miEmail ? { emailSol:cfg.miEmail } : {}), tipo:f.tipo, descripcion:f.desc.trim(), bultos:Number(f.bultos) || 1, peso:Number(String(f.peso).replace(',', '.')) || 0,
       prioridad:f.prio, especial:[...F.querySelectorAll('input[name=esp]:checked')].map(c => c.value),
       unidad:f.unidad, pedido:f.pedido.trim(), trazabilidad:(f.traz || '').trim(), entregaMax:f.entmax || '', formato:f.formato || 'paquete' };
+    r.aduana = $('#adu-w').hidden ? null : leeAdu($('#adu-w'));
     { const med = leerMedidas('n-bul') || []; if(med.length) r.medidas = med; else if(!(ed && ed.preparado)) r.medidas = [];
       const suma = med.reduce((t, x) => t + (x.kg || 0), 0); if(!r.peso && suma) r.peso = Math.round(suma * 10) / 10; }
     if(r.especial.includes('carga')){
@@ -1834,6 +1848,8 @@ function vNuevo(ed = null){
       const falta = !med.length || med.length < filas || med.some(x => !x.l || !x.a || !x.h) ? q + ': pon largo, ancho y alto de cada bulto.' : !d.peso ? q + ': pon el peso total o el de cada bulto.' : '';
       if(falta){ alert(falta); b.disabled = false; b.innerHTML = ed ? icon('check') + ' Guardar cambios' : icon('printer') + ' Solicitar envío'; return; }
     }
+    if(d.aduana){ const L = d.aduana.lineas || []; const mal = !L.length ? 'Aduana: añade al menos un artículo con su descripción, cantidad y valor.' : L.some(l => !l.desc || !l.cant || l.valor === '') ? 'Aduana: cada artículo necesita descripción, cantidad y valor (aunque sea sin valor comercial, pon un valor aproximado).' : '';
+      if(mal){ alert(mal); b.disabled = false; b.innerHTML = ed ? icon('check') + ' Guardar cambios' : icon('printer') + ' Solicitar envío'; return; } }
     // De fuera a fuera (p. ej. proveedor → taller) está permitido: lo gestiona Logística de principio a fin
     if(ed){
       try{
@@ -1982,6 +1998,153 @@ const MAX_ETQ = 850 * 1024;   // Firebase admite ~1 MB por documento
 const gestionaTrans = e => rol() === 'admin' || esLogistica() || (!centralizado(e) && rol() === 'almacen' && enPuesto(esRec(e) ? e.destino : e.origen, miPuesto()));
 const esDeOrigen = e => rol() === 'admin' || (rol() === 'almacen' && enPuesto(e.origen, miPuesto()));
 /* Recogida en una empresa de fuera: la etiqueta del transportista se sube aquí y se manda al lugar de recogida (con copia al solicitante) */
+
+/* ===== Aduana (envíos fuera de la UE): datos, factura proforma, packing list y documentos ===== */
+const ADU_MOT = [['venta','Venta (factura comercial del ERP)'],['muestras','Muestras sin valor comercial'],['reparacion','Reparación o garantía'],['devolucion','Devolución'],['propio','Material propio (sin venta)'],['otro','Otro']];
+const ADU_INC = ['DAP','DDP','EXW','FCA','CPT','CIP','DPU'];
+const ADU_DIV = ['EUR','USD','GBP','CHF','CNY','JPY','MXN','BRL','INR','AUD','CAD'];
+const esFuera = e => !!e && ((e.destino && e.destino.externo && zonaPais(e.destino.pais) === 'fuera') || (e.origen && e.origen.externo && zonaPais(e.origen.pais) === 'fuera'));
+const motTxt = k => (ADU_MOT.find(m => m[0] === k) || [k, k || '—'])[1];
+// Catálogo de artículos ya usados (descripción → código HS y país de origen), sacado de los envíos anteriores
+function catAdu(){ const m = new Map(); todosLoc().forEach(e => ((e.aduana || {}).lineas || []).forEach(l => { const k = norm(l.desc); if(l.desc && l.hs && !m.has(k)) m.set(k, { desc:l.desc, hs:l.hs, origen:l.origen }); })); return m; }
+const nAdu = v => { const n = Number(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
+const totAdu = a => ((a || {}).lineas || []).reduce((t, l) => t + nAdu(l.cant) * nAdu(l.valor), 0);
+const fmtNum = v => (Math.round(v * 100) / 100).toLocaleString('es-ES', { minimumFractionDigits:2, maximumFractionDigits:2 });
+const fmtDiv = (v, div) => (Math.round(v * 100) / 100).toLocaleString('es-ES', { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' ' + (div || 'EUR');
+function filaAdu(l = {}){
+  return `<div class="adu-r"><input class="au-d" list="adu-cat" value="${esc(l.desc || '')}" placeholder="Descripción exacta (no «piezas» ni «material»)">
+    <input class="au-h" value="${esc(l.hs || '')}" placeholder="Código HS" inputmode="numeric"><input class="au-o" list="paises" value="${esc(l.origen || 'España')}" placeholder="Origen">
+    <input class="au-c" type="number" min="0" step="1" value="${esc(l.cant ?? '')}" placeholder="Cant."><input class="au-k" type="number" min="0" step="0.01" value="${esc(l.kg ?? '')}" placeholder="Kg neto">
+    <input class="au-v" type="number" min="0" step="0.01" value="${esc(l.valor ?? '')}" placeholder="Valor unit."><button type="button" class="au-x" title="Quitar línea">✕</button></div>`;
+}
+function editorAdu(a = {}){
+  const cat = catAdu();
+  return `<div class="adu-ed"><div class="f" style="margin-bottom:10px">
+      <div class="s2"><label class="l">Motivo del envío</label><select class="au-mot">${ADU_MOT.map(([k, t]) => `<option value="${k}" ${a.motivo === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div><label class="l">Incoterm</label><select class="au-inc">${ADU_INC.map(k => `<option ${(a.incoterm || 'DAP') === k ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
+      <div><label class="l">Divisa</label><select class="au-div">${ADU_DIV.map(k => `<option ${(a.divisa || 'EUR') === k ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
+      <div class="s4"><label class="l">NIF / VAT / EORI del destinatario <i>(el que pida el país)</i></label><input class="au-vat" value="${esc(a.vat || '')}" placeholder="Ej.: US-EIN 12-3456789"></div></div>
+    <label class="l">Artículos</label>
+    <div class="adu-hd"><span>Descripción</span><span>HS</span><span>Origen</span><span>Cant.</span><span>Kg</span><span>Valor u.</span><span></span></div>
+    <div class="adu-lin">${((a.lineas || []).length ? a.lineas : [{}]).map(filaAdu).join('')}</div>
+    <datalist id="adu-cat">${[...cat.values()].map(c => `<option value="${esc(c.desc)}">${esc(c.hs)}</option>`).join('')}</datalist>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn ghost sm au-add">${icon('plus')} Añadir artículo</button><b class="au-tot"></b></div>
+    <p class="muted" style="margin:8px 0 0;font-size:12.5px">Con esto se hace la factura proforma y el packing list. El código HS (TARIC) puede dejarlo en blanco quien pide el envío: lo completa Logística o el almacén antes de expedir. Los artículos que ya se han mandado antes se autocompletan.</p></div>`;
+}
+function bindAdu(root){
+  if(!root) return; const cat = catAdu();
+  const tot = () => { const a = leeAdu(root); root.querySelector('.au-tot').textContent = 'Total: ' + fmtDiv(totAdu(a), a.divisa); };
+  root.querySelector('.au-add').onclick = () => { root.querySelector('.adu-lin').insertAdjacentHTML('beforeend', filaAdu()); tot(); };
+  root.addEventListener('click', ev => { const x = ev.target.closest('.au-x'); if(!x) return; const rs = root.querySelectorAll('.adu-r'); if(rs.length > 1) x.closest('.adu-r').remove(); else x.closest('.adu-r').querySelectorAll('input').forEach(i => i.value = i.classList.contains('au-o') ? 'España' : ''); tot(); });
+  root.addEventListener('input', ev => { if(ev.target.classList.contains('au-d')){ const c = cat.get(norm(ev.target.value)); const r = ev.target.closest('.adu-r'); if(c && !r.querySelector('.au-h').value){ r.querySelector('.au-h').value = c.hs; if(c.origen) r.querySelector('.au-o').value = c.origen; } } tot(); });
+  root.addEventListener('change', tot); tot();
+}
+function leeAdu(root){
+  const v = c => (root.querySelector(c) || {}).value || '';
+  return { motivo:v('.au-mot'), incoterm:v('.au-inc'), divisa:v('.au-div'), vat:v('.au-vat').trim(),
+    lineas:[...root.querySelectorAll('.adu-r')].map(r => ({ desc:r.querySelector('.au-d').value.trim(), hs:r.querySelector('.au-h').value.replace(/\s/g, ''), origen:r.querySelector('.au-o').value.trim(),
+      cant:nAdu(r.querySelector('.au-c').value) || '', kg:nAdu(r.querySelector('.au-k').value) || '', valor:r.querySelector('.au-v').value === '' ? '' : nAdu(r.querySelector('.au-v').value) })).filter(l => l.desc || l.hs || l.valor !== '') };
+}
+// Qué falta para poder expedir
+function faltaAdu(e){
+  if(!esFuera(e)) return [];
+  const a = e.aduana || {}, L = a.lineas || [], f = [];
+  if(!L.length) f.push('los artículos (descripción, cantidad y valor)');
+  else { if(L.some(l => !l.desc || !l.cant || l.valor === '' || l.valor === undefined)) f.push('descripción, cantidad o valor de algún artículo'); if(L.some(l => !l.hs)) f.push('el código HS de algún artículo'); }
+  if(a.motivo === 'venta' && !(e.docsAdu || {}).fc) f.push('adjuntar la factura comercial');
+  return f;
+}
+function bloqueAduana(e){
+  if(!esFuera(e)) return '';
+  const a = e.aduana || {}, dc = e.docsAdu || {}, falta = faltaAdu(e), puede = rol() === 'admin' || esLogistica() || gestionaTrans(e) || (puedeEditar(e) && antesDeSalir(e));
+  const ok = t => `<div class="adu-ck ok">${icon('check')} ${t}</div>`, no = t => `<div class="adu-ck no">${icon('alert')} ${t}</div>`;
+  const doc = (k, t) => dc[k] ? `<div class="adu-ck ok">${icon('check')} ${t}: <a href="#" class="adu-ver" data-k="${k}">${esc(dc[k].nombre)}</a>${puede ? ` <button type="button" class="adu-del" data-k="${k}" title="Quitar">✕</button>` : ''}</div>`
+    : (puede ? `<label class="adu-up">${icon('plus')} ${t}<input type="file" data-k="${k}" accept="application/pdf,image/*" hidden></label>` : '');
+  return `<div class="modo adu-box" style="display:block">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:15px">${icon('globe')} Aduana · fuera de la UE</b>${puede ? `<button type="button" class="btn ghost sm" id="adu-edit">${icon('edit')} ${(a.lineas || []).length ? 'Completar datos' : 'Poner los datos'}</button>` : ''}</div>
+    <div style="font-size:13.5px;color:var(--mute);margin:4px 0 8px">${(a.lineas || []).length ? `${esc(motTxt(a.motivo))} · ${esc(a.incoterm || 'DAP')} · ${(a.lineas || []).length} artículo${a.lineas.length > 1 ? 's' : ''} · <span style="color:var(--ink);font-weight:700">${fmtDiv(totAdu(a), a.divisa)}</span>${a.vat ? ' · Dest.: ' + esc(a.vat) : ''}` : 'Faltan los datos de aduana.'}</div>
+    ${falta.length ? no('Falta: ' + falta.join('; ')) : ok('Datos de aduana completos')}
+    <div class="btns" style="margin-top:8px"><button type="button" class="btn ghost" id="adu-pf">${icon('download')} Factura proforma</button><button type="button" class="btn ghost" id="adu-pl">${icon('download')} Packing list</button></div>
+    <div style="margin-top:8px">${doc('fc', a.motivo === 'venta' ? 'Factura comercial (obligatoria en ventas)' : 'Factura comercial (si hay venta)')}${doc('cert', 'Certificado de origen u otro documento')}</div>
+    <div id="adu-ed-w" hidden></div>
+    <p class="muted" style="margin:8px 0 0;font-size:12.5px">Para el transportista: sube la proforma (o la factura comercial) y el packing list en su web si admite envío sin papel; si no, imprime la proforma 3 veces y métela en la bolsa portadocumentos del bulto.</p></div>`;
+}
+function bindAduana(e){
+  if(!$('.adu-box')) return;
+  const key = k => e.id + '|' + k;
+  $('#adu-pf').onclick = async () => { try{ await cargaPDF(); bajaPDF(proformaPDF(e), `Proforma ${e.expedicion || e.id}.pdf`); }catch(err){ alert('No se pudo crear: ' + err.message); } };
+  $('#adu-pl').onclick = async () => { try{ await cargaPDF(); bajaPDF(packingPDF(e), `Packing list ${e.expedicion || e.id}.pdf`); }catch(err){ alert('No se pudo crear: ' + err.message); } };
+  if($('#adu-edit')) $('#adu-edit').onclick = () => { const w = $('#adu-ed-w'); if(!w.hidden){ w.hidden = true; return; }
+    w.hidden = false; w.innerHTML = editorAdu(e.aduana || {}) + `<button type="button" class="btn" id="adu-save" style="width:100%;margin-top:10px">${icon('check')} Guardar datos de aduana</button>`; bindAdu(w);
+    $('#adu-save').onclick = async () => { const a = leeAdu(w); try{ await Store.update(e.id, cur => { cur.aduana = a; cur.actualizado = Date.now(); return cur; }); toast('Datos de aduana guardados'); vFicha(e.id); }catch(err){ alert(err.message); } }; };
+  document.querySelectorAll('.adu-box input[type=file]').forEach(inp => inp.onchange = () => { const f = inp.files[0]; if(!f) return; const k = inp.dataset.k;
+    if(f.size > MAX_ETQ){ alert('El archivo es demasiado grande (máximo 850 KB).'); return; }
+    const r = new FileReader(); r.onload = async () => { const ts = Date.now(), por = porQuien();
+      try{ await Store.adjSave(key(k), { data:r.result, nombre:f.name, tipo:f.type, ts, por }); await Store.update(e.id, cur => { cur.docsAdu = Object.assign({}, cur.docsAdu, { [k]:{ nombre:f.name, ts, por } }); cur.actualizado = ts; return cur; }); toast('Documento adjuntado'); }catch(err){ alert('No se pudo subir: ' + err.message); }
+      vFicha(e.id); }; r.readAsDataURL(f); });
+  document.querySelectorAll('.adu-ver').forEach(a => a.onclick = async ev => { ev.preventDefault(); let w = null; try{ w = window.open('', '_blank'); }catch(_){}
+    const d = await Store.adjGet(key(a.dataset.k)); if(!d){ if(w) w.close(); toast('No se encuentra'); return; } verAdjunto(d, w); });
+  document.querySelectorAll('.adu-del').forEach(b => b.onclick = async () => { if(!confirm('¿Quitar este documento?')) return; const k = b.dataset.k;
+    try{ try{ await Store.adjDel(key(k)); }catch(_){} await Store.update(e.id, cur => { const d = Object.assign({}, cur.docsAdu); delete d[k]; cur.docsAdu = d; cur.actualizado = Date.now(); return cur; }); }catch(err){ alert(err.message); } vFicha(e.id); });
+}
+function bajaPDF(d, nombre){ const a = document.createElement('a'); a.href = URL.createObjectURL(d.output('blob')); a.download = nombre; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+// Remitente para aduana: la empresa que factura (nombre fiscal, CIF, EORI) y la dirección de salida
+function remitenteAdu(e){
+  const so = datosSoc(sociedadDe(e.unidad)) || {}, o = esRec(e) ? e.origen : e.origen, L = lineasDir(o) || [donde(o)];
+  return { nombre:so.razon || so.nombre || (dirInterna(o) || {}).empresa || cfg.empresa, cif:so.cif || '', eori:so.eori || (so.cif ? 'ES' + so.cif.replace(/^ES/i, '') : ''), lineas:(o.externo ? L.slice(0) : L.slice(1)).filter(l => !/^Att\./.test(l)) };
+}
+function cabeceraAdu(d, titulo, e){
+  const L = 15, txt = v => String(v ?? '').replace(/→/g, '->');
+  d.setFont('helvetica', 'bold'); d.setFontSize(18); d.text(titulo, L, 20);
+  d.setFont('helvetica', 'normal'); d.setFontSize(9.5);
+  d.text(txt(`Nº ${titulo === 'PACKING LIST' ? 'PL' : 'PF'}-${e.expedicion || e.id}   ·   Fecha: ${new Date().toLocaleDateString('es-ES')}${e.pedido ? '   ·   Ref.: ' + e.pedido : ''}`), L, 27);
+  const R = remitenteAdu(e), D = e.destino.externo ? e.destino : null, Dl = lineasDir(e.destino) || [donde(e.destino)];
+  let y = 34; const caja = (x, tit, lin) => { d.setFont('helvetica', 'bold'); d.setFontSize(7.5); d.text(tit, x + 3, y + 5); d.setFont('helvetica', 'normal'); d.setFontSize(9); let yy = y + 10;
+    lin.filter(Boolean).forEach(l => d.splitTextToSize(txt(l), 81).forEach(t => { d.text(t, x + 3, yy); yy += 4.2; })); return yy; };
+  const h1 = caja(L, 'EXPORTADOR / REMITENTE', [R.nombre, ...R.lineas, R.cif ? 'CIF: ' + R.cif : '', R.eori ? 'EORI: ' + R.eori : '']);
+  const h2 = caja(L + 93, 'DESTINATARIO / IMPORTADOR', [...Dl, (e.aduana || {}).vat ? 'NIF/VAT/EORI: ' + e.aduana.vat : '']);
+  const hb = Math.max(h1, h2) - y + 2; d.setLineWidth(.3); d.rect(L, y, 87, hb); d.rect(L + 93, y, 87, hb);
+  return y + hb + 7;
+}
+function tablaPDF(d, y, cols, filas){
+  const L = 15; d.setFillColor(238, 242, 255); d.rect(L, y, 180, 7, 'F'); d.setFont('helvetica', 'bold'); d.setFontSize(8);
+  let x = L; cols.forEach(c => { d.text(c.t, c.r ? x + c.w - 2 : x + 2, y + 4.8, c.r ? { align:'right' } : {}); x += c.w; }); y += 7; d.setFont('helvetica', 'normal'); d.setFontSize(8.5);
+  filas.forEach(f => { const partes = cols.map((c, i) => d.splitTextToSize(String(f[i] ?? ''), c.w - 4)); const h = Math.max(...partes.map(p => p.length)) * 4 + 2.5;
+    if(y + h > 280){ d.addPage(); y = 20; }
+    x = L; partes.forEach((p, i) => { const c = cols[i]; p.forEach((t, j) => d.text(t, c.r ? x + c.w - 2 : x + 2, y + 4.5 + j * 4, c.r ? { align:'right' } : {})); x += c.w; });
+    d.setDrawColor(220); d.line(L, y + h, L + 180, y + h); y += h; });
+  d.setDrawColor(0); return y;
+}
+function proformaPDF(e){
+  const { jsPDF } = window.jspdf, d = new jsPDF({ unit:'mm', format:'a4' }), a = e.aduana || {}, div = a.divisa || 'EUR', L = 15;
+  const venta = a.motivo === 'venta';
+  let y = cabeceraAdu(d, venta ? 'FACTURA PROFORMA' : 'FACTURA PROFORMA', e);
+  d.setFontSize(9); d.setFont('helvetica', 'bold'); d.text('Motivo del envío: ', L, y); d.setFont('helvetica', 'normal'); d.text(motTxt(a.motivo) + (venta ? '' : ' (sin transacción comercial)'), L + 29, y);
+  d.setFont('helvetica', 'bold'); d.text('Incoterm: ', L + 120, y); d.setFont('helvetica', 'normal'); d.text(a.incoterm || 'DAP', L + 137, y); y += 6;
+  const filas = (a.lineas || []).map(l => [l.desc, l.hs || '', l.origen || '', l.cant || '', l.kg ? String(l.kg).replace('.', ',') : '', l.valor !== '' ? fmtNum(nAdu(l.valor)) : '', fmtNum(nAdu(l.cant) * nAdu(l.valor))]);
+  y = tablaPDF(d, y, [{ t:'Descripción', w:62 }, { t:'Código HS', w:22 }, { t:'Origen', w:20 }, { t:'Cant.', w:13, r:1 }, { t:'Kg neto', w:16, r:1 }, { t:'Valor u.', w:21, r:1 }, { t:'Total ' + div, w:26, r:1 }], filas);
+  const kgN = (a.lineas || []).reduce((t, l) => t + nAdu(l.kg), 0);
+  y += 4; d.setFont('helvetica', 'bold'); d.setFontSize(10); d.text('TOTAL: ' + fmtDiv(totAdu(a), div), L + 180, y, { align:'right' });
+  d.setFont('helvetica', 'normal'); d.setFontSize(9); y += 6;
+  d.text(`Bultos: ${e.bultos || 1}   ·   Peso bruto: ${e.peso ? String(e.peso).replace('.', ',') + ' kg' : '—'}${kgN ? '   ·   Peso neto: ' + String(Math.round(kgN * 100) / 100).replace('.', ',') + ' kg' : ''}${e.expedicion ? '   ·   Expedición: ' + e.expedicion : ''}`, L, y); y += 9;
+  d.setFontSize(8.5); d.splitTextToSize(venta ? 'Factura proforma a efectos aduaneros. La factura comercial definitiva acompaña al envío.' : 'Valor declarado solo a efectos aduaneros. Mercancía sin transacción comercial: no se ha realizado ninguna venta.', 180).forEach(t => { d.text(t, L, y); y += 4.2; });
+  y += 2; d.text('Declaramos que la información de este documento es verdadera y correcta y que el origen de las mercancías es el indicado.', L, y); y += 16;
+  d.text('Firma y sello: ______________________________', L, y); d.text('Nombre: ' + (cfg.usuario || ''), L + 110, y);
+  return d;
+}
+function packingPDF(e){
+  const { jsPDF } = window.jspdf, d = new jsPDF({ unit:'mm', format:'a4' }), a = e.aduana || {}, L = 15, u = U();
+  let y = cabeceraAdu(d, 'PACKING LIST', e);
+  d.setFont('helvetica', 'bold'); d.setFontSize(9.5); d.text('BULTOS', L, y); y += 3;
+  const n = e.bultos || 1, med = e.medidas || [];
+  const fb = Array.from({ length:n }, (_, i) => { const m = med[i] || (med.length === 1 && n > 1 ? null : null) || {}; return [String(i + 1) + ' / ' + n, (m.l || m.a || m.h) ? medTxt(m, u) : '', m.kg ? String(m.kg).replace('.', ',') + ' kg' : '', e.formato === 'palet' ? 'Palet' : 'Caja / paquete']; });
+  y = tablaPDF(d, y, [{ t:'Bulto', w:25 }, { t:'Medidas (' + u + ')', w:60 }, { t:'Peso bruto', w:35, r:1 }, { t:'Tipo', w:60 }], fb);
+  y += 4; d.setFont('helvetica', 'bold'); d.setFontSize(9.5); d.text(`Total: ${n} bulto${n > 1 ? 's' : ''}${e.peso ? ' · ' + String(e.peso).replace('.', ',') + ' kg' : ''}`, L, y); y += 9;
+  if((a.lineas || []).length){ d.text('CONTENIDO', L, y); y += 3;
+    y = tablaPDF(d, y, [{ t:'Descripción', w:90 }, { t:'Código HS', w:30 }, { t:'Cant.', w:25, r:1 }, { t:'Kg neto', w:35, r:1 }], a.lineas.map(l => [l.desc, l.hs || '', l.cant || '', l.kg ? String(l.kg).replace('.', ',') : ''])); }
+  return d;
+}
+
 function bloqueEtqRec(e){
   if(!esRec(e) || !conTrans(e) || esOrden(e) || !['transito','entregado'].includes(e.estado)) return '';
   const T = esc(trE(e)), et = e.etiqueta, md = e.etqMandada, sube = gestionaTrans(e) && e.estado === 'transito', mail = (e.origen || {}).email;
@@ -2399,7 +2562,7 @@ async function vFicha(id, nuevo){
       const conSeg = nx === 'transito' && e.asig && e.asig.modo === 'transportista';
       const lblPor = { transito: esRec(e) ? 'Quién pide la recogida' : ext ? 'Quién lo prepara' : e.asig.modo === 'valija' ? 'Quién lleva la valija' : 'Quién se lo lleva', recibido:'Quién lo recibe en destino', entregado: esStock(e) ? 'Quién da la entrada' : ext ? 'Quién lo confirma' : 'Quién lo entrega' }[nx];
       accion = `<div class="card next-card" style="--c:${col(nx)}">
-        <div class="next-head"><span class="next-ic">${icon(ESTADOS[nx].icon)}</span><div><small>Paso ${idx + 2} de ${O.length}</small><b>${esc(P.titulo(e))}</b><p>${esc(P.texto(e))}</p></div></div>
+        <div class="next-head"><span class="next-ic">${icon(ESTADOS[nx].icon)}</span><div><small>Paso ${idx + 2} de ${O.length}</small><b>${esc(P.titulo(e))}</b><p>${esc(P.texto(e))}</p>${P.aviso && conTrans(e) && P.aviso(e) ? `<p style="color:#b45309;font-weight:650;margin-top:4px">⚠ ${esc(P.aviso(e))}</p>` : ''}</div></div>
         <div class="fields">
           ${conSeg ? `<div><label class="l">Nº de seguimiento de ${esc(trE(e))} <i>(opcional)</i></label><input id="a-seg" autocomplete="off" placeholder="El que genera el transportista (si lo tienes ya)"></div>
             <div class="grid2"><div><label class="l">Bultos</label><input id="a-bul" type="number" min="1" value="${e.bultos}" inputmode="numeric"></div><div><label class="l">Peso real <i>(kg)</i></label><input id="a-peso" type="number" min="0" step="0.1" inputmode="decimal" value="${e.peso || ''}"></div></div>${camposMedidas(e, 'a-bul')}` : ''}
@@ -2456,6 +2619,7 @@ async function vFicha(id, nuevo){
         <div><small>Para</small><b>${esc(donde(dest))}</b><span>${esc(esStock(e) ? 'Entrada en almacén' : dest.persona || '')}</span></div>
       </div>
       ${bloqueAsig(e)}
+      ${bloqueAduana(e)}
       ${e.unidad ? `<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><span class="tag">${esc(e.unidad)}</span>${e.pedido ? `<span class="tag">${esc(e.pedido)}</span>` : porTrans(e) ? '<span class="badge urg">Falta pedido o asunto</span>' : ''}</div>` : ''}
       <div class="follow btns">${!alm && !(e.estado === 'entregado' && !sigo(e.id)) ? '<button class="btn ghost" id="b-follow"></button>' : ''}${puedeEditar(e) ? `<a class="btn ghost" href="#/editar/${encodeURIComponent(e.id)}">${icon('edit')} Modificar</a>` : ''}</div>
     </div>
@@ -2493,7 +2657,7 @@ async function vFicha(id, nuevo){
   document.querySelectorAll('[data-cpv]').forEach(b => b.onclick = async () => { const v = b.dataset.cpv;
     try{ await navigator.clipboard.writeText(v); document.querySelectorAll('.cpf button.ok').forEach(x => x.classList.remove('ok')); b.classList.add('ok'); toast('Copiado: ' + v); }catch(_){ prompt('Copia:', v); } });
   document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { const t = $('#' + b.dataset.copy).textContent; try{ await navigator.clipboard.writeText(t); toast('Dirección copiada'); }catch(_){ prompt('Copia la dirección:', t.replace(/\n/g, ', ')); } });
-  bindEtiqueta(e); bindEtqRec(e); bindOrden(e); bindGestion(e); if($('#np-btn')) $('#np-btn').onclick = () => noPuede(e, $('#np-sel').value);
+  bindEtiqueta(e); bindEtqRec(e); bindAduana(e); bindOrden(e); bindGestion(e); if($('#np-btn')) $('#np-btn').onclick = () => noPuede(e, $('#np-sel').value);
   if($('#b-exp')) $('#b-exp').onclick = async () => { try{ await navigator.clipboard.writeText(e.expedicion); toast('Copiado: ' + e.expedicion); }catch(_){ prompt('Copia el nº de expedición:', e.expedicion); } };
   if($('#seg-save')){
     // El nº del transportista se guarda solo: al salir del campo, con Enter o al dejar de escribir (no hace falta pulsar «Guardar nº»)
@@ -2555,6 +2719,7 @@ async function vFicha(id, nuevo){
         ev.lugar = donde(dest);
         if(sig && sig.drawn()) ev.firma = sig.data();
       }
+      if(nx === 'transito' && conTrans(e) && faltaAdu(e).length && !confirm('Aduana: falta ' + faltaAdu(e).join('; ') + '.\n\nSin esto el envío puede quedarse retenido en aduana. ¿Seguir igualmente?')) return;
       const b = $('#a-go'); b.disabled = true; b.textContent = 'Guardando…';
       // Con transportista: se abre ya su web (en el mismo toque, para que el navegador no la bloquee) y se copia el EXP
       const web = necesitaExp ? (transDe(trE(e)) || {}).web : '';
@@ -3488,6 +3653,7 @@ function filaEmpresa(so = {}){
     <div class="car-g emp-g"><div><label class="cl">Nombre</label><input class="emp-n" value="${esc(so.nombre || '')}" placeholder="Ej.: Technology"></div>
       <div><label class="cl">Nombre fiscal <i>(para la factura)</i></label><input class="emp-r" value="${esc(so.razon || '')}" placeholder="Ej.: Ingeteam Power Technology, S.A."></div>
       <div><label class="cl">CIF <i>(opcional)</i></label><input class="emp-c" value="${esc(so.cif || '')}" placeholder="A12345678"></div></div>
+    <div style="max-width:320px;margin-bottom:10px"><label class="cl">EORI <i>(para aduana; si lo dejas vacío se usa ES + CIF)</i></label><input class="emp-eo" value="${esc(so.eori || '')}" placeholder="ESA12345678"></div>
     <label class="cl">Dónde está</label>
     <div class="emp-eds">${edifs.length ? edifs.map(x => `<label><input type="checkbox" value="${esc(x)}" ${eds.includes(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('') : '<span class="muted" style="font-size:13px">Añade primero los edificios en «Almacenes, recepciones y personas».</span>'}</div>
     <label class="cl" style="margin-top:10px">Unidades de negocio <i>(una por línea; déjalo vacío si no tiene)</i></label>
@@ -3653,7 +3819,7 @@ function leerReglas(){
   if($('#port-list')) cfg.portadores = [...new Set($('#port-list').value.split('\n').map(x => x.trim()).filter(Boolean))];
   if($('#emp-list')){
     const lin = t => [...new Set(String(t || '').split('\n').map(x => x.trim()).filter(Boolean))];
-    const soc = [...document.querySelectorAll('#emp-list .emp-box')].map(b => ({ nombre:b.querySelector('.emp-n').value.trim(), razon:b.querySelector('.emp-r').value.trim(), cif:b.querySelector('.emp-c').value.trim(),
+    const soc = [...document.querySelectorAll('#emp-list .emp-box')].map(b => ({ nombre:b.querySelector('.emp-n').value.trim(), razon:b.querySelector('.emp-r').value.trim(), cif:b.querySelector('.emp-c').value.trim(), eori:(b.querySelector('.emp-eo') || {}).value ? b.querySelector('.emp-eo').value.trim() : '',
       edificios:[...b.querySelectorAll('.emp-eds input:checked')].map(i => i.value), unidades:lin(b.querySelector('.emp-u').value) })).filter(x => x.nombre);
     const m = {}, us = [];
     soc.forEach(so => { m[so.nombre] = so.nombre; unidadesDe(so).forEach(u => { if(!us.includes(u)) us.push(u); if(!m[u] || u !== m[u]) m[u] = so.nombre; }); });
