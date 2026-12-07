@@ -588,7 +588,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v92';
+const VERSION = 'v93';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1741,7 +1741,13 @@ function vNuevo(ed = null){
         </div>
         <p class="muted" style="margin:0">Hace falta el peso: el total arriba o el de cada bulto (si dejas el total vacío, se suma solo). Logística elige camión, grupaje o transitario y lo asigna a mano.</p>
       </div>
-      <div class="adu-wrap" id="adu-w" hidden><div style="font-weight:700;margin-bottom:6px">${icon('globe')} Aduana: el envío sale o llega de fuera de la UE</div>${editorAdu(ed && ed.aduana || {})}</div>
+      <div class="adu-wrap" id="adu-w" hidden><div style="font-weight:700;margin-bottom:4px">${icon('globe')} Fuera de la UE: pasa por aduana</div>
+        <p class="muted" style="margin:0 0 10px;font-size:13px">Logística se encarga de la documentación. Solo necesita saber esto:</p>
+        <label class="l">¿Es una venta?</label>
+        <div class="pills" style="margin-bottom:12px"><label class="pill"><input type="radio" name="adu_v" value="si" ${ed && ed.aduana && ed.aduana.motivo === 'venta' ? 'checked' : ''}><span>Sí, hay factura</span></label>
+          <label class="pill"><input type="radio" name="adu_v" value="no" ${ed && ed.aduana && ed.aduana.motivo !== 'venta' ? 'checked' : ''}><span>No (reparación, garantía, muestras, material propio…)</span></label></div>
+        <label class="l">¿Qué va dentro y cuánto vale, aproximadamente?</label>
+        <textarea name="adu_r" style="min-height:70px" placeholder="Ej.: 2 tarjetas de control INGECON y 5 cables de comunicaciones, unos 760 €">${esc(ed && ed.aduana ? ed.aduana.resumen || '' : '')}</textarea></div>
       <details class="more"><summary>Cambiar fecha y hora</summary><div style="margin-top:10px"><input name="fecha" type="datetime-local" value="${now.toISOString().slice(0,16)}"></div></details>
     </div>
     <div class="card"><div class="card-t"><span class="num">4</span>¿A quién se factura?</div>
@@ -1760,7 +1766,6 @@ function vNuevo(ed = null){
   const F = $('#f');
   if(!AGENDA) cargarAgenda(); autocompletar(F, 'x'); autocompletar(F, 'y');
   const ambito = () => F.ambito.value, origenTipo = () => F.origen.value;
-  bindAdu($('#adu-w'));
   const pintaAmbito = () => {
     const x = ambito() === 'ext', y = origenTipo() === 'ext';
     $('#d-int').hidden = x; $('#d-ext').hidden = !x;
@@ -1829,7 +1834,8 @@ function vNuevo(ed = null){
     const r = { origen, destino, ...(cfg.miEmail ? { emailSol:cfg.miEmail } : {}), tipo:f.tipo, descripcion:f.desc.trim(), bultos:Number(f.bultos) || 1, peso:Number(String(f.peso).replace(',', '.')) || 0,
       prioridad:f.prio, especial:[...F.querySelectorAll('input[name=esp]:checked')].map(c => c.value),
       unidad:f.unidad, pedido:f.pedido.trim(), trazabilidad:(f.traz || '').trim(), entregaMax:f.entmax || '', formato:f.formato || 'paquete' };
-    r.aduana = $('#adu-w').hidden ? null : leeAdu($('#adu-w'));
+    if($('#adu-w').hidden) r.aduana = null;
+    else { const prev = (ed && ed.aduana) || {}, venta = f.adu_v === 'si'; r.aduana = Object.assign({}, prev, { resumen:(f.adu_r || '').trim(), motivo:venta ? 'venta' : (prev.motivo && prev.motivo !== 'venta' ? prev.motivo : '') }); r.aduana.venta = venta; }
     { const med = leerMedidas('n-bul') || []; if(med.length) r.medidas = med; else if(!(ed && ed.preparado)) r.medidas = [];
       const suma = med.reduce((t, x) => t + (x.kg || 0), 0); if(!r.peso && suma) r.peso = Math.round(suma * 10) / 10; }
     if(r.especial.includes('carga')){
@@ -1851,7 +1857,7 @@ function vNuevo(ed = null){
       const falta = !med.length || med.length < filas || med.some(x => !x.l || !x.a || !x.h) ? q + ': pon largo, ancho y alto de cada bulto.' : !d.peso ? q + ': pon el peso total o el de cada bulto.' : '';
       if(falta){ alert(falta); b.disabled = false; b.innerHTML = ed ? icon('check') + ' Guardar cambios' : icon('printer') + ' Solicitar envío'; return; }
     }
-    if(d.aduana){ const L = d.aduana.lineas || []; const mal = !L.length ? 'Aduana: añade al menos un artículo con su descripción, cantidad y valor.' : L.some(l => !l.desc || !l.cant || l.valor === '') ? 'Aduana: cada artículo necesita descripción, cantidad y valor (aunque sea sin valor comercial, pon un valor aproximado).' : '';
+    if(d.aduana){ const mal = !f.adu_v ? 'Fuera de la UE: indica si es una venta o no.' : !d.aduana.resumen ? 'Fuera de la UE: escribe qué va dentro y cuánto vale aproximadamente.' : '';
       if(mal){ alert(mal); b.disabled = false; b.innerHTML = ed ? icon('check') + ' Guardar cambios' : icon('printer') + ' Solicitar envío'; return; } }
     // De fuera a fuera (p. ej. proveedor → taller) está permitido: lo gestiona Logística de principio a fin
     if(ed){
@@ -2003,7 +2009,7 @@ const esDeOrigen = e => rol() === 'admin' || (rol() === 'almacen' && enPuesto(e.
 /* Recogida en una empresa de fuera: la etiqueta del transportista se sube aquí y se manda al lugar de recogida (con copia al solicitante) */
 
 /* ===== Aduana (envíos fuera de la UE): datos, factura proforma, packing list y documentos ===== */
-const ADU_MOT = [['venta','Venta (factura comercial del ERP)'],['muestras','Muestras sin valor comercial'],['reparacion','Reparación o garantía'],['devolucion','Devolución'],['propio','Material propio (sin venta)'],['otro','Otro']];
+const ADU_MOT = [['','Sin venta: elige el motivo'],['venta','Venta (factura comercial del ERP)'],['muestras','Muestras sin valor comercial'],['reparacion','Reparación o garantía'],['devolucion','Devolución'],['propio','Material propio (sin venta)'],['otro','Otro']];
 const ADU_INC = ['DAP','DDP','EXW','FCA','CPT','CIP','DPU'];
 const ADU_DIV = ['EUR','USD','GBP','CHF','CNY','JPY','MXN','BRL','INR','AUD','CAD'];
 const esFuera = e => !!e && ((e.destino && e.destino.externo && zonaPais(e.destino.pais) === 'fuera') || (e.origen && e.origen.externo && zonaPais(e.origen.pais) === 'fuera'));
@@ -2054,32 +2060,35 @@ function faltaAdu(e){
   const a = e.aduana || {}, L = a.lineas || [], f = [];
   if(!L.length) f.push('los artículos (descripción, cantidad y valor)');
   else { if(L.some(l => !l.desc || !l.cant || l.valor === '' || l.valor === undefined)) f.push('descripción, cantidad o valor de algún artículo'); if(L.some(l => !l.hs)) f.push('el código HS de algún artículo'); }
+  if(!a.motivo) f.push('el motivo del envío');
   if(a.motivo === 'venta' && !(e.docsAdu || {}).fc) f.push('adjuntar la factura comercial');
   return f;
 }
 function bloqueAduana(e){
   if(!esFuera(e)) return '';
-  const a = e.aduana || {}, dc = e.docsAdu || {}, falta = faltaAdu(e), puede = rol() === 'admin' || esLogistica() || gestionaTrans(e) || (puedeEditar(e) && antesDeSalir(e));
+  const a = e.aduana || {}, dc = e.docsAdu || {}, falta = faltaAdu(e), puede = rol() === 'admin' || esLogistica() || gestionaTrans(e);
   const ok = t => `<div class="adu-ck ok">${icon('check')} ${t}</div>`, no = t => `<div class="adu-ck no">${icon('alert')} ${t}</div>`;
   const doc = (k, t) => dc[k] ? `<div class="adu-ck ok">${icon('check')} ${t}: <a href="#" class="adu-ver" data-k="${k}">${esc(dc[k].nombre)}</a>${puede ? ` <button type="button" class="adu-del" data-k="${k}" title="Quitar">✕</button>` : ''}</div>`
     : (puede ? `<label class="adu-up">${icon('plus')} ${t}<input type="file" data-k="${k}" accept="application/pdf,image/*" hidden></label>` : '');
   return `<div class="modo adu-box" style="display:block">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:15px">${icon('globe')} Aduana · fuera de la UE</b>${puede ? `<button type="button" class="btn ghost sm" id="adu-edit">${icon('edit')} ${(a.lineas || []).length ? 'Completar datos' : 'Poner los datos'}</button>` : ''}</div>
-    <div style="font-size:13.5px;color:var(--mute);margin:4px 0 8px">${(a.lineas || []).length ? `${esc(motTxt(a.motivo))} · ${esc(a.incoterm || 'DAP')} · ${(a.lineas || []).length} artículo${a.lineas.length > 1 ? 's' : ''} · <span style="color:var(--ink);font-weight:700">${fmtDiv(totAdu(a), a.divisa)}</span>${a.vat ? ' · Dest.: ' + esc(a.vat) : ''}` : 'Faltan los datos de aduana.'}</div>
+    <div style="font-size:13.5px;color:var(--mute);margin:4px 0 8px">${(a.lineas || []).length ? `${esc(motTxt(a.motivo))} · ${esc(a.incoterm || 'DAP')} · ${(a.lineas || []).length} artículo${a.lineas.length > 1 ? 's' : ''} · <span style="color:var(--ink);font-weight:700">${fmtDiv(totAdu(a), a.divisa)}</span>${a.vat ? ' · Dest.: ' + esc(a.vat) : ''}` : puede ? 'Faltan los datos de aduana: complétalos con lo que indica quien lo pide.' : ''}</div>
+    ${a.resumen ? `<div style="font-size:13.5px;background:#fff;border-radius:10px;padding:8px 10px;margin-bottom:6px"><b style="display:inline">Según quien lo pide${a.venta === undefined ? '' : a.venta ? ' (es una venta)' : ' (no es una venta)'}:</b> ${esc(a.resumen)}</div>` : ''}
+    ${!puede ? `<div class="muted" style="font-size:13.5px">Logística se encarga de la documentación de aduana.${falta.length ? '' : ' Ya está completa.'}</div></div>` : ''}${!puede ? '' : `
     ${falta.length ? no('Falta: ' + falta.join('; ')) : ok('Datos de aduana completos')}
     <div class="btns" style="margin-top:8px"><button type="button" class="btn ghost" id="adu-pf">${icon('download')} Factura proforma</button><button type="button" class="btn ghost" id="adu-pl">${icon('download')} Packing list</button></div>
     <div style="margin-top:8px">${doc('fc', a.motivo === 'venta' ? 'Factura comercial (obligatoria en ventas)' : 'Factura comercial (si hay venta)')}${doc('cert', 'Certificado de origen u otro documento')}</div>
     <div id="adu-ed-w" hidden></div>
-    <p class="muted" style="margin:8px 0 0;font-size:12.5px">Para el transportista: sube la proforma (o la factura comercial) y el packing list en su web si admite envío sin papel; si no, imprime la proforma 3 veces y métela en la bolsa portadocumentos del bulto.</p></div>`;
+    <p class="muted" style="margin:8px 0 0;font-size:12.5px">Para el transportista: sube la proforma (o la factura comercial) y el packing list en su web si admite envío sin papel; si no, imprime la proforma 3 veces y métela en la bolsa portadocumentos del bulto.</p></div>`}`;
 }
 function bindAduana(e){
-  if(!$('.adu-box')) return;
+  if(!$('#adu-pf')) return;
   const key = k => e.id + '|' + k;
   $('#adu-pf').onclick = async () => { try{ await cargaPDF(); bajaPDF(proformaPDF(e), `Proforma ${e.expedicion || e.id}.pdf`); }catch(err){ alert('No se pudo crear: ' + err.message); } };
   $('#adu-pl').onclick = async () => { try{ await cargaPDF(); bajaPDF(packingPDF(e), `Packing list ${e.expedicion || e.id}.pdf`); }catch(err){ alert('No se pudo crear: ' + err.message); } };
   if($('#adu-edit')) $('#adu-edit').onclick = () => { const w = $('#adu-ed-w'); if(!w.hidden){ w.hidden = true; return; }
     w.hidden = false; w.innerHTML = editorAdu(e.aduana || {}) + `<button type="button" class="btn" id="adu-save" style="width:100%;margin-top:10px">${icon('check')} Guardar datos de aduana</button>`; bindAdu(w);
-    $('#adu-save').onclick = async () => { const a = leeAdu(w); try{ await Store.update(e.id, cur => { cur.aduana = a; cur.actualizado = Date.now(); return cur; }); toast('Datos de aduana guardados'); vFicha(e.id); }catch(err){ alert(err.message); } }; };
+    $('#adu-save').onclick = async () => { const a = leeAdu(w); try{ await Store.update(e.id, cur => { cur.aduana = Object.assign({}, cur.aduana, a); cur.actualizado = Date.now(); return cur; }); toast('Datos de aduana guardados'); vFicha(e.id); }catch(err){ alert(err.message); } }; };
   document.querySelectorAll('.adu-box input[type=file]').forEach(inp => inp.onchange = () => { const f = inp.files[0]; if(!f) return; const k = inp.dataset.k;
     if(f.size > MAX_ETQ){ alert('El archivo es demasiado grande (máximo 850 KB).'); return; }
     const r = new FileReader(); r.onload = async () => { const ts = Date.now(), por = porQuien();
