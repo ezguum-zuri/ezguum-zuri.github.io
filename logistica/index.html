@@ -463,6 +463,8 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 #tr-list .ed-plg>summary svg.i{color:var(--pri)}
 .ed-plg.ed-log{margin-top:14px}
 .emp-g{grid-template-columns:1fr 1.6fr 1fr}
+.emp-lp{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1.5px #c7d2fe;cursor:pointer}
+.emp-lp input{width:20px;height:20px;margin:2px 0 0;flex:none}.emp-lp small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px;font-weight:400}
 .adu-box{background:#fffbeb !important;border:1.5px solid #fcd34d}
 .adu-wrap{border:1.5px solid #fcd34d;background:#fffbeb;border-radius:14px;padding:14px;margin-bottom:14px}
 .adu-hd,.adu-r{display:grid;grid-template-columns:2.6fr 1fr 1fr .7fr .8fr .9fr 34px;gap:6px;align-items:center}
@@ -588,7 +590,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v94';
+const VERSION = 'v95';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -3472,7 +3474,7 @@ function vAjustes(){
     const fb = val('#s-fb') ?? cfg.firebase;
     if(fb){ try{ parseFirebase(fb); }catch(err){ alert('La configuración de Firebase no es válida: ' + err.message); return; } }
     cfg.firebase = fb; Object.assign(cfg, FIJO); saveCfg();
-    if((adm && $('#pu-list')) || $('#ru-list') || $('#ed-list')){ try{ await guardarCompartida(); }catch(err){ alert('Se guardó en este aparato, pero no se pudo compartir: ' + err.message); } }
+    if((adm && $('#pu-list')) || $('#ru-list') || $('#ed-list')){ try{ await guardarCompartida(); await aplicaRenombraLog(); }catch(err){ alert('Se guardó en este aparato, pero no se pudo compartir: ' + err.message); } }
     if(fb !== fbOld){ location.hash = '#/inicio'; location.reload(); return; }
     refresco('Ajustes guardados');
   };
@@ -3587,6 +3589,12 @@ const filaRuta = (r = {}) => { const al = ALMACENES().map(p => [p, p]); const o 
       <div class="ru-pr" data-co="bulto"><label class="cl">Por bulto (€)</label><input class="ru-pb" type="number" min="0" step="0.01" value="${num(r.precioBulto)}" placeholder="Ej.: 2"></div></div>
     <p class="muted ru-ayuda" style="margin:6px 0 0;font-size:12.5px"><span class="ru-ay1">${cobro === 'bulto' ? 'Cada envío paga: precio por envío + precio por bulto × sus bultos.' : 'Estimado: el precio de cada viaje (un día de valija) se reparte a partes iguales entre los envíos de ese día. Cuando llegue la factura, pon el importe real de cada expedición en Facturación.'}</span> Los envíos que se cargan juntos en la valija comparten un solo nº de expedición.</p>
   </div></details>`; };
+/* Logística que ya existe con otro nombre y que puede pasar a ser la de esta empresa: una de sus unidades o su nombre sin «Ingeteam» */
+function logCandidata(so){
+  const lu = cfg.logUnidades || [], nom = so.nombre || ''; if(!nom || lu.includes(nom)) return '';
+  const emps = empresas().map(x => x.nombre);
+  return lu.find(x => !emps.includes(x) && norm(nom).endsWith(' ' + norm(x))) || lu.find(x => !emps.includes(x) && (so.unidades || []).includes(x) && norm(nom).includes(norm(x))) || '';
+}
 const ALM_REGLA = () => [...new Set((cfg.puestos || []).map(p => { const P = parsePuesto(p); return P.se ? textoPuesto(P.se, P.ed) : ''; }).filter(Boolean))];
 const filaRegla = (r = {}) => { const am = r.ambito || 'nacional', alms = ALM_REGLA();
   const tr = r.trans || ((cfg.transportistas || [])[0] || {}).nombre;
@@ -3661,7 +3669,8 @@ function filaEmpresa(so = {}){
   const nuevo = !so.nombre, us = (so.unidades || (cfg.unidades || []).filter(u => u !== so.nombre && sociedadDe(u) === so.nombre)), eds = so.edificios || [];
   const edifs = edificiosDe().map(b => textoPuesto(b.se, b.ed)), logP = (cfg.logUnidades || []).includes(so.nombre);
   const res = nuevo ? 'nueva' : [eds.length ? eds.map(x => parsePuesto(x).ed || x).join(', ') : '', us.length ? us.length + (us.length === 1 ? ' unidad' : ' unidades') : 'sin unidades', logP ? 'Logística propia' : ''].filter(Boolean).join(' · ');
-  return `<details class="ed-plg emp-box"${nuevo ? ' open' : ''}><summary><span class="car-t emp-t">${icon('tag')} ${nuevo ? 'Empresa nueva' : esc(so.nombre)}</span><span class="ed-cnt">${esc(res)}</span></summary>
+  const cand = logCandidata(so);
+  return `<details class="ed-plg emp-box" data-orig="${esc(so.nombre || '')}"${nuevo ? ' open' : ''}><summary><span class="car-t emp-t">${icon('tag')} ${nuevo ? 'Empresa nueva' : esc(so.nombre)}</span><span class="ed-cnt">${esc(res)}</span></summary>
   <div class="ed-body"><div class="ed-qx"><button type="button" class="btn ghost sm emp-x" style="color:#b91c1c">✕ Quitar empresa</button></div>
     <div class="car-g emp-g"><div><label class="cl">Nombre</label><input class="emp-n" value="${esc(so.nombre || '')}" placeholder="Ej.: Technology"></div>
       <div><label class="cl">Nombre fiscal <i>(para la factura)</i></label><input class="emp-r" value="${esc(so.razon || '')}" placeholder="Ej.: Ingeteam Power Technology, S.A."></div>
@@ -3671,7 +3680,8 @@ function filaEmpresa(so = {}){
     <div class="emp-eds">${edifs.length ? edifs.map(x => `<label><input type="checkbox" value="${esc(x)}" ${eds.includes(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('') : '<span class="muted" style="font-size:13px">Añade primero los edificios en «Almacenes, recepciones y personas».</span>'}</div>
     <label class="cl" style="margin-top:10px">Unidades de negocio <i>(una por línea; déjalo vacío si no tiene)</i></label>
     <textarea class="emp-u" style="min-height:80px" placeholder="Ej.: Systems&#10;ADE&#10;Marine">${esc(us.join('\n'))}</textarea>
-    <p class="muted" style="margin:8px 0 0;font-size:12.5px">${logP ? `Tiene su propia Logística: <b>${esc(puestoLogU(so.nombre))}</b>, que ve los envíos de todas sus unidades.` : 'Sus envíos los lleva Logística (general). Si tiene Logística propia, añádela en el recuadro Logística de «Almacenes, recepciones y personas».'}</p>
+    <label class="emp-lp"><input type="checkbox" class="emp-lpc" ${logP ? 'checked' : ''}> <span><b>Tiene su propia Logística</b><small>${logP ? `Es <b>${esc(puestoLogU(so.nombre))}</b>: ve y gestiona los envíos de todas sus unidades. Sus personas se dan de alta en el recuadro Logística de «Almacenes, recepciones y personas».`
+      : cand ? `Ahora hay una <b>${esc(puestoLogU(cand))}</b> que solo ve la unidad ${esc(cand)}. Si marcas la casilla, pasará a ser la Logística de toda la empresa, con sus personas.` : 'Si no la marcas, sus envíos los lleva Logística (general). Al marcarla se crea «Logística (' + esc(so.nombre || 'empresa') + ')» y luego le das de alta personas.'}</small></span></label>
   </div></details>`;
 }
 function cardReglas(){
@@ -3838,7 +3848,30 @@ function leerReglas(){
     soc.forEach(so => { m[so.nombre] = so.nombre; unidadesDe(so).forEach(u => { if(!us.includes(u)) us.push(u); if(!m[u] || u !== m[u]) m[u] = so.nombre; }); });
     lin(($('#un-sueltas') || {}).value).forEach(u => { if(!us.includes(u)) us.push(u); });
     cfg.sociedades = soc; cfg.socDe = m; cfg.unidades = us;
+    // Logística propia de cada empresa: se crea, se quita o se renombra con la empresa (y sus personas pasan al nombre nuevo)
+    let lu = [...(cfg.logUnidades || [])]; const ren = [];
+    [...document.querySelectorAll('#emp-list .emp-box')].forEach(b => {
+      const nom = b.querySelector('.emp-n').value.trim(), orig = b.dataset.orig || '', lp = b.querySelector('.emp-lpc').checked; if(!nom) return;
+      if(orig && orig !== nom && lu.includes(orig)){ lu = lu.map(x => x === orig ? nom : x); ren.push([orig, nom]); }
+      if(lp && !lu.includes(nom)){ const c = logCandidata({ nombre:nom, unidades:lin(b.querySelector('.emp-u').value) });
+        if(c && confirm(`${puestoLogU(c)} pasará a llamarse ${puestoLogU(nom)} y verá los envíos de toda la empresa ${nom}, con las mismas personas. ¿De acuerdo?`)){ lu = lu.map(x => x === c ? nom : x); ren.push([c, nom]); }
+        else lu.push(nom); }
+      if(!lp && lu.includes(nom)){ const gente = USERS.filter(x => (x.puestos || []).includes(puestoLogU(nom))).map(x => x.nombre);
+        if(confirm(`¿Quitar ${puestoLogU(nom)}?` + (gente.length ? `\n\n${gente.join(', ')} seguirá dado de alta, pero sin ese puesto.` : ''))) lu = lu.filter(x => x !== nom); }
+    });
+    cfg.logUnidades = [...new Set(lu)];
+    ren.forEach(([a, b]) => (cfg.reglas || []).forEach(r => { if(r.unidad === a && !(cfg.unidades || []).includes(a)) r.unidad = b; }));
+    RENOMBRA_LOG = ren;
   }
+}
+let RENOMBRA_LOG = [];
+// Pasa a las personas de «Logística (antes)» a «Logística (ahora)» (y a quien está en este aparato)
+async function aplicaRenombraLog(){
+  const ren = RENOMBRA_LOG; RENOMBRA_LOG = []; if(!ren.length) return;
+  for(const [a, b] of ren){ const pa = puestoLogU(a), pb = puestoLogU(b);
+    if(Store === Cloud) for(const u of USERS.filter(x => (x.puestos || []).includes(pa))){
+      try{ await Cloud.db.collection(C.usuarios).doc(u.id).set({ puestos:[...new Set(u.puestos.map(x => x === pa ? pb : x))], actualizado:Date.now() }, { merge:true }); }catch(_){} }
+    const r = LS.get('log_rol', {}); if(r.puesto === pa){ r.puesto = pb; LS.set('log_rol', r); } }
 }
 
 function filaPuesto(se = '', ed = '', pu = ''){
