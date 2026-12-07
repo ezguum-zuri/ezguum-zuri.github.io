@@ -588,7 +588,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v91';
+const VERSION = 'v92';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -872,6 +872,9 @@ const PAISES_OTROS = ['Andorra','Arabia Saudí','Argelia','Argentina','Australia
 let UE_SET = null;   // se crea la primera vez que hace falta (norm se define más abajo)
 const UE_ALIAS = () => UE_SET || (UE_SET = new Set([...PAISES_UE.map(norm), 'germany','deutschland','belgium','cyprus','croatia','denmark','slovakia','slovenia','finland','france','greece','hungary','ireland','italy','latvia','lithuania','luxembourg','netherlands','holanda','paises bajos','poland','czech republic','czechia','chequia','republica checa','romania','rumania','sweden','osterreich','belgique','italia','portugal']));
 const zonaPais = pais => { const n = norm(pais); if(!n || ['espana','es','spain'].includes(n)) return 'nacional'; return UE_ALIAS().has(n) ? 'ue' : 'fuera'; };
+/* Campos de país: al pulsar se vacía para que salga la lista entera (si no se elige nada, vuelve el que había) */
+document.addEventListener('focusin', ev => { const i = ev.target; if(i.matches && i.matches('input[list="paises"]')){ i.dataset.prev = i.value; i.placeholder = i.value || 'Escribe o elige el país'; i.value = ''; } });
+document.addEventListener('focusout', ev => { const i = ev.target; if(i.matches && i.matches('input[list="paises"]') && !i.value.trim() && i.dataset.prev){ i.value = i.dataset.prev; i.dispatchEvent(new Event('input', { bubbles:true })); } });
 const datalistPaises = () => `<datalist id="paises">${['España', ...PAISES_UE, ...PAISES_OTROS].sort((a, b) => a.localeCompare(b, 'es')).map(p => `<option value="${p}">`).join('')}</datalist>`;
 const ZONAS = { nacional:'España', ue:'Unión Europea', fuera:'fuera de la UE' };
 const zonaEnvio = e => zonaPais((esRec(e) ? e.origen : e.destino).pais);
@@ -1665,7 +1668,7 @@ function vNuevo(ed = null){
           <div><label class="l">C.P.</label><input name="y_cp" value="${w('cp')}" inputmode="numeric"></div>
           <div><label class="l">Población</label><input name="y_pob" value="${w('poblacion')}"></div>
           <div><label class="l">Provincia</label><input name="y_prov" value="${w('provincia')}"></div>
-          <div><label class="l">País</label><input name="y_pais" list="paises" autocomplete="off" value="${w('pais', 'España')}"></div>
+          <div><label class="l">País <i>(pulsa para elegir)</i></label><input name="y_pais" list="paises" autocomplete="off" value="${w('pais', 'España')}"></div>
           <div class="s2"><label class="l">Teléfono</label><input name="y_tel" value="${w('telefono')}" inputmode="tel"></div>
           <div class="s2"><label class="l">Email del contacto <i>(para mandarle la etiqueta)</i></label><input name="y_mail" value="${w('email')}" inputmode="email" placeholder="contacto@proveedor.com"></div>
           <div class="s2"><label class="l">Horario de recogida <i>(opcional)</i></label><input name="y_hor" value="${w('horario')}" placeholder="Ej.: de 8 a 14 h"></div>
@@ -1698,7 +1701,7 @@ function vNuevo(ed = null){
           <div><label class="l">C.P.</label><input name="x_cp" value="${v('cp')}" inputmode="numeric"></div>
           <div><label class="l">Población</label><input name="x_pob" value="${v('poblacion')}"></div>
           <div><label class="l">Provincia</label><input name="x_prov" value="${v('provincia')}"></div>
-          <div><label class="l">País</label><input name="x_pais" list="paises" autocomplete="off" value="${v('pais', 'España')}"></div>
+          <div><label class="l">País <i>(pulsa para elegir)</i></label><input name="x_pais" list="paises" autocomplete="off" value="${v('pais', 'España')}"></div>
           <div class="s2"><label class="l">Teléfono</label><input name="x_tel" value="${v('telefono')}" inputmode="tel"></div>
           <div class="s2"><label class="l">Email <i>(opcional)</i></label><input name="x_mail" value="${v('email')}" inputmode="email"></div>
           <div class="s4"><label class="l">Horario de entrega <i>(opcional)</i></label><input name="x_hor" value="${v('horario')}" placeholder="Ej.: de 8 a 14 h, con cita previa"></div>
