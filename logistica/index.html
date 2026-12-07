@@ -590,7 +590,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v95';
+const VERSION = 'v97';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -3350,6 +3350,9 @@ function vAjustes(){
       const u = userDe(b.dataset.id); if(!u) return;
       if(b.dataset.a === 'ed') abre(u);
       else if(b.dataset.a === 'pin') abre(u, true);
+      else if(b.dataset.a === 'qu'){ const p = b.dataset.p, nomP = x => x === LOGI ? 'Logística (general)' : x;
+        if(!confirm(`¿Quitar a ${u.nombre} de ${nomP(p)}?\n\nSigue dado de alta en: ${(u.puestos || []).filter(x => x !== p).map(nomP).join(', ')}.`)) return;
+        try{ await Cloud.db.collection(C.usuarios).doc(u.id).set({ puestos:(u.puestos || []).filter(x => x !== p), actualizado:Date.now() }, { merge:true }); toast(u.nombre + ' ya no está en ' + nomP(p)); }catch(err){ alert('No se pudo quitar: ' + err.message); } }
       else if(b.dataset.a === 'del' && confirm(`¿Borrar a ${u.nombre}?\n\nSe le cerrará la sesión en su aparato y ya no podrá entrar. Los envíos que registró se quedan como están.`)){
         try{ await Cloud.db.collection(C.usuarios).doc(u.id).delete(); toast(u.nombre + ' borrado'); }catch(err){ alert('No se pudo borrar: ' + err.message); }
       }
@@ -3500,10 +3503,14 @@ function pintaPersonas(){
   pintaCompas();
   if(!$('#alm-card')) return;
   if(usaPersonas()){ if($('#per-warn')) $('#per-warn').remove(); if($('#seg-comun')) $('#seg-comun').textContent = 'Desactivado: cada persona entra con el suyo'; }
-  const chip = u => `<div class="pchip"><div><b>${esc(u.nombre)}</b><span class="t">${u.ultimoAcceso ? 'Último acceso: ' + corto(u.ultimoAcceso) : 'Todavía no ha entrado'}${textoAlta(u) ? ' · ' + textoAlta(u) : ''}</span></div>
-    <span class="pchip-b"><button type="button" class="btn ghost sm" data-a="pin" data-id="${esc(u.id)}">Cambiar PIN</button><button type="button" class="btn ghost sm" data-a="ed" data-id="${esc(u.id)}">Editar</button><button type="button" class="btn ghost sm del" data-a="del" data-id="${esc(u.id)}">Borrar</button></span></div>`;
+  const nomP = x => x === LOGI ? 'Logística (general)' : x;
+  const chip = (u, p) => { const otros = (u.puestos || []).filter(x => x !== p);
+    return `<div class="pchip"><div><b>${esc(u.nombre)}</b><span class="t">${u.ultimoAcceso ? 'Último acceso: ' + corto(u.ultimoAcceso) : 'Todavía no ha entrado'}${textoAlta(u) ? ' · ' + textoAlta(u) : ''}</span>${otros.length ? `<span class="t" style="color:var(--pri)">También en: ${otros.map(x => esc(nomP(x))).join(', ')}</span>` : ''}</div>
+    <span class="pchip-b"><button type="button" class="btn ghost sm" data-a="pin" data-id="${esc(u.id)}">Cambiar PIN</button><button type="button" class="btn ghost sm" data-a="ed" data-id="${esc(u.id)}">Editar</button>${otros.length
+      ? `<button type="button" class="btn ghost sm del" data-a="qu" data-p="${esc(p)}" data-id="${esc(u.id)}" title="Le quita solo este puesto">Quitar de aquí</button>`
+      : `<button type="button" class="btn ghost sm del" data-a="del" data-id="${esc(u.id)}">Borrar</button>`}</span></div>`; };
   document.querySelectorAll('#alm-card .ed-pers').forEach(box => { const l = USERS.filter(u => (u.puestos || []).includes(box.dataset.p));
-    box.innerHTML = l.length ? l.map(chip).join('') : '<div class="t muted" style="font-size:13px;padding:2px 0 4px">Nadie todavía</div>'; });
+    box.innerHTML = l.length ? l.map(u => chip(u, box.dataset.p)).join('') : '<div class="t muted" style="font-size:13px;padding:2px 0 4px">Nadie todavía</div>'; });
   document.querySelectorAll('#alm-card .ed-plg').forEach(box => { const c = box.querySelector(':scope>summary .ed-cnt'); if(!c || c.textContent === 'nuevo') return;
     const ps = [...box.querySelectorAll('.ed-pers')].map(x => x.dataset.p), n = USERS.filter(u => (u.puestos || []).some(p => ps.includes(p))).length;
     const tipos = box.classList.contains('ed-log') ? '' : [...box.querySelectorAll('.ed-t:checked')].map(x => x.dataset.pu ? 'recepción' : 'almacén').join(' y ') || 'solo oficinas';
@@ -3845,7 +3852,11 @@ function leerReglas(){
     const soc = [...document.querySelectorAll('#emp-list .emp-box')].map(b => ({ nombre:b.querySelector('.emp-n').value.trim(), razon:b.querySelector('.emp-r').value.trim(), cif:b.querySelector('.emp-c').value.trim(), eori:(b.querySelector('.emp-eo') || {}).value ? b.querySelector('.emp-eo').value.trim() : '',
       edificios:[...b.querySelectorAll('.emp-eds input:checked')].map(i => i.value), unidades:lin(b.querySelector('.emp-u').value) })).filter(x => x.nombre);
     const m = {}, us = [];
-    soc.forEach(so => { m[so.nombre] = so.nombre; unidadesDe(so).forEach(u => { if(!us.includes(u)) us.push(u); if(!m[u] || u !== m[u]) m[u] = so.nombre; }); });
+    const dup = [];
+    soc.forEach(so => { m[so.nombre] = so.nombre; });
+    soc.forEach(so => { unidadesDe(so).forEach(u => { if(!us.includes(u)) us.push(u); if(u === so.nombre) return;
+      if(m[u] && m[u] !== so.nombre && m[u] !== u) dup.push(`${u} (en ${m[u]} y en ${so.nombre})`); else if(!m[u] || m[u] === u) m[u] = so.nombre; }); });
+    if(dup.length) alert('Hay unidades de negocio en dos empresas a la vez:\n\n' + dup.join('\n') + '\n\nSe quedan en la primera. Quítalas de la empresa a la que no pertenecen y vuelve a guardar.');
     lin(($('#un-sueltas') || {}).value).forEach(u => { if(!us.includes(u)) us.push(u); });
     cfg.sociedades = soc; cfg.socDe = m; cfg.unidades = us;
     // Logística propia de cada empresa: se crea, se quita o se renombra con la empresa (y sus personas pasan al nombre nuevo)
