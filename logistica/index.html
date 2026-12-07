@@ -590,7 +590,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v98';
+const VERSION = 'v99';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -2077,7 +2077,11 @@ function bloqueAduana(e){
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:15px">${icon('globe')} Aduana · fuera de la UE</b>${puede ? `<button type="button" class="btn ghost sm" id="adu-edit">${icon('edit')} ${(a.lineas || []).length ? 'Completar datos' : 'Poner los datos'}</button>` : ''}</div>
     <div style="font-size:13.5px;color:var(--mute);margin:4px 0 8px">${(a.lineas || []).length ? `${esc(motTxt(a.motivo))} · ${esc(a.incoterm || 'DAP')} · ${(a.lineas || []).length} artículo${a.lineas.length > 1 ? 's' : ''} · <span style="color:var(--ink);font-weight:700">${fmtDiv(totAdu(a), a.divisa)}</span>${a.vat ? ' · Dest.: ' + esc(a.vat) : ''}` : puede ? 'Faltan los datos de aduana: complétalos con lo que indica quien lo pide.' : ''}</div>
     ${a.resumen ? `<div style="font-size:13.5px;background:#fff;border-radius:10px;padding:8px 10px;margin-bottom:6px"><b style="display:inline">Según quien lo pide${a.venta === undefined ? '' : a.venta ? ' (es una venta)' : ' (no es una venta)'}:</b> ${esc(a.resumen)}</div>` : ''}
-    ${!puede ? `<div class="muted" style="font-size:13.5px">Logística se encarga de la documentación de aduana.${falta.length ? '' : ' Ya está completa.'}</div></div>` : ''}${!puede ? '' : `
+    ${!puede ? `<div class="muted" style="font-size:13.5px">Logística se encarga de la documentación de aduana.${falta.length ? '' : ' Ya está completa.'}</div>${esAlmacen() && (a.lineas || []).length ? `
+      <div style="font-size:13.5px;font-weight:700;margin:10px 0 4px">Para imprimir y meter en la bolsa portadocumentos del bulto:</div>
+      <div class="btns"><button type="button" class="btn ghost" id="adu-pf">${icon('printer')} Factura proforma</button><button type="button" class="btn ghost" id="adu-pl">${icon('printer')} Packing list</button></div>
+      ${['fc', 'cert'].filter(k => dc[k]).map(k => `<div class="adu-ck ok">${icon('check')} ${k === 'fc' ? 'Factura comercial' : 'Otro documento'}: <a href="#" class="adu-ver" data-k="${k}">${esc(dc[k].nombre)}</a></div>`).join('')}
+      <p class="muted" style="margin:6px 0 0;font-size:12.5px">Si el transportista no las tiene ya por su web, imprime la proforma (o la factura comercial) 3 veces y el packing list una.</p>` : ''}</div>` : ''}${!puede ? '' : `
     ${falta.length ? no('Falta: ' + falta.join('; ')) : ok('Datos de aduana completos')}
     <div class="btns" style="margin-top:8px"><button type="button" class="btn ghost" id="adu-pf">${icon('download')} Factura proforma</button><button type="button" class="btn ghost" id="adu-pl">${icon('download')} Packing list</button></div>
     <div style="margin-top:8px">${doc('fc', a.motivo === 'venta' ? 'Factura comercial (obligatoria en ventas)' : 'Factura comercial (si hay venta)')}${doc('cert', 'Certificado de origen u otro documento')}</div>
