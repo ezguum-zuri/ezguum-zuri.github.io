@@ -588,7 +588,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v93';
+const VERSION = 'v94';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1623,6 +1623,7 @@ function autocompletar(F, pre){
     caja.hidden = false;
     caja.querySelectorAll('button').forEach(b => b.onmousedown = ev => { ev.preventDefault(); const d = l[+b.dataset.i];
       Object.entries(MAP).forEach(([k, n]) => { if(F[n]) F[n].value = d[k] || (k === 'pais' ? 'España' : ''); });
+      if(F[MAP.pais]) F[MAP.pais].dispatchEvent(new Event('change', { bubbles:true }));   // para que salga (o se quite) el recuadro de aduana
       caja.hidden = true; toast('Dirección rellenada: ' + d.empresa); });
   };
   inp.addEventListener('input', pinta); inp.addEventListener('focus', pinta);
