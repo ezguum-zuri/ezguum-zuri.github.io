@@ -130,8 +130,11 @@ details.more summary::-webkit-details-marker{display:none}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border:0;border-radius:14px;padding:13px 18px;font-weight:650;font-size:15px;cursor:pointer;background:var(--pri);color:#fff;text-decoration:none;transition:transform .1s,filter .15s}
 .btn:active{transform:scale(.98)}
 .btn:hover{filter:brightness(1.06)}
-.btn.sec{background:var(--pri-soft);color:var(--pri)}
-.btn.ghost{background:var(--soft);color:var(--ink)}
+.btn.sec{background:var(--pri-soft);color:var(--pri);box-shadow:inset 0 0 0 1.5px #c7d2fe}
+.btn.ghost{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1.5px #c3ccd8,0 1px 2px rgba(15,23,42,.06)}
+.btn.ghost:hover,.btn.sec:hover{filter:none;background:var(--pri-soft);color:var(--pri);box-shadow:inset 0 0 0 1.5px var(--pri)}
+.btn.ghost svg.i{color:var(--pri)}
+.btn.salir-modo{background:#fff;color:#b91c1c;box-shadow:inset 0 0 0 2px #dc2626}.btn.salir-modo:hover{background:#fef2f2;color:#b91c1c;box-shadow:inset 0 0 0 2px #dc2626}
 .btn.big{width:100%;padding:17px;font-size:17px;border-radius:16px}
 .btn:disabled{opacity:.55;pointer-events:none}
 .btns{display:flex;flex-wrap:wrap;gap:10px}
@@ -156,6 +159,7 @@ details.more summary::-webkit-details-marker{display:none}
 .stats{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:14px}
 @media(max-width:620px){.stats{grid-template-columns:1fr 1fr}}
 .stat{background:#fff;border-radius:16px;padding:14px;box-shadow:var(--sh);border:0;text-align:left;cursor:pointer}
+.stat:not([style*='cursor:default']){box-shadow:var(--sh),inset 0 0 0 1.5px #dbe1ea}.stat:not([style*='cursor:default']):hover{box-shadow:var(--sh),inset 0 0 0 2px var(--c,var(--pri))}
 .stat b{display:block;font-size:28px;font-weight:800;letter-spacing:-.02em;color:var(--c)}
 .stat span{font-size:13px;color:var(--mute);font-weight:600}
 
@@ -575,7 +579,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v89';
+const VERSION = 'v90';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -3021,7 +3025,7 @@ function vAjustes(){
       <div class="card"><div class="card-t">${icon('lock')} ${miPuesto() === LOGI ? 'Modo Logística' : esLogU() ? 'Logística de ' + esc(miUnidad()) : 'Modo almacén'}</div>
         <p class="muted" style="margin:-6px 0 12px">${sesion.nombre ? `Has entrado como <b style="color:var(--ink)">${esc(sesion.nombre)}</b>. ` : ''}Estás en el puesto <b style="color:var(--ink)">${esc(miPuesto())}</b>. ${miPuesto() === LOGI ? 'Asignas el transporte de los envíos, confirmas las entregas fuera de la empresa y llevas las rutas de valija y las reglas.' : 'Registras la salida de lo que sale de aquí, y el recibí y la entrega de lo que llega aquí.'}</p>
         ${misPuestos.length > 1 ? `<label class="l">Cambiar de puesto</label><select id="ac-cambia">${opPuestos}</select>` : ''}
-        <div class="btns" style="margin-top:12px"><button class="btn ghost" id="ac-not" type="button">${icon('alert')} Avisos del navegador</button><button class="btn ghost" id="ac-salir">Salir del modo ${miPuesto() === LOGI ? 'Logística' : 'almacén'}</button></div>
+        <div class="btns" style="margin-top:12px"><button class="btn ghost" id="ac-not" type="button">${icon('alert')} Avisos del navegador</button><button class="btn salir-modo" id="ac-salir">${icon('lock')} Salir del modo ${miPuesto() === LOGI ? 'Logística' : 'almacén'}</button></div>
       </div>
       ${personas && yo ? `<div class="card"><div class="card-t">${icon('userCheck')} Personas de ${esc(miPuesto())}</div>
         <p class="muted" style="margin:-6px 0 4px">Puedes dar de alta a un compañero de este puesto. Para cambiarle el PIN o quitarlo, habla con el administrador.</p>
