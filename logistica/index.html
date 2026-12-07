@@ -570,7 +570,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v83';
+const VERSION = 'v84';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1398,7 +1398,7 @@ const badge = e => `<span class="badge" style="--c:${col(e.estado)}">${labelDe(e
 const urgB = e => (esCE(e) ? '<span class="badge ce">Carga especial</span>' : esPalet(e) ? '<span class="badge" style="--c:#0e7490">Palet</span>' : '') + (e.prioridad === 'urgente' ? '<span class="badge urg">Urgente</span>' : '');
 const tagAsig = e => e.asig ? `<span class="tag">${icon(iconAsig(e.asig))}${esc(e.asig.modo === 'valija' ? 'Valija' + (e.asig.via ? ' vía ' + (parsePuesto(e.asig.via).ed || e.asig.via) : '') : e.asig.modo === 'transportista' ? trE(e) : e.asig.modo === 'interno' ? 'Interno' : 'En mano')}</span>` : '';
 const itemHTML = e => `<a class="item ${e.prioridad === 'urgente' && e.estado !== 'entregado' ? 'urg' : ''}" href="#/envio/${encodeURIComponent(e.id)}">
-    <div class="r1"><span class="idm">${esc(e.id)}</span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${tagAsig(e)}${urgB(e)}${badge(e)}</span></div>
+    <div class="r1"><span class="idm">${esc(e.id)}</span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${tagAsig(e)}${esRec(e) && e.etiqueta && e.estado === 'transito' ? `<span class="tag" style="background:#dbeafe;color:#1e40af">${e.etqMandada ? 'Etiqueta mandada' : 'Etiqueta lista'}</span>` : ''}${urgB(e)}${badge(e)}</span></div>
     <div class="r2">${esRec(e) ? icon('globe') : ''}${esc(donde(e.origen))} ${icon('arrow')} ${esExt(e) ? icon('globe') : ''}${esc(donde(e.destino))}</div>
     <div class="r3">Para ${esc(paraQuien(e))} · ${esc(e.tipo)}${e.unidad ? ' · ' + esc(e.unidad) : ''} · ${corto(e.actualizado || e.creado)}</div>
     ${mini(e)}</a>`;
@@ -1588,7 +1588,7 @@ function autocompletar(F, pre){
   const inp = F[pre + '_emp'], caja = document.createElement('div');
   caja.className = 'sug'; caja.hidden = true; inp.parentNode.style.position = 'relative'; inp.parentNode.appendChild(caja);
   const MAP = { x:{ empresa:'x_emp', persona:'x_pe', direccion:'x_dir', cp:'x_cp', poblacion:'x_pob', provincia:'x_prov', pais:'x_pais', telefono:'x_tel', email:'x_mail' },
-                y:{ empresa:'y_emp', persona:'y_pe', direccion:'y_dir', cp:'y_cp', poblacion:'y_pob', provincia:'y_prov', pais:'y_pais', telefono:'y_tel', horario:'y_hor' } }[pre];
+                y:{ empresa:'y_emp', persona:'y_pe', direccion:'y_dir', cp:'y_cp', poblacion:'y_pob', provincia:'y_prov', pais:'y_pais', telefono:'y_tel', email:'y_mail', horario:'y_hor' } }[pre];
   const pinta = () => {
     const q = norm(inp.value); if(q.length < 2 || !AGENDA || !AGENDA.length){ caja.hidden = true; return; }
     // Solo por el nombre de la empresa: que empiece por lo escrito, o que alguna de sus palabras empiece por ello
@@ -1647,6 +1647,7 @@ function vNuevo(ed = null){
           <div><label class="l">Provincia</label><input name="y_prov" value="${w('provincia')}"></div>
           <div><label class="l">País</label><input name="y_pais" list="paises" autocomplete="off" value="${w('pais', 'España')}"></div>
           <div class="s2"><label class="l">Teléfono</label><input name="y_tel" value="${w('telefono')}" inputmode="tel"></div>
+          <div class="s2"><label class="l">Email del contacto <i>(para mandarle la etiqueta)</i></label><input name="y_mail" value="${w('email')}" inputmode="email" placeholder="contacto@proveedor.com"></div>
           <div class="s2"><label class="l">Horario de recogida <i>(opcional)</i></label><input name="y_hor" value="${w('horario')}" placeholder="Ej.: de 8 a 14 h"></div>
           <div class="s4"><label class="l">Referencia <i>(pedido, albarán…, opcional)</i></label><input name="y_ref" value="${w('referencia')}"></div>
         </div>
@@ -1792,13 +1793,13 @@ function vNuevo(ed = null){
   document.querySelectorAll('.stepperN button').forEach(b => b.onclick = () => { const i = b.parentNode.querySelector('input'); i.value = Math.max(1, (Number(i.value) || 1) + Number(b.dataset.d)); i.dispatchEvent(new Event('input')); });
   const leer = f => {
     const origen = origenTipo() === 'ext'
-      ? { externo:true, empresa:f.y_emp.trim(), persona:f.y_pe.trim(), direccion:f.y_dir.trim(), cp:f.y_cp.trim(), poblacion:f.y_pob.trim(), provincia:f.y_prov.trim(), pais:f.y_pais.trim() || 'España', telefono:f.y_tel.trim(), horario:f.y_hor.trim(), referencia:f.y_ref.trim() }
+      ? { externo:true, empresa:f.y_emp.trim(), persona:f.y_pe.trim(), direccion:f.y_dir.trim(), cp:f.y_cp.trim(), poblacion:f.y_pob.trim(), provincia:f.y_prov.trim(), pais:f.y_pais.trim() || 'España', telefono:f.y_tel.trim(), email:(f.y_mail || '').trim(), horario:f.y_hor.trim(), referencia:f.y_ref.trim() }
       : { sede:f.o_se.trim(), edificio:f.o_ed.trim(), punto:f.o_pu || '', planta:f.o_pl.trim(), persona:f.o_pe.trim() };
     const destino = ambito() === 'ext'
       ? { externo:true, empresa:f.x_emp.trim(), persona:f.x_pe.trim(), direccion:f.x_dir.trim(), cp:f.x_cp.trim(), poblacion:f.x_pob.trim(), provincia:f.x_prov.trim(), pais:f.x_pais.trim() || 'España', telefono:f.x_tel.trim(), email:f.x_mail.trim(), horario:(f.x_hor || '').trim() }
       : f.dtipo === 'stock' ? { sede:f.d_se.trim(), edificio:f.d_ed.trim(), punto:f.d_pu || '', planta:f.d_pl.trim(), persona:'', stock:true }
       : { sede:f.d_se.trim(), edificio:f.d_ed.trim(), punto:f.d_pu || '', planta:f.d_pl.trim(), persona:f.d_pe.trim() };
-    const r = { origen, destino, tipo:f.tipo, descripcion:f.desc.trim(), bultos:Number(f.bultos) || 1, peso:Number(String(f.peso).replace(',', '.')) || 0,
+    const r = { origen, destino, ...(cfg.miEmail ? { emailSol:cfg.miEmail } : {}), tipo:f.tipo, descripcion:f.desc.trim(), bultos:Number(f.bultos) || 1, peso:Number(String(f.peso).replace(',', '.')) || 0,
       prioridad:f.prio, especial:[...F.querySelectorAll('input[name=esp]:checked')].map(c => c.value),
       unidad:f.unidad, pedido:f.pedido.trim(), trazabilidad:(f.traz || '').trim(), entregaMax:f.entmax || '', formato:f.formato || 'paquete' };
     { const med = leerMedidas('n-bul') || []; if(med.length) r.medidas = med; else if(!(ed && ed.preparado)) r.medidas = [];
@@ -1968,6 +1969,44 @@ const textoMedidas = (e, u = U()) => (e.medidas || []).filter(x => x.l || x.a ||
 const MAX_ETQ = 850 * 1024;   // Firebase admite ~1 MB por documento
 const gestionaTrans = e => rol() === 'admin' || esLogistica() || (!centralizado(e) && rol() === 'almacen' && enPuesto(e.origen, miPuesto()));
 const esDeOrigen = e => rol() === 'admin' || (rol() === 'almacen' && enPuesto(e.origen, miPuesto()));
+/* Recogida en una empresa de fuera: la etiqueta del transportista se sube aquí y se manda al lugar de recogida (con copia al solicitante) */
+function bloqueEtqRec(e){
+  if(!esRec(e) || !conTrans(e) || esOrden(e) || !['transito','entregado'].includes(e.estado)) return '';
+  const T = esc(trE(e)), et = e.etiqueta, md = e.etqMandada, sube = gestionaTrans(e) && e.estado === 'transito', mail = (e.origen || {}).email;
+  if(!et && !sube) return `<div class="modo" style="display:block;background:#f0f9ff;font-size:14px">Etiqueta de ${T}: todavía no está subida.</div>`;
+  let h = `<div class="modo" style="display:block;background:#f0f9ff"><span style="font-size:14px;font-weight:700">Etiqueta de ${T} para la recogida</span>`;
+  h += et ? `<div style="font-size:13px;color:var(--mute);margin-top:4px">${esc(et.nombre)} · subida por ${esc(et.por)} ${haceTxt(et.ts)} a las ${hora(et.ts)}</div>`
+          : `<div style="font-size:14px;margin-top:4px">Descarga la etiqueta de ${T} y súbela aquí: luego se la mandas a ${esc((e.origen || {}).empresa || 'la empresa')} para que la peguen en el bulto.</div>`;
+  if(sube) h += `<label class="btn ${et ? 'ghost' : 'sec'}" style="margin-top:8px;padding:8px 14px;font-size:14px;cursor:pointer">${icon('plus')} ${et ? 'Cambiar etiqueta' : 'Subir etiqueta'}<input type="file" id="etq-file" accept="application/pdf,image/*" hidden></label>`;
+  if(et) h += `<div class="btns" style="margin-top:8px"><button class="btn" id="er-mail">${icon('mail')} Mandar etiqueta${mail ? ' a ' + esc(mail) : ' al proveedor'}</button><button class="btn ghost" id="er-ver">${icon('download')} Ver / descargar</button></div>
+    <div class="muted" style="font-size:12.5px;margin-top:6px">${mail ? '' : 'La recogida no tiene el email del contacto: escríbelo en «Para» al abrir el correo. '}Se abre un correo de Outlook con la etiqueta adjunta${e.emailSol ? ', con copia a ' + esc(e.emailSol) : ''}: solo falta pulsar Enviar.</div>`;
+  if(md) h += `<div style="font-size:14px;margin-top:6px;color:var(--c-entregado);font-weight:600">✓ Mandada${md.a ? ' a ' + esc(md.a) : ''} por ${esc(md.por)} ${haceTxt(md.ts)} a las ${hora(md.ts)}</div>`;
+  return h + '</div>';
+}
+function emlEtqRec(e, d){
+  const o = e.origen || {}, T = trE(e), seg = (ultimo(e, 'transito') || {}).seguimiento;
+  const asunto = `Etiqueta de recogida ${T} · ${o.empresa || ''}${e.expedicion ? ' · ' + e.expedicion : ''}`;
+  const cuerpo = `Hola${o.persona ? ' ' + o.persona : ''}:\n\n${T} pasará a recoger el material. Por favor, imprimid la etiqueta adjunta y pegadla en ${(e.bultos || 1) > 1 ? 'cada uno de los ' + e.bultos + ' bultos' : 'el bulto'}.\n\n`
+    + `Referencia: ${e.expedicion || e.id}${seg ? '\nNº de ' + T + ': ' + seg : ''}${e.pedido ? '\nPedido: ' + e.pedido : ''}\nSe entrega en: ${donde(e.destino)}${e.destino && e.destino.persona ? ' (' + e.destino.persona + ')' : ''}\n\nGracias,\n${cfg.usuario || ''}\n${cfg.empresa || ''}`;
+  const [meta, b64] = String(d.data).split(','), tipo = (meta.match(/data:([^;]+)/) || [])[1] || d.tipo || 'application/pdf', nom = d.nombre || 'etiqueta.pdf', lim = '----=_Etq_' + Date.now().toString(36);
+  return ['X-Unsent: 1', 'To: ' + (o.email || ''), ...(e.emailSol ? ['Cc: ' + e.emailSol] : []), 'Subject: ' + cabUtf8(asunto), 'MIME-Version: 1.0',
+    `Content-Type: multipart/mixed; boundary="${lim}"`, '', 'This is a multi-part message in MIME format.', '',
+    '--' + lim, 'Content-Type: text/plain; charset="utf-8"', 'Content-Transfer-Encoding: base64', '', cortar76(b64utf8(cuerpo.replace(/\n/g, '\r\n'))),
+    '--' + lim, `Content-Type: ${tipo}; name="${cabUtf8(nom)}"`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${cabUtf8(nom)}"`, '', cortar76(b64),
+    '--' + lim + '--', ''].join('\r\n');
+}
+function bindEtqRec(e){
+  if($('#er-ver')) $('#er-ver').onclick = async () => { let w = null; try{ w = window.open('', '_blank'); }catch(_){}
+    try{ const d = await Store.adjGet(e.id); if(!d){ if(w) w.close(); toast('No se encuentra la etiqueta'); return; } verAdjunto(d, w); }catch(err){ if(w) try{ w.close(); }catch(_){} alert(err.message); } };
+  if($('#er-mail')) $('#er-mail').onclick = async () => {
+    try{ const d = await Store.adjGet(e.id); if(!d){ toast('No se encuentra la etiqueta'); return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([emlEtqRec(e, d)], { type:'message/rfc822' }));
+      a.download = `Etiqueta recogida ${e.expedicion || e.id}.eml`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      const ts = Date.now(), por = porQuien(), dest = (e.origen || {}).email || '';
+      await Store.update(e.id, cur => { cur.etqMandada = { ts, por, a:dest }; cur.actualizado = ts; return cur; });
+      toast('Correo descargado: ábrelo y pulsa Enviar'); setTimeout(() => vFicha(e.id), 800);
+    }catch(err){ alert('No se pudo preparar el correo: ' + err.message); } };
+}
 function bloqueEtiqueta(e){
   if(!esAlmacen() || !conTrans(e) || esRec(e) || !['transito','entregado'].includes(e.estado)) return '';
   const T = esc(trE(e)), et = e.etiqueta, rt = e.recogidoTrans;
@@ -2259,7 +2298,7 @@ function bloqueAsig(e){
       ${e.expedicion ? `<div class="modo" style="background:#fff7ed"><span class="ic" style="background:var(--c-transito)">${icon('tag')}</span><div style="flex:1;min-width:0"><b style="font-family:ui-monospace,Menlo,monospace">${esc(e.expedicion)}</b><span>Nº de expedición: ponlo como referencia en ${esc(a.trans)}</span></div><button class="btn ghost" id="b-exp" style="padding:10px 12px">${icon('link')} Copiar</button></div>` : ''}
       ${puedeSeg ? `<div class="grid2" style="margin-top:10px;align-items:end"><div><label class="l">Nº de envío que da ${esc(a.trans)}</label><input id="seg-add" autocomplete="off" placeholder="Cuando lo tengas"></div><button class="btn sec" id="seg-save">${icon('check')} Guardar nº</button></div>` : ''}
       ${bloqueOrden(e)}
-      ${bloqueEtiqueta(e)}`;
+      ${bloqueEtiqueta(e)}${bloqueEtqRec(e)}`;
   }
   else if(a.modo === 'interno') det = 'Lo lleva el almacén al otro edificio (carretilla o furgoneta)';
   else det = a.quien ? 'Lo lleva ' + a.quien : 'Caja pequeña: la lleva alguien que vaya al otro edificio';
@@ -2436,7 +2475,7 @@ async function vFicha(id, nuevo){
   document.querySelectorAll('[data-cpv]').forEach(b => b.onclick = async () => { const v = b.dataset.cpv;
     try{ await navigator.clipboard.writeText(v); document.querySelectorAll('.cpf button.ok').forEach(x => x.classList.remove('ok')); b.classList.add('ok'); toast('Copiado: ' + v); }catch(_){ prompt('Copia:', v); } });
   document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { const t = $('#' + b.dataset.copy).textContent; try{ await navigator.clipboard.writeText(t); toast('Dirección copiada'); }catch(_){ prompt('Copia la dirección:', t.replace(/\n/g, ', ')); } });
-  bindEtiqueta(e); bindOrden(e); bindGestion(e); if($('#np-btn')) $('#np-btn').onclick = () => noPuede(e, $('#np-sel').value);
+  bindEtiqueta(e); bindEtqRec(e); bindOrden(e); bindGestion(e); if($('#np-btn')) $('#np-btn').onclick = () => noPuede(e, $('#np-sel').value);
   if($('#b-exp')) $('#b-exp').onclick = async () => { try{ await navigator.clipboard.writeText(e.expedicion); toast('Copiado: ' + e.expedicion); }catch(_){ prompt('Copia el nº de expedición:', e.expedicion); } };
   if($('#seg-save')){
     // El nº del transportista se guarda solo: al salir del campo, con Enter o al dejar de escribir (no hace falta pulsar «Guardar nº»)
@@ -3000,6 +3039,7 @@ function vAjustes(){
   <div class="card"><div class="card-t">Tú</div>
     <div class="fields" style="margin:0">
       <div><label class="l">Tu nombre <i>(se propone al crear un envío)</i></label><input id="s-usr" value="${esc(cfg.usuario)}" placeholder="Nombre y apellido"></div>
+      <div><label class="l">Tu email <i>(opcional: te ponen en copia, p. ej. cuando mandan la etiqueta de tu recogida)</i></label><input id="s-mail" value="${esc(cfg.miEmail || '')}" inputmode="email" placeholder="nombre@empresa.com"></div>
       <div><label class="l">Tamaño de impresión de la etiqueta</label><select id="s-et"><option value="100x70" ${cfg.etiqueta !== 'A4' ? 'selected' : ''}>Etiqueta adhesiva 100 × 70 mm</option><option value="A4" ${cfg.etiqueta === 'A4' ? 'selected' : ''}>Folio A4 (para recortar)</option></select></div>
     </div>
   </div>
@@ -3195,6 +3235,7 @@ function vAjustes(){
     const lista = id => val(id) === null ? null : val(id).split('\n').map(x => x.trim()).filter(Boolean);
     const fbOld = cfg.firebase;
     cfg.usuario = val('#s-usr') ?? cfg.usuario;
+    if($('#s-mail')) cfg.miEmail = $('#s-mail').value.trim();
     cfg.etiqueta = $('#s-et').value;
     if(val('#s-emp') !== null) cfg.empresa = val('#s-emp') || 'Logística';
     if(lista('#s-se')) cfg.sedes = lista('#s-se');
