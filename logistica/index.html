@@ -459,6 +459,11 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 #tr-list .ed-plg>summary svg.i{color:var(--pri)}
 .ed-plg.ed-log{margin-top:14px}
 .emp-g{grid-template-columns:1fr 1.6fr 1fr}
+.etq-acc{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.etq-acc>*{flex:1;min-width:150px;display:inline-flex;align-items:center;justify-content:center;gap:7px;height:44px;margin:0;padding:0 14px;border-radius:12px;font:inherit;font-size:14.5px;font-weight:700;cursor:pointer;box-sizing:border-box}
+.etq-cambia{background:#fff;color:var(--pri);border:2px solid var(--pri)}.etq-cambia:hover{background:#eef2ff}
+.etq-del{background:#fff;color:#b91c1c;border:2px solid #dc2626}.etq-del:hover{background:#fef2f2}
+.etq-acc svg.i{width:17px;height:17px}
 .np-row{display:flex;gap:8px}.np-row select{flex:1;min-width:0}.np-row .btn{flex:none}
 .rg-alts{grid-template-columns:1fr 1fr 1fr !important;margin-top:8px}@media(max-width:700px){.rg-alts{grid-template-columns:1fr !important}}
 #ru-list .ruta-row{display:block;border:1.5px solid var(--edge);border-radius:14px;padding:0;margin:0 0 10px}
@@ -570,7 +575,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v86';
+const VERSION = 'v87';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1980,7 +1985,7 @@ function bloqueEtqRec(e){
   let h = `<div class="modo" style="display:block;background:#f0f9ff"><span style="font-size:14px;font-weight:700">Etiqueta de ${T} para la recogida</span>`;
   h += et ? `<div style="font-size:13px;color:var(--mute);margin-top:4px">${esc(et.nombre)} · subida por ${esc(et.por)} ${haceTxt(et.ts)} a las ${hora(et.ts)}</div>`
           : `<div style="font-size:14px;margin-top:4px">Descarga la etiqueta de ${T} y súbela aquí: luego se la mandas a ${esc((e.origen || {}).empresa || 'la empresa')} para que la peguen en el bulto.</div>`;
-  if(sube) h += `<label class="btn ${et ? 'ghost' : 'sec'}" style="margin-top:8px;padding:8px 14px;font-size:14px;cursor:pointer">${icon('plus')} ${et ? 'Cambiar etiqueta' : 'Subir etiqueta'}<input type="file" id="etq-file" accept="application/pdf,image/*" hidden></label>${et ? `<button type="button" class="btn ghost etq-del" style="margin:8px 0 0 6px;padding:8px 14px;font-size:14px;color:#b91c1c">✕ Quitar etiqueta</button>` : ''}`;
+  if(sube) h += `<div class="etq-acc"><label class="${et ? 'etq-cambia' : 'btn sec'}">${icon(et ? 'edit' : 'plus')} ${et ? 'Cambiar etiqueta' : 'Subir etiqueta'}<input type="file" id="etq-file" accept="application/pdf,image/*" hidden></label>${et ? `<button type="button" class="etq-del">✕ Quitar etiqueta</button>` : ''}</div>`;
   if(et) h += `<div class="btns" style="margin-top:8px"><button class="btn" id="er-mail">${icon('mail')} Mandar etiqueta${mail ? ' a ' + esc(mail) : ' al proveedor'}</button><button class="btn ghost" id="er-ver">${icon('download')} Ver / descargar</button></div>
     <div class="muted" style="font-size:12.5px;margin-top:6px">${mail ? '' : 'La recogida no tiene el email del contacto: escríbelo en «Para» al abrir el correo. '}Se abre un correo de Outlook con la etiqueta adjunta${e.emailSol ? ', con copia a ' + esc(e.emailSol) : ''}: solo falta pulsar Enviar.</div>`;
   if(md) h += `<div style="font-size:14px;margin-top:6px;color:var(--c-entregado);font-weight:600">✓ Mandada${md.a ? ' a ' + esc(md.a) : ''} por ${esc(md.por)} ${haceTxt(md.ts)} a las ${hora(md.ts)}</div>`;
@@ -2021,7 +2026,7 @@ function bloqueEtiqueta(e){
     ${et ? `<button class="btn ${e.etqImpresa ? 'ghost' : ''}" id="etq-ver" style="padding:8px 14px;font-size:14px">${icon('printer')} ${e.etqImpresa ? 'Reimprimir' : 'Imprimir etiqueta'}</button>` : ''}</div>`;
   h += et ? `<div style="font-size:13px;color:var(--mute);margin-top:4px">${esc(et.nombre)} · subida por ${esc(et.por)} ${haceTxt(et.ts)} a las ${hora(et.ts)}</div>`
           : `<div style="font-size:14px;margin-top:4px;${gestionaTrans(e) ? '' : 'color:var(--urg)'}">${gestionaTrans(e) ? `Descarga la etiqueta de ${T} (PDF o imagen) y súbela aquí para que el almacén la imprima.` : `Falta que ${centralizado(e) ? 'Logística' : 'quien gestiona ' + T} suba la etiqueta.`}</div>`;
-  if(gestionaTrans(e) && e.estado === 'transito') h += `<label class="btn ${et ? 'ghost' : 'sec'}" style="margin-top:8px;padding:8px 14px;font-size:14px;cursor:pointer">${icon('plus')} ${et ? 'Cambiar etiqueta' : 'Subir etiqueta'}<input type="file" id="etq-file" accept="application/pdf,image/*" hidden></label>${et && !e.recogidoTrans ? `<button type="button" class="btn ghost etq-del" style="margin:8px 0 0 6px;padding:8px 14px;font-size:14px;color:#b91c1c">✕ Quitar etiqueta</button>` : ''}`;
+  if(gestionaTrans(e) && e.estado === 'transito') h += `<div class="etq-acc"><label class="${et ? 'etq-cambia' : 'btn sec'}">${icon(et ? 'edit' : 'plus')} ${et ? 'Cambiar etiqueta' : 'Subir etiqueta'}<input type="file" id="etq-file" accept="application/pdf,image/*" hidden></label>${et && !e.recogidoTrans ? `<button type="button" class="etq-del">✕ Quitar etiqueta</button>` : ''}</div>`;
   if(et && e.etqImpresa) h += `<div style="font-size:14px;margin-top:6px;color:var(--c-entregado);font-weight:600">✓ Impresa por ${esc(e.etqImpresa.por)} ${haceTxt(e.etqImpresa.ts)} a las ${hora(e.etqImpresa.ts)}${e.etqImpresa.veces > 1 ? ' (' + e.etqImpresa.veces + ' veces)' : ''}</div>`;
   if(rt) h += `<div style="font-size:14px;margin-top:8px">${icon('check')} Entregado al repartidor de ${T} por <b>${esc(rt.por)}</b> ${haceTxt(rt.ts)} a las ${hora(rt.ts)}</div>`;
   else if(e.estado === 'transito' && esDeOrigen(e)) h += `<button class="btn" id="rt-go" style="margin-top:8px;width:100%;background:${col('transito')}">${icon('truck')} Entregado al repartidor de ${T}</button>`;
