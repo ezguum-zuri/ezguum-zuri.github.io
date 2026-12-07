@@ -592,7 +592,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v100';
+const VERSION = 'v102';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1424,6 +1424,22 @@ const mini = e => { const O = ordenDe(e), idx = O.indexOf(e.estado); return `<di
 const badge = e => `<span class="badge" style="--c:${col(e.estado)}">${labelDe(e)}</span>`;
 const urgB = e => (esCE(e) ? '<span class="badge ce">Carga especial</span>' : esPalet(e) ? '<span class="badge" style="--c:#0e7490">Palet</span>' : '') + (e.prioridad === 'urgente' ? '<span class="badge urg">Urgente</span>' : '');
 const tagAsig = e => e.asig ? `<span class="tag">${icon(iconAsig(e.asig))}${esc(e.asig.modo === 'valija' ? 'Valija' + (e.asig.via ? ' vía ' + (parsePuesto(e.asig.via).ed || e.asig.via) : '') : e.asig.modo === 'transportista' ? trE(e) : e.asig.modo === 'interno' ? 'Interno' : 'En mano')}</span>` : '';
+/* Búsqueda por texto (empresa, persona, pedido, población…) para el personal */
+const textoEnvio = e => [e.id, e.origen.persona, e.origen.sede, e.origen.edificio, e.destino.persona, e.destino.sede, e.destino.edificio, e.destino.empresa, e.destino.poblacion, e.origen.empresa, e.origen.poblacion, e.origen.referencia, e.unidad, e.pedido, e.expedicion, e.tipo, e.descripcion].filter(Boolean).join(' ');
+async function buscaTexto(q){
+  const p = norm(q).split(/\s+/).filter(Boolean); if(!p.length) return [];
+  // El personal busca solo entre los suyos (los que ha pedido o sigue); almacén y Logística, entre todos
+  const l = esAlmacen() ? await Store.list() : (await Promise.all(misIds().map(id => Store.get(id).catch(() => null)))).filter(Boolean);
+  return l.filter(e => { const t = norm(textoEnvio(e)); return p.every(w => t.includes(w)); }).sort((a, b) => (b.actualizado || b.creado || 0) - (a.actualizado || a.creado || 0)).slice(0, 30);
+}
+async function pintaBusqueda(q, box){
+  box.innerHTML = '<div class="empty" style="padding:14px">Buscando…</div>';
+  try{ const r = await buscaTexto(q);
+    box.innerHTML = r.length ? `<div class="card-t" style="margin:6px 0 10px">${r.length === 30 ? 'Los 30 más recientes con' : r.length + (r.length === 1 ? ' envío con' : ' envíos con')} «${esc(q)}»</div>${r.map(itemHTML).join('')}`
+      : `<div class="empty" style="padding:14px">No hay envíos con «${esc(q)}».</div>`;
+  }catch(err){ box.innerHTML = `<div class="card">No se pudo buscar: ${esc(err.message)}</div>`; }
+  if(!esAlmacen() && box.querySelector('.empty')) box.querySelector('.empty').insertAdjacentHTML('beforeend', '<br><small>Se busca entre tus envíos (los que has pedido o sigues). Para otro envío, escribe su código.</small>');
+}
 const itemHTML = e => `<a class="item ${e.prioridad === 'urgente' && e.estado !== 'entregado' ? 'urg' : ''}" href="#/envio/${encodeURIComponent(e.id)}">
     <div class="r1"><span class="idm">${esc(e.id)}</span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${tagAsig(e)}${esRec(e) && e.etiqueta && e.estado === 'transito' ? `<span class="tag" style="background:#dbeafe;color:#1e40af">${e.etqMandada ? 'Etiqueta mandada' : 'Etiqueta lista'}</span>` : ''}${urgB(e)}${badge(e)}</span></div>
     <div class="r2">${esRec(e) ? icon('globe') : ''}${esc(donde(e.origen))} ${icon('arrow')} ${esExt(e) ? icon('globe') : ''}${esc(donde(e.destino))}</div>
@@ -1442,7 +1458,7 @@ async function vInicio(){
     : [['package','1. Pide el envío','Dentro o fuera de la empresa',col('solicitado')],['route','2. Logística decide','Valija o transportista',col('asignado')],['star','3. Síguelo aquí','Sin preguntar a nadie',col('entregado')]];
   $('#app').innerHTML = `
     <div class="h1">${hola}</div><p class="sub">¿Qué quieres hacer?</p>
-    <form class="search" id="fbus" style="margin-bottom:14px">${icon('search')}<input id="bus" type="search" enterkeyhint="search" autocomplete="off" placeholder="${alm ? 'Buscar por código o nombre…' : 'Buscar por código (ej. 15)…'}"></form>
+    <form class="search" id="fbus" style="margin-bottom:14px">${icon('search')}<input id="bus" type="search" enterkeyhint="search" autocomplete="off" placeholder="${alm ? 'Buscar por código o nombre…' : 'Buscar por código, o por nombre en tus envíos…' || 'Buscar por código (ej. 15)…'}"></form>
     <div class="acts">
       <a class="act a1" href="#/nuevo"><span class="ic">${icon('plus')}</span><div><b>Nuevo envío</b><small>${alm ? 'Solicitar e imprimir etiqueta' : 'Te damos un código de seguimiento'}</small></div></a>
       <a class="act a2" href="#/escanear"><span class="ic">${icon(alm ? 'scan' : 'search')}</span><div><b>${alm ? 'Escanear' : 'Consultar'}</b><small>${alm ? 'Actualizar un paquete' : 'Escribe el código del envío'}</small></div></a>
@@ -1454,6 +1470,7 @@ async function vInicio(){
         ${pasos.map(([ic,t,d,c]) => `<div><span class="d" style="background:${c}">${icon(ic)}</span><b>${t}</b>${d}</div>`).join('')}
       </div>
     </div>
+    ${alm ? '' : '<div id="bus-res"></div>'}
     <div class="card-t" style="margin:22px 0 10px">${alm ? 'Envíos en curso' : 'Mis envíos en curso'} <a href="#/${alm ? 'envios' : 'mis'}" style="margin-left:auto;font-size:14px;text-decoration:none">Ver todos</a></div>
     <div id="rec"><div class="empty">Cargando…</div></div>`;
   $('#fbus').onsubmit = ev => {
@@ -1461,7 +1478,7 @@ async function vInicio(){
     const id = idDesde(v) || (/^\d{1,6}$/.test(v) ? fmtId(new Date().getFullYear(), +v) : null);
     if(id) abrirEnvio(id);
     else if(alm){ filtro = { estado:'activos', q:v, desde:'', hasta:'' }; filtroPend = true; location.hash = '#/envios'; }
-    else toast('Escribe el código del envío, por ejemplo LOG-2026-000015 o solo 15');
+    else pintaBusqueda(v, $('#bus-res'));
   };
   if(!alm){
     const ids = misIds();
@@ -3135,19 +3152,19 @@ async function abrirCodigo(txt){
 function abrirEnvio(id){ const h = '#/envio/' + encodeURIComponent(id); if(location.hash === h) route(); else location.hash = h; }
 function vScan(){
   const alm = esAlmacen(), tactil = matchMedia('(pointer:coarse)').matches;
-  const manual = !alm ? `<div class="card"><label class="l">Escribe el código del envío <i>(vale solo el número, ej. 15)</i></label>
-      <div class="row-in"><input id="mid" inputmode="text" placeholder="Ej.: 15" autocapitalize="characters" autocomplete="off"><button class="btn" id="mgo">${icon('arrow')} Abrir</button></div>
-      <p class="muted" style="margin:12px 0 0">Es el código que te dio la app al pedir el envío (LOG-2026-…). También lo tienes en «Mis envíos».</p></div>`
+  const manual = !alm ? `<div class="card"><label class="l">Escribe el código del envío <i>(vale solo el número, ej. 15)</i> o un nombre <i>(empresa, persona, pedido…)</i></label>
+      <div class="row-in"><input id="mid" inputmode="text" placeholder="Ej.: 15 o Gobesa" autocomplete="off"><button class="btn" id="mgo">${icon('search')} Buscar</button></div>
+      <p class="muted" style="margin:12px 0 0">Es el código que te dio la app al pedir el envío (LOG-2026-…). Entre tus envíos (los que has pedido o sigues) también puedes buscar por el nombre de la empresa, la persona o el nº de pedido, por ejemplo «Gobesa».</p></div><div id="bus-res"></div>`
     : `<div class="card"><label class="l">Escribe el número del envío <i>(ej. 15)</i>, el nº de MRW o DHL, o usa la pistola lectora</label>
       <div class="row-in"><input id="mid" inputmode="text" placeholder="Ej.: 15" autocapitalize="characters" autocomplete="off"><button class="btn" id="mgo">${icon('arrow')} Abrir</button></div>
       <p class="muted" style="margin:12px 0 0">Con pistola: dispara al código de nuestra etiqueta o al de la etiqueta de MRW o DHL y se abre el envío. Funciona en cualquier pantalla de la app.${tactil ? ' En el móvil también puedes usar la cámara normal.' : ''}</p></div>`;
   const camara = `<div class="scan" id="scanbox"><video id="v" playsinline muted></video><div class="frame"></div><div class="line"></div><div class="st" id="st">Iniciando cámara…</div></div>`;
   $('#app').innerHTML = alm
     ? `<div class="h1">Escanear</div><p class="sub">${tactil ? 'Apunta al QR de la etiqueta o escribe el número.' : 'Escribe el número del envío o usa la pistola.'}</p>${tactil ? camara + manual : manual + camara}`
-    : `<div class="h1">Consultar envío</div><p class="sub">Busca un envío por su código para ver cómo va.</p>${manual}`;
+    : `<div class="h1">Consultar envío</div><p class="sub">Busca un envío por su código o por un nombre para ver cómo va.</p>${manual}`;
   $('#mgo').onclick = () => { const v = $('#mid').value.trim(); if(!v) return;
     const id = idDesde(v) || (/^\d{1,6}$/.test(v) ? fmtId(new Date().getFullYear(), +v) : null);
-    if(id){ stopScanner(); abrirEnvio(id); } else if(alm) abrirCodigo(v); else { stopScanner(); abrirEnvio(v.toUpperCase()); } };
+    if(id){ stopScanner(); abrirEnvio(id); } else if(alm) abrirCodigo(v); else if(/^LOG-/i.test(v)){ stopScanner(); abrirEnvio(v.toUpperCase()); } else pintaBusqueda(v, $('#bus-res')); };
   if(!tactil) $('#mid').focus();
   $('#mid').onkeydown = ev => { if(ev.key === 'Enter') $('#mgo').click(); };
   if(!alm) return;   // el personal solo busca por código; la cámara es para almacenes y administración
