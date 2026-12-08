@@ -468,6 +468,7 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 .emp-lp{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1.5px #c7d2fe;cursor:pointer}
 .cta-aviso{display:flex;gap:10px;align-items:center;margin-top:8px;padding:10px 12px;background:#fef3c7;border-radius:12px;box-shadow:inset 0 0 0 1.5px #f59e0b;font-size:14px}.cta-aviso svg{flex:none;color:#b45309}.cta-aviso>div{flex:1}.cta-aviso small{display:block;color:#92400e;font-size:12.5px;margin-top:2px}
 .emp-lps{width:100%}
+.btn.marca-ok{color:var(--c-entregado);box-shadow:inset 0 0 0 1.5px var(--c-entregado);background:#fff}
 .sec-t{font-size:19px;display:flex;align-items:center;gap:8px}
 .card.nada{display:flex;flex-direction:column;align-items:center;gap:4px;padding:22px;text-align:center;background:#f0fdf4;box-shadow:inset 0 0 0 1.5px #86efac}.card.nada b{color:var(--c-entregado);font-size:18px;display:flex;gap:6px;align-items:center}.card.nada span{color:var(--mute);font-size:14px}
 .plg-how{margin-top:14px;padding:14px 18px}.plg-how>summary{cursor:pointer;font-weight:700;display:flex;gap:8px;align-items:center;list-style:none}.plg-how>summary::-webkit-details-marker{display:none}
@@ -605,7 +606,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v118';
+const VERSION = 'v119';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1615,7 +1616,7 @@ function pintaPendientes(todos){
     ${enCamino.sort((a, b) => (ultimo(a, 'transito').ts || 0) - (ultimo(b, 'transito').ts || 0)).map(e => { const t = ultimo(e, 'transito'), d = diasDesde(t.ts), u = t.seguimiento ? urlSeguimiento(trE(e), t.seguimiento) : '';
       const nx = sigDe(e);
       return fila(e, `${esc(trE(e))}${t.seguimiento ? ' ' + esc(t.seguimiento) : ' <b style="color:var(--urg)">sin nº</b>'} · <span style="${d >= DIAS_AVISO ? 'color:var(--urg);font-weight:700' : ''}">salió ${haceTxt(t.ts)}</span>`,
-        (u ? `<a class="btn ghost" href="${esc(u)}" target="_blank" rel="noopener" style="padding:8px 12px;font-size:14px">${icon('link')} Seguimiento</a>` : '') + btnRapido(e, nx, nx === 'recibido' ? 'Ha llegado' : 'Entregado')); }).join('')}</div>`;
+        (u ? `<a class="btn ghost" href="${esc(u)}" target="_blank" rel="noopener" style="padding:8px 12px;font-size:14px">${icon('link')} Seguimiento</a>` : '') + (puedePaso(e, nx) ? `<button class="btn ghost marca-ok" data-rap="${esc(e.id)}" data-nx="${nx}" data-conf="1" style="padding:8px 12px;font-size:14px">${icon('check')} ${nx === 'recibido' ? 'Marcar como llegado' : 'Marcar como entregado'}</button>` : '')); }).join('')}</div>`;
   const tareas = [porAsignar, porPreparar, porGestionar, faltaOrden, faltaEtq, cargarVal, paraRepartidor, recibirVal, llegados, enCamino];
   const nT = new Set(tareas.flat().map(e => e.id));
   box.innerHTML = `<div class="card-t sec-t" style="margin:6px 0 10px">${icon('check')} Tienes que hacer ${nT.size ? `<span class="badge" style="--c:var(--urg)">${nT.size}</span>` : ''}</div>`
@@ -1633,6 +1634,7 @@ function pintaPendientes(todos){
   });
   box.querySelectorAll('[data-rap]').forEach(b => b.onclick = async () => {
     const e = todos.find(x => x.id === b.dataset.rap), nx = b.dataset.nx, ts = Date.now();
+    if(b.dataset.conf && !confirm(nx === 'recibido' ? `¿Confirmas que ${e.id} ya ha llegado a ${donde(e.destino)}?` : `¿Confirmas que ${trE(e) || 'el transportista'} ya ha entregado ${e.id} a ${paraQuien(e)}?\n\nMíralo antes en el seguimiento si tienes el nº.`)) return;
     const ev = { estado:nx, ts, por:porQuien(), lugar:donde(e.destino) };
     if(rol() === 'admin' || miNombre()) ev.registra = rol() === 'admin' ? 'Administrador' : miNombre();
     if(nx === 'entregado' && esStock(e)) ev.receptor = 'Almacén';
