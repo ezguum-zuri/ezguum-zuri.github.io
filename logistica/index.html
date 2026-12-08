@@ -468,6 +468,11 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 .emp-lp{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1.5px #c7d2fe;cursor:pointer}
 .cta-aviso{display:flex;gap:10px;align-items:center;margin-top:8px;padding:10px 12px;background:#fef3c7;border-radius:12px;box-shadow:inset 0 0 0 1.5px #f59e0b;font-size:14px}.cta-aviso svg{flex:none;color:#b45309}.cta-aviso>div{flex:1}.cta-aviso small{display:block;color:#92400e;font-size:12.5px;margin-top:2px}
 .emp-lps{width:100%}
+#pend .card:not(.nada){background:none;box-shadow:none;padding:0;margin:0 0 20px}
+#pend .card:not(.nada)>.card-t{margin-bottom:4px}#pend .card:not(.nada)>p.muted{margin:0 0 10px!important}
+.item.tk{padding:0;overflow:hidden}.tk-a{display:block;padding:14px 16px 12px;text-decoration:none;color:inherit}
+.tk-x{font-size:13.5px;margin-top:6px;color:var(--ink)}
+.tk-b{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:10px 16px;border-top:1px solid var(--line);background:#fafbff}
 .btn.marca-ok{color:var(--c-entregado);box-shadow:inset 0 0 0 1.5px var(--c-entregado);background:#fff}
 .sec-t{font-size:19px;display:flex;align-items:center;gap:8px}
 .card.nada{display:flex;flex-direction:column;align-items:center;gap:4px;padding:22px;text-align:center;background:#f0fdf4;box-shadow:inset 0 0 0 1.5px #86efac}.card.nada b{color:var(--c-entregado);font-size:18px;display:flex;gap:6px;align-items:center}.card.nada span{color:var(--mute);font-size:14px}
@@ -606,7 +611,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v119';
+const VERSION = 'v120';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1569,10 +1574,15 @@ function pintaPendientes(todos){
   const porAsignar = esLogistica() ? todos.filter(e => e.estado === 'solicitado') : [];
   const recibirVal = esLogistica() ? [] : valija;          // a Logística la valija en camino solo le informa: va en «En marcha»
   const cargarVal = todos.filter(e => e.estado === 'asignado' && e.asig && e.asig.modo === 'valija' && !esLogistica() && enPuesto(e.origen, miPuesto()) && !porGestionar.includes(e));
-  const fila = (e, extra, boton) => `<div class="vrow" style="border-top:1px solid var(--line);flex-wrap:wrap">
-      <div style="min-width:180px"><a href="#/envio/${encodeURIComponent(e.id)}">${esc(e.id)}</a>${e.prioridad === 'urgente' ? ' <span class="badge urg">Urgente</span>' : ''}
-        <small>${esc(donde(e.origen))} → ${esc(donde(e.destino))} · ${esc(paraQuien(e))}${extra ? ' · ' + extra : ''}</small></div>
-      <div style="display:flex;gap:6px;flex:none">${boton}</div></div>`;
+  // Cada envío como en la pestaña Envíos (código, transporte y estado; de dónde a dónde; para quién), con una línea de lo que falta y sus botones
+  const fila = (e, extra, boton) => `<div class="item tk ${e.prioridad === 'urgente' && e.estado !== 'entregado' ? 'urg' : ''}">
+      <a class="tk-a" href="#/envio/${encodeURIComponent(e.id)}">
+        <div class="r1"><span class="idm">${esc(e.id)}</span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${tagAsig(e)}${urgB(e)}${badge(e)}</span></div>
+        <div class="r2">${esRec(e) ? icon('globe') : ''}${esc(donde(e.origen))} ${icon('arrow')} ${esExt(e) ? icon('globe') : ''}${esc(donde(e.destino))}</div>
+        <div class="r3">Para ${esc(paraQuien(e))} · ${esc(e.tipo)}${e.unidad ? ' · ' + esc(e.unidad) : ''}</div>
+        ${extra ? `<div class="tk-x">${extra}</div>` : ''}
+        ${mini(e)}</a>
+      ${boton ? `<div class="tk-b">${boton}</div>` : ''}</div>`;
   const btnRapido = (e, nx, txt) => puedePaso(e, nx) ? `<button class="btn" data-rap="${esc(e.id)}" data-nx="${nx}" style="padding:8px 12px;font-size:14px;background:${col(nx)}">${icon('check')} ${txt}</button>` : '';
   const btnAbrir = (e, txt) => `<a class="btn sec" href="#/envio/${encodeURIComponent(e.id)}" style="padding:8px 12px;font-size:14px">${txt}</a>`;
   const btnWeb = e => { const w = (transDe(trE(e)) || {}).web; return w ? `<a class="btn ghost" href="${esc(w)}" target="_blank" rel="noopener" style="padding:8px 12px;font-size:14px">${icon('link')} ${esc(trE(e))}</a>` : ''; };
