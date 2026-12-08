@@ -466,6 +466,8 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 .adu-docs{display:grid;gap:8px;margin-top:8px}.adu-doc{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fff;border-radius:12px;padding:8px 10px;box-shadow:inset 0 0 0 1.5px #fde68a}
 .adu-doc>span{flex:1;min-width:140px;font-weight:700;font-size:14.5px;color:var(--ink) !important;display:flex;align-items:center;gap:6px}.adu-doc>span svg.i{width:17px;height:17px;color:#b45309}
 .emp-lp{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1.5px #c7d2fe;cursor:pointer}
+.cta-aviso{display:flex;gap:10px;align-items:center;margin-top:8px;padding:10px 12px;background:#fef3c7;border-radius:12px;box-shadow:inset 0 0 0 1.5px #f59e0b;font-size:14px}.cta-aviso svg{flex:none;color:#b45309}.cta-aviso>div{flex:1}.cta-aviso small{display:block;color:#92400e;font-size:12.5px;margin-top:2px}
+.emp-lps{width:100%}
 .emp-lp input{width:20px;height:20px;margin:2px 0 0;flex:none}.emp-lp small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px;font-weight:400}
 .adu-box{background:#fffbeb !important;border:1.5px solid #fcd34d}
 .adu-wrap{border:1.5px solid #fcd34d;background:#fffbeb;border-radius:14px;padding:14px;margin-bottom:14px}
@@ -592,7 +594,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v107';
+const VERSION = 'v108';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -922,7 +924,7 @@ function buscaRegla(e, nac, soloUnidad, lista){
   const zona = soloUnidad ? 'nacional' : zonaEnvio(e), alm = esRec(e) ? e.destino : e.origen;
   const todas = lista || cfg.reglas || [];
   const encaja = x => { const pk = x.porBulto ? kgB : kg;
-    return (soloUnidad ? !!x.unidad && encajaUn(x.unidad, e.unidad) : (!x.unidad || encajaUn(x.unidad, e.unidad))) &&
+    return (soloUnidad ? !!x.unidad && encajaLog(x.unidad, e.unidad) : (!x.unidad || encajaLog(x.unidad, e.unidad))) &&
     (!x.desde || (!alm.externo && mismoSitio(alm, x.desde))) &&
     (soloUnidad || !x.ambito || x.ambito === 'cualquiera' || x.ambito === zona || (x.ambito === 'internacional' && zona !== 'nacional')) &&
     (!x.prio || x.prio === 'cualquiera' || x.prio === e.prioridad) &&
@@ -1153,6 +1155,15 @@ const empresas = () => cfg.sociedades || [];
 const unidadesDe = so => (so.unidades || []).length ? so.unidades : [so.nombre];
 // x es una unidad o una empresa: vale para la unidad u si es ella o su empresa
 const encajaUn = (x, u) => x === u || (!!x && sociedadDe(u) === x);
+// Quién lleva los envíos de una empresa sin Logística propia (otra empresa con Logística, p. ej. IRI → Technology)
+const llevaDe = emp => (datosSoc(emp) || {}).lleva || '';
+// Como encajaUn, pero también vale si la empresa de la unidad tiene sus envíos llevados por x
+const encajaLog = (x, u) => encajaUn(x, u) || (!!x && !!u && llevaDe(sociedadDe(u) || u) === x);
+const delegadas = x => empresas().filter(so => so.lleva === x).map(so => so.nombre);
+// Cuenta propia de la empresa del envío con su transportista («MRW · abonado 12345»)
+const cuentaDe = e => { const so = datosSoc(sociedadDe(e.unidad || '') || e.unidad || ''), t = norm(trE(e)); if(!so || !t) return null;
+  const c = (so.cuentas || []).find(x => norm(x.trans) === t); return c ? { emp:so.nombre, trans:c.trans, cuenta:c.cuenta } : null; };
+const leeCuentas = txt => String(txt || '').split('\n').map(x => x.trim()).filter(Boolean).map(x => { const m = x.match(/^(.+?)\s*[·:\-–|]\s*(.+)$/); return m ? { trans:m[1].trim(), cuenta:m[2].trim() } : { trans:x, cuenta:'' }; });
 const socTxt = so => (so.razon || so.nombre) + (so.cif ? ' · CIF ' + so.cif : '');
 const sueltasUn = () => (cfg.unidades || []).filter(u => !empresas().some(so => sociedadDe(u) === so.nombre));
 // Desplegable de unidades agrupado por empresa
@@ -1223,7 +1234,7 @@ const esLogistica = () => esLogGlobal() || esLogU();
 /* Cada almacén o recepción ve solo lo que sale de él o tiene que llegarle; Logística y el administrador lo ven todo. */
 const esVia = e => !!(e.asig && e.asig.via) && (P => !!P.se && norm(textoPuesto(P.se, P.ed)) === norm(e.asig.via))(parsePuesto(miPuesto()));
 const esMio = e => enPuesto(e.origen, miPuesto()) || enPuesto(e.destino, miPuesto()) || esVia(e);
-const visibles = l => esLogU() ? l.filter(e => encajaUn(miUnidad(), e.unidad || '')) : esLogistica() || rol() !== 'almacen' ? l : l.filter(esMio);
+const visibles = l => esLogU() ? l.filter(e => encajaLog(miUnidad(), e.unidad || '')) : esLogistica() || rol() !== 'almacen' ? l : l.filter(esMio);
 const esAdmin = () => rol() === 'admin' || (rol() === 'almacen' && !hayPinAdmin());
 const miPuesto = () => (LS.get('log_rol', {}) || {}).puesto || '';
 const miNombre = () => rol() === 'almacen' ? ((LS.get('log_rol', {}) || {}).nombre || '') : '';
@@ -1544,7 +1555,7 @@ function pintaPendientes(todos){
   if(porGestionar.length) html += `<div class="card"><div class="card-t">${icon('truck')} Por gestionar con el transportista <span class="badge" style="--c:${col('asignado')}">${porGestionar.length}</span></div>
     <p class="muted" style="margin:-6px 0 6px">Crear el envío o pedir la recogida en la web del transportista, y confirmarlo en la ficha.</p>
     ${porGestionar.sort((a, b) => (b.prioridad === 'urgente') - (a.prioridad === 'urgente') || (a.actualizado || 0) - (b.actualizado || 0)).map(e => fila(e,
-      `${esc(trE(e))} · ${esRec(e) ? 'recogida' : e.preparado ? '<b>preparado ' + haceTxt(e.preparado.ts) + '</b>' : 'salida'}`,
+      `${esc(trE(e))}${cuentaDe(e) ? ' · <b style="color:#b45309">cuenta de ' + esc(cuentaDe(e).emp) + '</b>' : ''} · ${esRec(e) ? 'recogida' : e.preparado ? '<b>preparado ' + haceTxt(e.preparado.ts) + '</b>' : 'salida'}`,
       btnWeb(e) + btnAbrir(e, esRec(e) ? 'Pedir recogida' : 'Expedir'))).join('')}</div>`;
   if(faltaOrden.length) html += `<div class="card"><div class="card-t">${icon('mail')} Falta mandar la orden de transporte <span class="badge" style="--c:var(--urg)">${faltaOrden.length}</span></div>
     <p class="muted" style="margin:-6px 0 6px">Transportistas sin web: saca la orden en PDF y mándasela por email con el nº de expedición.</p>
@@ -2534,7 +2545,9 @@ function bloqueDirs(e){
   const usu = (transDe(trE(e)) || {}).usuario;
   const verUsu = usu && ['asignado','transito'].includes(e.estado) && puedePaso(e, 'transito') ? `<button type="button" class="btn ghost" data-cpv="${esc(usu)}" style="padding:8px 12px;font-size:14px" title="Copiar el usuario de ${esc(trE(e))}">${icon('userCheck')} Usuario: <b style="font-family:ui-monospace,Menlo,monospace;margin-left:4px">${esc(usu)}</b></button>` : '';
   const abrir = web && ['asignado','transito'].includes(e.estado) && puedePaso(e, 'transito') ? `<a class="btn" href="${esc(web)}" target="_blank" rel="noopener" style="padding:8px 14px;font-size:14px">${icon('link')} Abrir ${esc(trE(e))}</a>` : '';
+  const cu = cuentaDe(e);
   return `<div class="modo" style="display:block;background:var(--soft)"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:14px;font-weight:700">Datos para ${esc(trE(e))}</span><span style="display:flex;gap:8px;flex-wrap:wrap">${verUsu}${abrir}</span></div>
+    ${cu ? `<div class="cta-aviso">${icon('alert')}<div><b>Envío de ${esc(cu.emp)}: usa su cuenta de ${esc(cu.trans)}${cu.cuenta ? ` (${esc(cu.cuenta)})` : ''}</b><small>No la de vuestra empresa: así ${esc(cu.trans)} le factura directamente a ${esc(cu.emp)}.</small></div>${cu.cuenta ? `<button type="button" class="btn ghost" data-cpv="${esc(cu.cuenta)}" style="padding:6px 10px;font-size:13px;flex:none">${icon('link')} Copiar</button>` : ''}</div>` : ''}
     <div style="font-size:14px;margin-top:6px"><span style="font-weight:700">${e.bultos} ${esPalet(e) ? 'palet' + (e.bultos === 1 ? '' : 's') : 'bulto' + (e.bultos === 1 ? '' : 's')}</span>${e.peso ? ' · ' + String(e.peso).replace('.', ',') + ' kg' : ''}${textoMedidas(e) ? ' · ' + esc(textoMedidas(e)) + ` <span class="muted">(${esc(textoMedidas(e, U() === 'mm' ? 'cm' : 'mm'))})</span>` : ''}${e.preparado ? ` <span class="muted">· preparado por ${esc(e.preparado.por)}</span>` : ''}</div>
     ${esCE(e) ? `<div style="font-size:14px;margin-top:6px;color:#9a3412"><b>Carga especial:</b> ${esc(textoCE(e))}</div>` : ''}${e.entregaMax ? `<div style="font-size:14px;margin-top:4px"><b>Entregar como tarde:</b> ${fdia(e.entregaMax)}</div>` : ''}
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">${caja(esRec(e) ? 'Recoger en' : 'Remitente', e.origen, 'dir-o')}${caja(esRec(e) ? 'Entregar en' : 'Destinatario', e.destino, 'dir-d')}</div></div>`;
@@ -2614,7 +2627,7 @@ async function vFicha(id, nuevo){
   $('#app').innerHTML = '<div class="empty">Cargando…</div>';
   let e; try{ e = await Store.get(id); }catch(err){ $('#app').innerHTML = `<div class="card">Error: ${esc(err.message)}</div>`; return; }
   if(!e){ $('#app').innerHTML = `<div class="empty"><div class="ic">${icon('alert')}</div><b style="color:var(--ink);font-size:18px">No encontrado</b><p>No existe el envío <b>${esc(id)}</b>${Store === Local ? ' en este dispositivo.<br>Estás en modo «Solo este equipo».' : '.'}</p><a class="btn sec" href="#/escanear">Probar otro código</a></div>`; return; }
-  if(esLogU() && !encajaUn(miUnidad(), e.unidad || '')){ $('#app').innerHTML = `<div class="empty"><div class="ic">${icon('lock')}</div><b style="color:var(--ink);font-size:18px">No es de tu unidad</b><p>El envío <b>${esc(id)}</b> es de ${esc(e.unidad || 'otra unidad')}. Desde ${esc(miPuesto())} solo ves los de ${esc(miUnidad())}.</p></div>`; return; }
+  if(esLogU() && !encajaLog(miUnidad(), e.unidad || '')){ $('#app').innerHTML = `<div class="empty"><div class="ic">${icon('lock')}</div><b style="color:var(--ink);font-size:18px">No es de tu unidad</b><p>El envío <b>${esc(id)}</b> es de ${esc(e.unidad || 'otra unidad')}. Desde ${esc(miPuesto())} solo ves los de ${esc(miUnidad())}.</p></div>`; return; }
   const nx = sigDe(e), dest = e.destino, O = ordenDe(e), idx = O.indexOf(e.estado), ext = esExt(e);
   const alm = esAlmacen(), logi = esLogistica();
   let accion = '', puede = false;
@@ -2957,7 +2970,7 @@ let F_ = { tipo:'mes', mes:'', anio:'', desde:'', hasta:'', unidad:'', trans:'',
 const VAL_ = '__valija', nomT = t => t === VAL_ ? 'Solo valija (toda)' : t;
 async function vFacturacion(){
   limpiar();
-  if(esLogU()) F_.unidad = miUnidad();
+  if(esLogU() && !delegadas(miUnidad()).length) F_.unidad = miUnidad();
   $('#app').innerHTML = '<div class="empty">Cargando…</div>';
   const yA = new Date().getFullYear(), y0 = Math.min(yA - 1, F_.tipo === 'anio' && F_.anio ? +F_.anio : 9999, F_.tipo === 'mes' && F_.mes ? +F_.mes.slice(0, 4) : 9999);
   const desdeCarga = F_.tipo === 'rango' ? (F_.desde ? new Date(F_.desde + 'T00:00').getTime() : 0) : new Date(y0, 0, 1).getTime();
@@ -3037,7 +3050,7 @@ async function vFacturacion(){
     <table class="rep"><thead><tr><th>Transportista</th><th>Veces</th><th>Motivos</th></tr></thead><tbody>
     ${Object.keys(R).sort((a, b) => R[b].n - R[a].n).map(t => `<tr><td>${esc(t)}</td><td>${R[t].n}</td><td style="text-align:left">${Object.entries(R[t].mot).sort((a, b) => b[1] - a[1]).map(([m, n]) => esc(m) + (n > 1 ? ' ×' + n : '')).join(' · ')}</td></tr>`).join('')}
     </tbody></table></details>` : '';
-  const optU = ['', ...unidadesP.concat(F_.unidad && !unidadesP.includes(F_.unidad) ? [F_.unidad] : [])].map(u => `<option value="${esc(u)}" ${u === F_.unidad ? 'selected' : ''}>${u ? esc(u) : 'Todas (grupo)'}</option>`).join('');
+  const optU = ['', ...unidadesP.concat(F_.unidad && !unidadesP.includes(F_.unidad) ? [F_.unidad] : [])].map(u => `<option value="${esc(u)}" ${u === F_.unidad ? 'selected' : ''}>${u ? esc(u) : esLogU() ? 'Todas las mías' : 'Todas (grupo)'}</option>`).join('');
   const optT = ['', VAL_, ...transP.concat(F_.trans && F_.trans !== VAL_ && !transP.includes(F_.trans) ? [F_.trans] : [])].map(t => `<option value="${esc(t)}" ${t === F_.trans ? 'selected' : ''}>${t ? esc(nomT(t)) : 'Todos'}</option>`).join('');
   $('#app').innerHTML = `<a class="back" href="#/inicio">${icon('back')} Inicio</a>
     <div class="h1">Facturación e informes</div><p class="sub">Envíos que han salido o se han recogido en el periodo, por unidad de negocio, transportista y pedido. Con el nº de expedición y de seguimiento se cruza con la factura del transportista. Pon el importe de cada factura en su expedición y el coste se carga a cada unidad; la valija externa, mientras tanto, sale con su coste estimado.</p>
@@ -3046,8 +3059,8 @@ async function vFacturacion(){
       ${F_.tipo === 'mes' ? `<div class="s2"><label class="l">Mes</label><select id="fm">${(meses.length ? meses : [F_.mes]).map(m => `<option value="${m}" ${m === F_.mes ? 'selected' : ''}>${esc(nomMes(m))}</option>`).join('')}</select></div>`
         : F_.tipo === 'anio' ? `<div class="s2"><label class="l">Año</label><select id="fa">${(anios.length ? anios : [F_.anio]).map(y => `<option ${y === F_.anio ? 'selected' : ''}>${y}</option>`).join('')}</select></div>`
         : `<div><label class="l">Desde</label><input type="date" id="fd1" value="${esc(F_.desde)}"></div><div><label class="l">Hasta</label><input type="date" id="fd2" value="${esc(F_.hasta)}"></div>`}
-      <div class="s2"><label class="l">Unidad de negocio</label><select id="fu" ${esLogU() ? 'disabled title="Solo ves tu unidad"' : ''}>${optU}</select></div>
-      ${esLogU() || !(cfg.sociedades || []).length ? '' : `<div class="s2"><label class="l">Sociedad que factura</label><select id="fs">${['', ...socP.concat(F_.soc && !socP.includes(F_.soc) ? [F_.soc] : [])].map(x => `<option value="${esc(x)}" ${x === F_.soc ? 'selected' : ''}>${x ? esc(x) : 'Todas'}</option>`).join('')}</select></div>`}
+      <div class="s2"><label class="l">Unidad de negocio</label><select id="fu" ${esLogU() && !delegadas(miUnidad()).length ? 'disabled title="Solo ves tu unidad"' : ''}>${optU}</select></div>
+      ${(esLogU() && !delegadas(miUnidad()).length) || !(cfg.sociedades || []).length ? '' : `<div class="s2"><label class="l">Sociedad que factura</label><select id="fs">${['', ...socP.concat(F_.soc && !socP.includes(F_.soc) ? [F_.soc] : [])].map(x => `<option value="${esc(x)}" ${x === F_.soc ? 'selected' : ''}>${x ? esc(x) : 'Todas'}</option>`).join('')}</select></div>`}
       <div><label class="l">Transportista</label><select id="ftr">${optT}</select></div>
       <div><label class="l">Qué envíos</label><select id="ft"><option value="0" ${F_.todo ? '' : 'selected'}>De transportista (y valija externa)</option><option value="1" ${F_.todo ? 'selected' : ''}>Todos (también valija y en mano)</option></select></div>
     </div></div>
@@ -3743,7 +3756,7 @@ const filaTrans = (t = {}) => `<details class="car-row ed-plg"${t.nombre ? '' : 
 function filaEmpresa(so = {}){
   const nuevo = !so.nombre, us = (so.unidades || (cfg.unidades || []).filter(u => u !== so.nombre && sociedadDe(u) === so.nombre)), eds = so.edificios || [];
   const edifs = edificiosDe().map(b => textoPuesto(b.se, b.ed)), logP = (cfg.logUnidades || []).includes(so.nombre);
-  const res = nuevo ? 'nueva' : [eds.length ? eds.map(x => parsePuesto(x).ed || x).join(', ') : '', us.length ? us.length + (us.length === 1 ? ' unidad' : ' unidades') : 'sin unidades', logP ? 'Logística propia' : ''].filter(Boolean).join(' · ');
+  const res = nuevo ? 'nueva' : [eds.length ? eds.map(x => parsePuesto(x).ed || x).join(', ') : '', us.length ? us.length + (us.length === 1 ? ' unidad' : ' unidades') : 'sin unidades', logP ? 'Logística propia' : so.lleva ? 'la lleva ' + so.lleva : ''].filter(Boolean).join(' · ');
   const cand = logCandidata(so);
   return `<details class="ed-plg emp-box" data-orig="${esc(so.nombre || '')}"${nuevo ? ' open' : ''}><summary><span class="car-t emp-t">${icon('tag')} ${nuevo ? 'Empresa nueva' : esc(so.nombre)}</span><span class="ed-cnt">${esc(res)}</span></summary>
   <div class="ed-body"><div class="ed-qx"><button type="button" class="btn ghost sm emp-x" style="color:#b91c1c">✕ Quitar empresa</button></div>
@@ -3755,8 +3768,16 @@ function filaEmpresa(so = {}){
     <div class="emp-eds">${edifs.length ? edifs.map(x => `<label><input type="checkbox" value="${esc(x)}" ${eds.includes(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('') : '<span class="muted" style="font-size:13px">Añade primero los edificios en «Almacenes, recepciones y personas».</span>'}</div>
     <label class="cl" style="margin-top:10px">Unidades de negocio <i>(una por línea; déjalo vacío si no tiene)</i></label>
     <textarea class="emp-u" style="min-height:80px" placeholder="Ej.: Systems&#10;ADE&#10;Marine">${esc(us.join('\n'))}</textarea>
-    <label class="emp-lp"><input type="checkbox" class="emp-lpc" ${logP ? 'checked' : ''}> <span><b>Tiene su propia Logística</b><small>${logP ? `Es <b>${esc(puestoLogU(so.nombre))}</b>: ve y gestiona los envíos de todas sus unidades. Sus personas se dan de alta en el recuadro Logística de «Almacenes, recepciones y personas».`
-      : cand ? `Ahora hay una <b>${esc(puestoLogU(cand))}</b> que solo ve la unidad ${esc(cand)}. Si marcas la casilla, pasará a ser la Logística de toda la empresa, con sus personas.` : 'Si no la marcas, sus envíos los lleva Logística (general). Al marcarla se crea «Logística (' + esc(so.nombre || 'empresa') + ')» y luego le das de alta personas.'}</small></span></label>
+    <label class="cl" style="margin-top:10px">Cuentas propias en transportistas <i>(una por línea; opcional)</i></label>
+    <textarea class="emp-cu" style="min-height:56px" placeholder="Ej.: MRW · abonado 12345">${esc((so.cuentas || []).map(c => c.trans + (c.cuenta ? ' · ' + c.cuenta : '')).join('\n'))}</textarea>
+    <p class="muted" style="margin:4px 0 0;font-size:12.5px">Si la empresa tiene su propia cuenta con un transportista, al hacer sus envíos con él le saldrá al almacén el aviso «Usa la cuenta de ${esc(so.nombre || 'esta empresa')}».</p>
+    <div class="emp-lp" style="display:block;cursor:default"><label class="cl" style="margin:0 0 4px">Quién lleva sus envíos</label>
+      <select class="emp-lps">${(() => { const v = logP ? '__propia' : (so.lleva || ''), otras = empresas().filter(x => x.nombre && x.nombre !== so.nombre && (cfg.logUnidades || []).includes(x.nombre)).map(x => x.nombre);
+        if(v && v !== '__propia' && !otras.includes(v)) otras.push(v);
+        return [['', 'Logística general'], ['__propia', 'Su propia Logística'], ...otras.map(n => [n, puestoLogU(n)])].map(([k, t]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join(''); })()}</select>
+      <small>${logP ? `Es <b>${esc(puestoLogU(so.nombre))}</b>: ve y gestiona los envíos de todas sus unidades${delegadas(so.nombre).length ? ' y también los de ' + esc(delegadas(so.nombre).join(', ')) : ''}. Sus personas se dan de alta en el recuadro Logística de «Almacenes, recepciones y personas».`
+        : so.lleva ? `Sus envíos los lleva <b>${esc(puestoLogU(so.lleva))}</b>, como si fueran suyos, y le valen sus reglas. En documentos y facturación sigue saliendo ${esc(so.nombre)} con su CIF.`
+        : cand ? `Ahora hay una <b>${esc(puestoLogU(cand))}</b> que solo ve la unidad ${esc(cand)}. Si eliges «Su propia Logística», pasará a ser la Logística de toda la empresa, con sus personas.` : 'Con «Logística general» sus envíos los lleva Logística (general). Con «Su propia Logística» se crea «Logística (' + esc(so.nombre || 'empresa') + ')» y luego le das de alta personas. También puedes elegir la Logística de otra empresa para que lleve los suyos.'}</small></div>
   </div></details>`;
 }
 function cardReglas(){
@@ -3918,7 +3939,8 @@ function leerReglas(){
   if($('#emp-list')){
     const lin = t => [...new Set(String(t || '').split('\n').map(x => x.trim()).filter(Boolean))];
     const soc = [...document.querySelectorAll('#emp-list .emp-box')].map(b => ({ nombre:b.querySelector('.emp-n').value.trim(), razon:b.querySelector('.emp-r').value.trim(), cif:b.querySelector('.emp-c').value.trim(), eori:(b.querySelector('.emp-eo') || {}).value ? b.querySelector('.emp-eo').value.trim() : '',
-      edificios:[...b.querySelectorAll('.emp-eds input:checked')].map(i => i.value), unidades:lin(b.querySelector('.emp-u').value) })).filter(x => x.nombre);
+      edificios:[...b.querySelectorAll('.emp-eds input:checked')].map(i => i.value), unidades:lin(b.querySelector('.emp-u').value),
+      cuentas:leeCuentas((b.querySelector('.emp-cu') || {}).value), lleva:(v => v && v !== '__propia' ? v : '')((b.querySelector('.emp-lps') || {}).value) })).filter(x => x.nombre);
     const m = {}, us = [];
     const dup = [];
     soc.forEach(so => { m[so.nombre] = so.nombre; });
@@ -3930,7 +3952,7 @@ function leerReglas(){
     // Logística propia de cada empresa: se crea, se quita o se renombra con la empresa (y sus personas pasan al nombre nuevo)
     let lu = [...(cfg.logUnidades || [])]; const ren = [];
     [...document.querySelectorAll('#emp-list .emp-box')].forEach(b => {
-      const nom = b.querySelector('.emp-n').value.trim(), orig = b.dataset.orig || '', lp = b.querySelector('.emp-lpc').checked; if(!nom) return;
+      const nom = b.querySelector('.emp-n').value.trim(), orig = b.dataset.orig || '', lp = (b.querySelector('.emp-lps') || {}).value === '__propia'; if(!nom) return;
       if(orig && orig !== nom && lu.includes(orig)){ lu = lu.map(x => x === orig ? nom : x); ren.push([orig, nom]); }
       if(lp && !lu.includes(nom)){ const c = logCandidata({ nombre:nom, unidades:lin(b.querySelector('.emp-u').value) });
         if(c && confirm(`${puestoLogU(c)} pasará a llamarse ${puestoLogU(nom)} y verá los envíos de toda la empresa ${nom}, con las mismas personas. ¿De acuerdo?`)){ lu = lu.map(x => x === c ? nom : x); ren.push([c, nom]); }
@@ -3939,6 +3961,8 @@ function leerReglas(){
         if(confirm(`¿Quitar ${puestoLogU(nom)}?` + (gente.length ? `\n\n${gente.join(', ')} seguirá dado de alta, pero sin ese puesto.` : ''))) lu = lu.filter(x => x !== nom); }
     });
     cfg.logUnidades = [...new Set(lu)];
+    // Renombres y empresas que ya no tienen Logística propia: se corrige quién lleva sus envíos
+    soc.forEach(so => { ren.forEach(([a, b]) => { if(so.lleva === a) so.lleva = b; }); if(so.lleva && (so.lleva === so.nombre || !cfg.logUnidades.includes(so.lleva))) so.lleva = ''; });
     ren.forEach(([a, b]) => (cfg.reglas || []).forEach(r => { if(r.unidad === a && !(cfg.unidades || []).includes(a)) r.unidad = b; }));
     RENOMBRA_LOG = ren;
   }
