@@ -468,6 +468,10 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 .emp-lp{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1.5px #c7d2fe;cursor:pointer}
 .cta-aviso{display:flex;gap:10px;align-items:center;margin-top:8px;padding:10px 12px;background:#fef3c7;border-radius:12px;box-shadow:inset 0 0 0 1.5px #f59e0b;font-size:14px}.cta-aviso svg{flex:none;color:#b45309}.cta-aviso>div{flex:1}.cta-aviso small{display:block;color:#92400e;font-size:12.5px;margin-top:2px}
 .emp-lps{width:100%}
+.item.tk{box-shadow:inset 4px 0 0 var(--pri),var(--sh)}.item.tk.urg{box-shadow:inset 4px 0 0 var(--urg),var(--sh)}
+#rec-t{margin-top:30px!important;padding-top:18px;border-top:2px dashed #cbd5e1;color:#64748b}
+#rec.marcha .item{background:#f1f5f9;box-shadow:none;border:1px solid #e2e8f0;padding:10px 14px;margin-bottom:8px}
+#rec.marcha .item .r2{font-size:14.5px;margin-top:4px;color:#475569}#rec.marcha .item .idm{font-size:13px}#rec.marcha .item .r3{font-size:12.5px}
 #pend .card:not(.nada){background:none;box-shadow:none;padding:0;margin:0 0 20px}
 #pend .card:not(.nada)>.card-t{margin-bottom:4px}#pend .card:not(.nada)>p.muted{margin:0 0 10px!important}
 .item.tk{padding:0;overflow:hidden}.tk-a{display:block;padding:14px 16px 12px;text-decoration:none;color:inherit}
@@ -611,7 +615,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v120';
+const VERSION = 'v121';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1519,8 +1523,8 @@ async function vInicio(){
     ${esLogistica() ? `<a class="card info-card" href="#/facturacion" style="text-decoration:none;color:inherit"><span class="ic">${icon('download')}</span><div><b>Facturación e informes</b><p class="muted" style="margin:2px 0 0">Por mes o año, unidad de negocio y transportista</p></div><span style="margin-left:auto;color:var(--mute)">${icon('arrow')}</span></a>` : ''}
     ${alm ? '<div id="pend"><div class="empty">Cargando…</div></div>' : `<div class="card"><div class="card-t">Cómo funciona</div>${how}</div>`}
     ${alm ? '' : '<div id="bus-res"></div>'}
-    <div class="card-t sec-t" id="rec-t" style="margin:26px 0 10px">${alm ? `${icon('truck')} En marcha <span class="muted" style="font-size:13px;font-weight:500">no depende de ti</span>` : 'Mis envíos en curso'} <a href="#/${alm ? 'envios' : 'mis'}" style="margin-left:auto;font-size:14px;text-decoration:none">Ver todos</a></div>
-    <div id="rec"><div class="empty">Cargando…</div></div>
+    <div class="card-t sec-t" id="rec-t" style="margin:26px 0 10px">${alm ? `${icon('truck')} En marcha <span class="muted" style="font-size:13px;font-weight:500">no depende de ti · solo para que lo sepas</span>` : 'Mis envíos en curso'} <a href="#/${alm ? 'envios' : 'mis'}" style="margin-left:auto;font-size:14px;text-decoration:none">Ver todos</a></div>
+    <div id="rec" class="${alm ? 'marcha' : ''}"><div class="empty">Cargando…</div></div>
     ${alm ? `<div id="hechos" style="margin-top:22px"></div>
     <details class="card plg-how"><summary>${icon('alert')} ¿Cómo funciona?</summary><div style="margin-top:14px">${how}</div></details>` : ''}`;
   $('#fbus').onsubmit = ev => {
