@@ -1511,6 +1511,7 @@ async function vInicio(){
     ${alm ? '' : '<div id="bus-res"></div>'}
     <div class="card-t" id="rec-t" style="margin:22px 0 10px">${alm ? 'Otros envíos en curso' : 'Mis envíos en curso'} <a href="#/${alm ? 'envios' : 'mis'}" style="margin-left:auto;font-size:14px;text-decoration:none">Ver todos</a></div>
     <div id="rec"><div class="empty">Cargando…</div></div>
+    ${alm ? '<div id="hechos" style="margin-top:18px"></div>' : ''}
     ${alm ? `<details class="card more" style="padding:14px 18px;margin-top:18px"><summary style="font-size:16px">${icon('alert')} ¿Cómo funciona?</summary><div style="margin-top:14px">${how}</div></details>` : ''}`;
   $('#fbus').onsubmit = ev => {
     ev.preventDefault(); const v = $('#bus').value.trim(); if(!v) return;
@@ -1614,9 +1615,11 @@ function pintaPendientes(todos){
   if(cargar.length) T.cargar = `<a class="card info-card" href="#/valija" style="text-decoration:none;color:inherit"><span class="ic">${icon('bag')}</span><div><b>Cargar en la valija (${cargar.length})</b><p class="muted" style="margin:2px 0 0">${esc(cargar.map(e => e.id).slice(0, 3).join(', '))}${cargar.length > 3 ? '…' : ''} · márcalos y da la salida desde Valija</p></div><span style="margin-left:auto;color:var(--mute)">${icon('arrow')}</span></a>`;
   const tareas = [T.asignar, T.preparar, T.gestionar, T.etq, T.orden, T.repartidor, T.cargar, T.valija, T.llegados, T.camino].filter(Boolean).join('');
   html = `<div class="card-t" style="margin:6px 0 10px">Pendiente</div>` + (tareas || `<div class="card" style="text-align:center;padding:22px"><div style="color:var(--c-entregado);font-size:18px;font-weight:700">${icon('check')} Todo hecho por ahora</div><p class="muted" style="margin:6px 0 0">Cuando haya algo que hacer, aparecerá aquí.</p></div>`);
-  if(hechosHoy.length) html += `<div class="card"><details class="box"><summary>${icon('check')} Completados hoy (${hechosHoy.length})</summary>
+  let hh = '';
+  if(hechosHoy.length) hh = `<div class="card"><details class="box"><summary>${icon('check')} Completados hoy (${hechosHoy.length})</summary>
     ${hechosHoy.map(e => fila(e, `${esc(labelDe(e))} a las ${hora(ultimo(e, 'entregado').ts)}`, '')).join('')}</details></div>`;
   box.innerHTML = html;
+  if($('#hechos')) $('#hechos').innerHTML = hh;
   box.querySelectorAll('[data-etq]').forEach(b => b.onclick = async () => { await imprimirEtqTrans(b.dataset.etq); vInicio(); });
   box.querySelectorAll('[data-rt]').forEach(b => b.onclick = async () => {
     const e = todos.find(x => x.id === b.dataset.rt);
