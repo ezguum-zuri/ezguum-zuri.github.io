@@ -600,7 +600,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v110';
+const VERSION = 'v111';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -617,6 +617,7 @@ const IC = {
   link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   mail:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
   search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
   download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
   arrow:'<path d="M5 12h14M12 5l7 7-7 7"/>',
   back:'<path d="m15 18-6-6 6-6"/>',
@@ -2499,6 +2500,77 @@ function descargaEml(e){
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([emlOrden(e)], { type:'message/rfc822' }));
   a.download = nombreOrden(e).replace(/\.pdf$/, '.eml'); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
+/* ===== Copia de seguridad: todo en un archivo, y restaurarlo ===== */
+function cardCopia(){
+  return `<div class="card" id="cp-card"><div class="card-t">${icon('download')} Copia de seguridad</div>
+    <p class="muted" style="margin:-6px 0 12px">Descarga en un archivo todos los envíos, la configuración (empresas, almacenes, reglas, transportistas y sus cuentas, valija), las personas y la agenda de direcciones. Guárdalo en un sitio seguro: lleva las contraseñas de los transportistas.</p>
+    <label class="emp-lp" style="margin:0 0 10px"><input type="checkbox" id="cp-adj"> <span><b>Incluir etiquetas y documentos subidos</b><small>El archivo pesa bastante más. Sin ellos, los envíos y sus datos se guardan igual.</small></span></label>
+    <div class="btns" style="margin:0"><button type="button" class="btn" id="cp-bajar">${icon('download')} Descargar copia de todo</button>
+      <button type="button" class="btn ghost" id="cp-subir">${icon('upload')} Restaurar una copia</button></div>
+    <input type="file" id="cp-file" accept=".json,application/json" hidden>
+    <p class="muted" id="cp-msg" style="margin:10px 0 0;font-size:13px">${(LS.get('log_ult_copia', 0) ? 'Última copia descargada en este aparato: ' + fechaCorta(LS.get('log_ult_copia', 0)) + '.' : 'Todavía no has descargado ninguna copia en este aparato.')}</p>
+  </div>`;
+}
+const docsDe = async col => (await Cloud.db.collection(col).get()).docs.map(d => Object.assign({ __id:d.id }, d.data()));
+async function hacerCopia(conAdj){
+  const c = { app:'Logística', tipo:'copia', version:VERSION, fecha:Date.now(), modo:Store === Cloud ? 'nube' : 'local' };
+  c.config = {}; COMPARTIDOS.forEach(k => { if(cfg[k] !== undefined) c.config[k] = cfg[k]; });
+  c.envios = await Store.listDesde(0);
+  c.direcciones = await Store.dirList();
+  if(Store === Cloud){
+    c.usuarios = await docsDe(C.usuarios); c.contadores = await docsDe(C.contadores);
+    try{ const sg = await Cloud.db.collection(C.config).doc('seguridad').get(); if(sg.exists) c.seguridad = sg.data(); }catch(_){}
+    if(conAdj) c.adjuntos = await docsDe(C.adjuntos);
+  } else {
+    c.contadores = [{ __id:'local', envios:LS.get('log_cnt', {}), expediciones:LS.get('log_cnt_exp', {}) }];
+    if(conAdj) c.adjuntos = Object.keys(localStorage).filter(k => k.startsWith('log_adj_')).map(k => Object.assign({ __id:k.slice(8) }, LS.get(k, {})));
+  }
+  return c;
+}
+async function restaurarCopia(c){
+  const n = { e:0, u:0, d:0, a:0 };
+  Object.keys(c.config || {}).forEach(k => { if(COMPARTIDOS.includes(k)) cfg[k] = c.config[k]; }); saveCfg();
+  if(Store === Cloud){
+    await guardarCompartida();
+    const lote = async (col, items, idDe, txt) => { for(let i = 0; i < items.length; i += 50){
+        await Promise.all(items.slice(i, i + 50).map(x => { const d = Object.assign({}, x); delete d.__id; return Cloud.db.collection(col).doc(idDe(x)).set(d); }));
+        $('#cp-msg').textContent = `Restaurando ${txt}… ${Math.min(i + 50, items.length)} de ${items.length}`; } };
+    await lote(C.envios, c.envios || [], x => x.id, 'envíos'); n.e = (c.envios || []).length;
+    await lote(C.usuarios, c.usuarios || [], x => x.__id, 'personas'); n.u = (c.usuarios || []).length;
+    await lote(C.direcciones, (c.direcciones || []).filter(x => x.id), x => x.id, 'direcciones'); n.d = (c.direcciones || []).length;
+    for(const a of c.adjuntos || []){ const d = Object.assign({}, a); delete d.__id; await Cloud.db.collection(C.adjuntos).doc(a.__id).set(d); n.a++; $('#cp-msg').textContent = `Restaurando documentos… ${n.a} de ${c.adjuntos.length}`; }
+    // Contadores: nunca hacia atrás, para no repetir números de envío o de expedición
+    for(const k of c.contadores || []){ if(k.__id === 'local') continue; const ref = Cloud.db.collection(C.contadores).doc(k.__id), s0 = await ref.get();
+      if(!s0.exists || (s0.data().n || 0) < (k.n || 0)) await ref.set({ n:k.n || 0 }); }
+    if(c.seguridad && confirm('La copia trae también el PIN de administrador y los ajustes de seguridad. ¿Restaurarlos? (Si no, se quedan los de ahora.)')) await Cloud.db.collection(C.config).doc('seguridad').set(c.seguridad);
+  } else {
+    (c.envios || []).forEach(e => Local.put(e)); n.e = (c.envios || []).length;
+    const ds = LS.get('log_dirs', {}); (c.direcciones || []).forEach(d => { if(d.id) ds[d.id] = d; }); LS.set('log_dirs', ds); n.d = (c.direcciones || []).length;
+    (c.adjuntos || []).forEach(a => { const d = Object.assign({}, a); delete d.__id; LS.set('log_adj_' + a.__id, d); n.a++; });
+    const mx = (k, v) => { const o = LS.get(k, {}); Object.keys(v || {}).forEach(y => { if((o[y] || 0) < v[y]) o[y] = v[y]; }); LS.set(k, o); };
+    (c.contadores || []).forEach(k => { if(k.__id === 'local'){ mx('log_cnt', k.envios); mx('log_cnt_exp', k.expediciones); }
+      else { const m = String(k.__id).match(/^(envios|expediciones)-(\d{4})$/); if(m) mx(m[1] === 'envios' ? 'log_cnt' : 'log_cnt_exp', { [m[2]]:k.n || 0 }); } });
+  }
+  return n;
+}
+function bindCopia(){
+  if(!$('#cp-bajar')) return;
+  $('#cp-bajar').onclick = async () => { const b = $('#cp-bajar'), t = b.innerHTML; b.disabled = true; b.textContent = 'Preparando la copia…';
+    try{ const c = await hacerCopia($('#cp-adj').checked), d = new Date(c.fecha), f = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(c)], { type:'application/json' })); a.download = `logistica-copia-${f}.json`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      LS.set('log_ult_copia', c.fecha); $('#cp-msg').innerHTML = `<b>Copia descargada:</b> ${c.envios.length} envíos, ${(c.usuarios || []).length} personas, ${(c.direcciones || []).length} direcciones${c.adjuntos ? ', ' + c.adjuntos.length + ' documentos' : ''}.`; toast('Copia descargada'); }
+    catch(err){ alert('No se pudo hacer la copia: ' + err.message); }
+    b.disabled = false; b.innerHTML = t; };
+  $('#cp-subir').onclick = () => $('#cp-file').click();
+  $('#cp-file').onchange = async ev => { const f = ev.target.files[0]; ev.target.value = ''; if(!f) return;
+    let c; try{ c = JSON.parse(await f.text()); }catch(_){ alert('Ese archivo no es una copia de Logística.'); return; }
+    if(!c || c.app !== 'Logística' || c.tipo !== 'copia' || !Array.isArray(c.envios)){ alert('Ese archivo no es una copia de Logística.'); return; }
+    if(!confirm(`Copia del ${fechaCorta(c.fecha)} a las ${hora(c.fecha)} (versión ${c.version}):\n\n• ${c.envios.length} envíos\n• Configuración completa\n• ${(c.usuarios || []).length} personas\n• ${(c.direcciones || []).length} direcciones${c.adjuntos ? '\n• ' + c.adjuntos.length + ' documentos' : ''}\n\nLa configuración se sustituye por la de la copia. Los envíos de la copia sustituyen a los que tengan el mismo número; los que no estén en la copia se quedan como están.\n\n¿Restaurar?`)) return;
+    if(!confirm('¿Seguro? Esto cambia los datos de todos los aparatos.')) return;
+    try{ const n = await restaurarCopia(c); alert(`Copia restaurada: ${n.e} envíos${n.u ? ', ' + n.u + ' personas' : ''}, ${n.d} direcciones${n.a ? ', ' + n.a + ' documentos' : ''}.`); location.reload(); }
+    catch(err){ alert('No se pudo restaurar del todo: ' + err.message + '\n\nPuedes volver a intentarlo con el mismo archivo.'); } };
+}
 function bindOrden(e){
   if(!$('#ot-pdf')) return;
   cargaPDF().catch(() => {});   // se carga ya, para que al pulsar el PDF salga al momento
@@ -3352,6 +3424,7 @@ function vAjustes(){
   ${r === 'admin' ? acceso : ''}
   ${adm ? `
   ${cardPersonas}
+  ${cardCopia()}
   ${nube ? '' : fijo('pin') && fijo('pinAdmin') && fijo('pinLog') ? `<div class="card"><div class="card-t">PINs</div><p class="muted" style="margin:0">Los PIN de almacén, Logística y administrador están fijados en el archivo de la app (CONFIG_FIJA).</p></div>` : `<div class="card"><div class="card-t">PINs <i class="muted" style="font-weight:400;font-size:13px">(solo en este aparato)</i></div>
     <div class="grid2">
       <div><label class="l">PIN de almacén</label><input id="s-pin" value="${esc(cfg.pin)}"${nf('pin')} inputmode="numeric" placeholder="Sin PIN"></div>
@@ -3516,6 +3589,7 @@ function vAjustes(){
       b.disabled = false;
     };
   }
+  bindCopia();
   if($('#seg-adm')) $('#seg-adm').onclick = async () => {
     const p1 = prompt('Nuevo PIN de administrador (de 6 a 8 cifras):'); if(p1 === null) return;
     const pin = p1.replace(/\D/g, '');
