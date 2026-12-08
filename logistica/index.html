@@ -468,6 +468,7 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 .emp-lp{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1.5px #c7d2fe;cursor:pointer}
 .cta-aviso{display:flex;gap:10px;align-items:center;margin-top:8px;padding:10px 12px;background:#fef3c7;border-radius:12px;box-shadow:inset 0 0 0 1.5px #f59e0b;font-size:14px}.cta-aviso svg{flex:none;color:#b45309}.cta-aviso>div{flex:1}.cta-aviso small{display:block;color:#92400e;font-size:12.5px;margin-top:2px}
 .emp-lps{width:100%}
+@keyframes avfl{0%,100%{box-shadow:0 0 0 0 rgba(59,130,246,0)}50%{box-shadow:0 0 0 6px rgba(59,130,246,.35)}}.av-flash{animation:avfl 1s ease 2}
 .etq-bloq{display:flex;gap:8px;align-items:center;margin-top:10px;padding:10px 12px;border-radius:12px;background:#fef2f2;color:#991b1b;font-size:14px;font-weight:600;box-shadow:inset 0 0 0 1.5px #fca5a5}
 .cu-box{margin-top:12px;padding:12px;border-radius:12px;background:var(--soft)}.cu-box>.cl{margin-bottom:4px}
 .cu-row{background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:10px;box-shadow:inset 0 0 0 1.5px var(--edge)}
@@ -601,7 +602,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v115';
+const VERSION = 'v116';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1597,8 +1598,9 @@ function pintaPendientes(todos){
     ${porPreparar.map(e => fila(e, esc(trE(e)), btnAbrir(e, 'Preparar'))).join('')}</div>`;
   if(llegados.length) html += `<div class="card"><div class="card-t">${icon('building')} Ha llegado: falta dar entrada o entregar <span class="badge" style="--c:${col('recibido')}">${llegados.length}</span></div>
     ${llegados.sort((a, b) => (ultimo(a, 'recibido').ts || 0) - (ultimo(b, 'recibido').ts || 0)).map(e => { const t = ultimo(e, 'recibido').ts, d = diasDesde(t);
-      return fila(e, `<span style="${d >= 1 ? 'color:var(--urg);font-weight:600' : ''}">llegó ${haceTxt(t)}</span>`,
-        esStock(e) ? (btnRapido(e, 'entregado', 'Dar entrada') + btnAbrir(e, 'Con ubicación')) : puedePaso(e, 'entregado') ? btnAbrir(e, 'Entregar') : btnAbrir(e, 'Ver')); }).join('')}</div>`;
+      const av = !e.destino.externo && !esStock(e), sinAv = av && !e.avisado;
+      return fila(e, `<span style="${d >= 1 ? 'color:var(--urg);font-weight:600' : ''}">llegó ${haceTxt(t)}</span>${sinAv ? ` · <b style="color:var(--urg)">falta avisar a ${esc(e.destino.persona || 'quien lo recibe')}</b>` : av ? ` · <b style="color:var(--c-entregado)">✓ avisado ${haceTxt(e.avisado.ts)}</b>` : ''}`,
+        esStock(e) ? (btnRapido(e, 'entregado', 'Dar entrada') + btnAbrir(e, 'Con ubicación')) : sinAv ? `<a class="btn" href="#/envio/${encodeURIComponent(e.id)}" data-iraviso style="padding:8px 12px;font-size:14px">${icon('mail')} Avisar</a>` : puedePaso(e, 'entregado') ? btnAbrir(e, 'Entregar') : btnAbrir(e, 'Ver')); }).join('')}</div>`;
   if(enCamino.length) html += `<div class="card"><div class="card-t">${icon('truck')} Con transportista: falta confirmar <span class="badge" style="--c:${col('transito')}">${enCamino.length}</span></div>
     <p class="muted" style="margin:-6px 0 6px">Mira el seguimiento y confirma cuando esté entregado o haya llegado. En rojo, los que llevan ${DIAS_AVISO} días o más.</p>
     ${enCamino.sort((a, b) => (ultimo(a, 'transito').ts || 0) - (ultimo(b, 'transito').ts || 0)).map(e => { const t = ultimo(e, 'transito'), d = diasDesde(t.ts), u = t.seguimiento ? urlSeguimiento(trE(e), t.seguimiento) : '';
@@ -1610,6 +1612,7 @@ function pintaPendientes(todos){
     ${hechosHoy.map(e => fila(e, `${esc(labelDe(e))} a las ${hora(ultimo(e, 'entregado').ts)}`, '')).join('')}</details></div>`;
   box.innerHTML = html;
   box.querySelectorAll('[data-etq]').forEach(b => b.onclick = async () => { await imprimirEtqTrans(b.dataset.etq); vInicio(); });
+  box.querySelectorAll('[data-iraviso]').forEach(b => b.onclick = () => { irAviso = true; });
   box.querySelectorAll('[data-rt]').forEach(b => b.onclick = async () => {
     const e = todos.find(x => x.id === b.dataset.rt);
     if(sinEtq(e)){ toast('Falta la etiqueta'); return; }
@@ -2154,7 +2157,9 @@ function bloqueAviso(e){
     ${e.destino.email ? '' : '<div class="muted" style="font-size:12.5px;margin-top:6px">No hay email del destinatario: escríbelo en «Para» al abrir el correo, o avísale por teléfono y márcalo.</div>'}`;
   return h + '</div>';
 }
+let irAviso = false;
 function bindAviso(e){
+  if(irAviso){ irAviso = false; const bx = document.querySelector('.av-box'); if(bx) setTimeout(() => { bx.scrollIntoView({ behavior:'smooth', block:'center' }); bx.classList.add('av-flash'); }, 150); }
   const marca = async (como, a) => { const ts = Date.now(); try{ await Store.update(e.id, cur => { cur.avisado = { ts, por:porQuien(), como, a }; cur.actualizado = ts; return cur; }); }catch(err){ alert(err.message); } vFicha(e.id); };
   if($('#av-mail')) $('#av-mail').onclick = () => {
     const d = e.destino, o = e.origen, quien = d.persona || '';
@@ -3069,6 +3074,8 @@ async function vValija(){
       }
       if(navigator.vibrate) navigator.vibrate(60);
       toast(`✓ ${ok} envío${ok === 1 ? '' : 's'} ${carga ? 'en la valija' : 'recibido' + (ok === 1 ? '' : 's')}`);
+      const porAvisar = carga ? [] : l.filter(e => !e.destino.externo && !e.avisado && !esStock(e) && !fallos.some(f => f.startsWith(e.id + ' ')));
+      if(porAvisar.length && confirm(`Recibido${ok === 1 ? '' : 's'}. Ahora falta avisar a ${porAvisar.map(e => e.destino.persona || e.id).join(', ')} de que ya ${porAvisar.length === 1 ? 'tiene' : 'tienen'} aquí su envío.\n\n¿Avisar ahora?\n(Si no, te queda pendiente en Inicio.)`)){ irAviso = true; location.hash = '#/envio/' + encodeURIComponent(porAvisar[0].id); return; }
       if(fallos.length) alert('No se actualizaron porque otra persona ya los había cambiado:\n' + fallos.join('\n'));
       vValija();
     };
