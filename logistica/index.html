@@ -592,7 +592,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v104';
+const VERSION = 'v105';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -3016,7 +3016,7 @@ async function vFacturacion(){
       ${marca ? `<div class="btns" style="margin-top:10px"><button class="btn ${fact ? 'ghost' : ''} f-mark" data-u="${esc(u)}" ${u === 'Sin unidad' ? 'disabled' : ''}>${icon('check')} ${fact ? 'Quitar marca de facturado' : 'Marcar como facturado'}</button></div>` : ''}
     </div>`; }).join('');
   // Expediciones de valija del periodo: para poner el importe de la factura
-  const expG = {}; enPeriodo.filter(e => e.expedicion).forEach(e => { (expG[e.expedicion] = expG[e.expedicion] || []).push(e); });
+  const expG = {}; l.filter(e => e.expedicion).forEach(e => { (expG[e.expedicion] = expG[e.expedicion] || []).push(e); });
   const puedeFact = rol() === 'admin' || esLogGlobal();
   const cardExp = Object.keys(expG).length ? `<details class="card more" style="padding:14px 18px" ${F_.tipo === 'mes' ? 'open' : ''}><summary style="font-size:16px">${icon('tag')} Facturas por expedición (${Object.keys(expG).length}${(n => n ? ' · ' + n + ' sin importe' : '')(Object.keys(expG).filter(x => !costeInfo(expG[x][0], crudos).real).length)})</summary>
     <p class="muted" style="margin:10px 0">Cuando llegue la factura de cualquier transportista, pon el importe en su nº de expedición: se carga a la unidad de negocio del envío (si la expedición lleva varios envíos, como la valija, se reparte a partes iguales). En la valija, mientras no lo pongas, se usa la tarifa de la ruta como estimado.</p>
@@ -3059,6 +3059,8 @@ async function vFacturacion(){
     ${F_.soc || F_.unidad || !(cfg.sociedades || []).length ? '' : tabla('Por sociedad que factura', porClave(l, socEnvio))}<div class="grid2">${F_.unidad ? '' : tabla('Por unidad de negocio', mU)}${F_.trans ? '' : tabla('Por transportista', mT)}</div>
     ${cruce}${mesAMes}
     <div class="btns" style="margin-bottom:14px"><button class="btn sec" id="f-csv">${icon('download')} Excel: detalle de envíos</button><button class="btn ghost" id="f-csv2">${icon('download')} Excel: resumen</button></div>
+    ${marca ? '' : '<p class="muted" style="margin:0 0 10px">Para marcar como facturado, elige «Un mes».</p>'}
+    <details class="card more" ${F_.tipo === 'mes' || F_.unidad || F_.soc ? 'open' : ''} style="padding:14px 18px"><summary style="font-size:16px">Detalle por unidad y pedido (${l.length})</summary><div style="margin-top:12px">${detalle}</div></details>
     ${cardExp}
     ${puedeFact ? `<details class="card more" style="padding:14px 18px" id="if-card"><summary style="font-size:16px">${icon('download')} Importar factura de un transportista</summary>
       <p class="muted" style="margin:10px 0">Sube el CSV del detalle de envíos que manda el transportista (MRW, DHL…) o abre su Excel, copia las filas <b>con la fila de títulos</b> y pégalas aquí. La app busca cada envío por su nº de expedición, de seguimiento o de pedido y pone el importe en su expedición.</p>
@@ -3067,8 +3069,7 @@ async function vFacturacion(){
       <button type="button" class="btn ghost" id="if-leer" style="margin-top:8px">${icon('search')} Leer factura</button>
       <div id="if-res"></div></details>` : ''}
     ${cardRech}
-    ${marca ? '' : '<p class="muted" style="margin:0 0 10px">Para marcar como facturado, elige «Un mes».</p>'}
-    <details class="card more" ${F_.tipo === 'mes' ? 'open' : ''} style="padding:14px 18px"><summary style="font-size:16px">Detalle por unidad y pedido (${l.length})</summary><div style="margin-top:12px">${detalle}</div></details>`}`;
+`}`;
   const re = () => vFacturacion();
   $('#fp').onchange = ev => { F_.tipo = ev.target.value; re(); };
   if($('#fm')) $('#fm').onchange = ev => { F_.mes = ev.target.value; re(); };
