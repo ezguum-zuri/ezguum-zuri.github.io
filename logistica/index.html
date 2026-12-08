@@ -592,7 +592,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v102';
+const VERSION = 'v104';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1313,6 +1313,8 @@ function alertasDe(l){
       if(puedePreparar(e)) out.push({ k:e.id + '|pprep', id:e.id, txt:`Envío para preparar (${T})` });
       if(e.estado === 'asignado' && e.asig && e.asig.modo === 'valija' && enPuesto(e.destino, miPuesto())) out.push({ k:e.id + '|vprev', id:e.id, txt:`Te va a llegar en la valija desde ${donde(e.origen)}` });
       if(['asignado','transito'].includes(e.estado) && esVia(e) && !enPuesto(e.origen, miPuesto()) && !enPuesto(e.destino, miPuesto())) out.push({ k:e.id + '|via|' + e.estado, id:e.id, txt: mismoSitio(e.destino, e.asig.via) ? '' : `Pasa por aquí: ${donde(e.origen)} → ${donde(e.destino)} (valija)` });
+      if(e.estado === 'recibido' && enPuesto(e.destino, miPuesto()) && !e.destino.externo){ const t = (ultimo(e, 'recibido') || {}).ts, dd = t ? Math.floor((Date.now() - t) / 864e5) : 0;
+        if(dd >= 2) out.push({ k:e.id + '|esp|' + dd, id:e.id, txt:`Lleva ${dd} días esperando a que lo recoja ${e.destino.persona || 'el destinatario'}${e.avisado ? '' : ' (sin avisar)'}` }); }
       if(e.estado === 'transito' && enPuesto(e.destino, miPuesto())) out.push({ k:e.id + '|lleg', id:e.id, txt: e.asig && e.asig.modo === 'valija' ? 'Viene en la valija hacia aquí' : `Viene hacia aquí con ${T || 'transporte'}` });
       if(e.estado === 'asignado' && !centralizado(e) && conTrans(e) && !esRec(e) && enPuesto(e.origen, miPuesto())) out.push({ k:e.id + '|exp', id:e.id, txt:`Envío para expedir con ${T}` });
     }
@@ -1441,7 +1443,7 @@ async function pintaBusqueda(q, box){
   if(!esAlmacen() && box.querySelector('.empty')) box.querySelector('.empty').insertAdjacentHTML('beforeend', '<br><small>Se busca entre tus envíos (los que has pedido o sigues). Para otro envío, escribe su código.</small>');
 }
 const itemHTML = e => `<a class="item ${e.prioridad === 'urgente' && e.estado !== 'entregado' ? 'urg' : ''}" href="#/envio/${encodeURIComponent(e.id)}">
-    <div class="r1"><span class="idm">${esc(e.id)}</span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${tagAsig(e)}${esRec(e) && e.etiqueta && e.estado === 'transito' ? `<span class="tag" style="background:#dbeafe;color:#1e40af">${e.etqMandada ? 'Etiqueta mandada' : 'Etiqueta lista'}</span>` : ''}${urgB(e)}${badge(e)}</span></div>
+    <div class="r1"><span class="idm">${esc(e.id)}</span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${tagAsig(e)}${esRec(e) && e.etiqueta && e.estado === 'transito' ? `<span class="tag" style="background:#dbeafe;color:#1e40af">${e.etqMandada ? 'Etiqueta mandada' : 'Etiqueta lista'}</span>` : ''}${e.estado === 'recibido' && !e.destino.externo ? `<span class="tag" style="background:${e.avisado ? '#dbeafe;color:#1e40af' : '#fef3c7;color:#92400e'}">${e.avisado ? 'Avisado' : 'Sin avisar'}</span>` : ''}${urgB(e)}${badge(e)}</span></div>
     <div class="r2">${esRec(e) ? icon('globe') : ''}${esc(donde(e.origen))} ${icon('arrow')} ${esExt(e) ? icon('globe') : ''}${esc(donde(e.destino))}</div>
     <div class="r3">Para ${esc(paraQuien(e))} · ${esc(e.tipo)}${e.unidad ? ' · ' + esc(e.unidad) : ''} · ${corto(e.actualizado || e.creado)}</div>
     ${mini(e)}</a>`;
@@ -1712,7 +1714,8 @@ function vNuevo(ed = null){
           <div class="s4"><label class="l">¿Para quién?</label><div class="pills">
             <label class="pill"><input type="radio" name="dtipo" value="persona" ${ds.stock ? '' : 'checked'}><span>Para una persona</span></label>
             <label class="pill"><input type="radio" name="dtipo" value="stock" ${ds.stock ? 'checked' : ''}><span>Entrada en almacén (pedido)</span></label></div></div>
-          <div class="s4" id="d-pe-w"><label class="l">Quién lo recibe</label><input name="d_pe" value="${esc(ext ? '' : ds.persona)}" placeholder="Nombre y apellido"></div>
+          <div class="s2" id="d-pe-w"><label class="l">Quién lo recibe</label><input name="d_pe" value="${esc(ext ? '' : ds.persona)}" placeholder="Nombre y apellido" autocomplete="off"></div>
+          <div class="s2" id="d-ml-w"><label class="l">Su email <i>(necesario para avisarle de que ha llegado)</i></label><input name="d_ml" type="email" value="${esc(ext ? '' : ds.email || '')}" inputmode="email" placeholder="nombre@ingeteam.com" autocomplete="email"></div>
         </div>
       </div>
       <div id="d-ext" ${ext ? '' : 'hidden'}>
@@ -1788,6 +1791,10 @@ function vNuevo(ed = null){
   const F = $('#f');
   if(!AGENDA) cargarAgenda(); autocompletar(F, 'x'); autocompletar(F, 'y');
   const ambito = () => F.ambito.value, origenTipo = () => F.origen.value;
+  // El email del destinatario se rellena solo si ya se ha usado antes para esa persona
+  F.d_pe.addEventListener('change', () => { if(F.d_ml.value.trim()) return; const n = norm(F.d_pe.value); if(!n) return;
+    const x = todosLoc().filter(e => e.destino && !e.destino.externo && e.destino.email && norm(e.destino.persona) === n).sort((a, b) => (b.creado || 0) - (a.creado || 0))[0];
+    if(x) F.d_ml.value = x.destino.email; });
   const pintaAmbito = () => {
     const x = ambito() === 'ext', y = origenTipo() === 'ext';
     $('#d-int').hidden = x; $('#d-ext').hidden = !x;
@@ -1795,7 +1802,7 @@ function vNuevo(ed = null){
     const st = !x && F.dtipo.value === 'stock';
     const interno = !x && !y; $('#sc-w').hidden = !interno; if(!interno) F.sincoste.checked = false;
     const sc = interno && F.sincoste.checked; $('#sc-q').hidden = !sc; $('#fact-w').hidden = sc; F.unidad.required = !sc;
-    F.d_se.required = !x; F.d_pe.required = !x && !st; $('#d-pe-w').hidden = st;
+    F.d_se.required = !x; F.d_pe.required = !x && !st; $('#d-pe-w').hidden = st; $('#d-ml-w').hidden = st; F.d_ml.required = !x && !st;
     ['x_emp','x_dir','x_cp','x_pob','x_pais'].forEach(n => F[n].required = x);
     F.o_se.required = F.o_pe.required = !y;
     ['y_emp','y_dir','y_cp','y_pob','y_pais'].forEach(n => F[n].required = y);
@@ -1852,7 +1859,7 @@ function vNuevo(ed = null){
     const destino = ambito() === 'ext'
       ? { externo:true, empresa:f.x_emp.trim(), persona:f.x_pe.trim(), direccion:f.x_dir.trim(), cp:f.x_cp.trim(), poblacion:f.x_pob.trim(), provincia:f.x_prov.trim(), pais:f.x_pais.trim() || 'España', telefono:f.x_tel.trim(), email:f.x_mail.trim(), horario:(f.x_hor || '').trim() }
       : f.dtipo === 'stock' ? { sede:f.d_se.trim(), edificio:f.d_ed.trim(), punto:f.d_pu || '', planta:f.d_pl.trim(), persona:'', stock:true }
-      : { sede:f.d_se.trim(), edificio:f.d_ed.trim(), punto:f.d_pu || '', planta:f.d_pl.trim(), persona:f.d_pe.trim() };
+      : { sede:f.d_se.trim(), edificio:f.d_ed.trim(), punto:f.d_pu || '', planta:f.d_pl.trim(), persona:f.d_pe.trim(), ...((f.d_ml || '').trim() ? { email:f.d_ml.trim() } : {}) };
     const r = { origen, destino, ...(cfg.miEmail ? { emailSol:cfg.miEmail } : {}), tipo:f.tipo, descripcion:f.desc.trim(), bultos:Number(f.bultos) || 1, peso:Number(String(f.peso).replace(',', '.')) || 0,
       prioridad:f.prio, especial:[...F.querySelectorAll('input[name=esp]:checked')].map(c => c.value),
       unidad:f.unidad, pedido:f.pedido.trim(), trazabilidad:(f.traz || '').trim(), entregaMax:f.entmax || '', formato:f.formato || 'paquete' };
@@ -2086,6 +2093,29 @@ function faltaAdu(e){
   if(!a.motivo) f.push('el motivo del envío');
   if(a.motivo === 'venta' && !(e.docsAdu || {}).fc) f.push('adjuntar la factura comercial');
   return f;
+}
+/* Aviso al destinatario cuando el paquete ha llegado al almacén de destino */
+const puedeEntregar = e => rol() === 'admin' || esLogistica() || (esAlmacen() && enPuesto(e.destino, miPuesto()));
+function bloqueAviso(e){
+  if(e.destino.externo || !['recibido','entregado'].includes(e.estado)) return '';
+  const av = e.avisado, quien = e.destino.persona || 'el destinatario';
+  if(e.estado === 'entregado') return av ? `<div class="modo" style="display:block;background:#eff6ff;font-size:13.5px">${icon('mail')} Se avisó a ${esc(av.a || quien)} ${haceTxt(av.ts)} a las ${hora(av.ts)}${av.por ? ' (' + esc(av.por) + ')' : ''}.</div>` : '';
+  const ts = (ultimo(e, 'recibido') || {}).ts, dias = ts ? Math.floor((Date.now() - ts) / 864e5) : 0;
+  let h = `<div class="modo av-box" style="display:block;background:#eff6ff;border:1.5px solid #bfdbfe"><b style="font-size:15px">${icon('mail')} ${av ? `Avisado a ${esc(quien)}` : `Falta avisar a ${esc(quien)}`}</b>
+    <div style="font-size:13.5px;color:var(--mute);margin-top:3px">${av ? `${haceTxt(av.ts)} a las ${hora(av.ts)} por ${esc(av.por || '')}${av.como === 'tel' ? ' (por teléfono o en persona)' : av.a ? ' (' + esc(av.a) + ')' : ''}.` : `Está en ${esc(donde(e.destino))} esperando a que lo recojan${dias ? ` desde hace ${dias} día${dias > 1 ? 's' : ''}` : ''}.`}</div>`;
+  if(puedeEntregar(e)) h += `<div class="btns" style="margin-top:8px"><button type="button" class="btn${av ? ' ghost' : ''}" id="av-mail">${icon('mail')} ${av ? 'Volver a avisar' : 'Avisar a ' + esc(quien)}${e.destino.email ? '' : ' por correo'}</button>${av ? '' : `<button type="button" class="btn ghost" id="av-tel">${icon('check')} Ya le he avisado (teléfono, en persona…)</button>`}</div>
+    ${e.destino.email ? '' : '<div class="muted" style="font-size:12.5px;margin-top:6px">No hay email del destinatario: escríbelo en «Para» al abrir el correo, o avísale por teléfono y márcalo.</div>'}`;
+  return h + '</div>';
+}
+function bindAviso(e){
+  const marca = async (como, a) => { const ts = Date.now(); try{ await Store.update(e.id, cur => { cur.avisado = { ts, por:porQuien(), como, a }; cur.actualizado = ts; return cur; }); }catch(err){ alert(err.message); } vFicha(e.id); };
+  if($('#av-mail')) $('#av-mail').onclick = () => {
+    const d = e.destino, o = e.origen, quien = d.persona || '';
+    const asunto = `Tienes un paquete en ${donde(d)} (${e.id})`;
+    const cuerpo = `Hola${quien ? ' ' + quien : ''}:\n\nHa llegado un envío para ti a ${donde(d)}. Pasa a recogerlo cuando puedas.\n\nCódigo: ${e.id}\nDe: ${o.externo ? (o.empresa || '') : donde(o)}${o.persona ? ' (' + o.persona + ')' : ''}\nContenido: ${e.tipo}${e.descripcion ? ' – ' + e.descripcion : ''} · ${e.bultos || 1} bulto${(e.bultos || 1) > 1 ? 's' : ''}\n\nGracias,\n${cfg.usuario || ''}`;
+    location.href = 'mailto:' + encodeURIComponent(d.email || '') + '?' + [e.emailSol ? 'cc=' + encodeURIComponent(e.emailSol) : '', 'subject=' + encodeURIComponent(asunto), 'body=' + encodeURIComponent(cuerpo)].filter(Boolean).join('&');
+    setTimeout(() => marca('mail', d.email || ''), 600); };
+  if($('#av-tel')) $('#av-tel').onclick = () => marca('tel', '');
 }
 function bloqueAduana(e){
   if(!esFuera(e)) return '';
@@ -2666,6 +2696,7 @@ async function vFicha(id, nuevo){
         <div><small>Para</small><b>${esc(donde(dest))}</b><span>${esc(esStock(e) ? 'Entrada en almacén' : dest.persona || '')}</span></div>
       </div>
       ${bloqueAsig(e)}
+      ${bloqueAviso(e)}
       ${bloqueAduana(e)}
       ${e.unidad ? `<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><span class="tag">${esc(e.unidad)}</span>${e.pedido ? `<span class="tag">${esc(e.pedido)}</span>` : porTrans(e) ? '<span class="badge urg">Falta pedido o asunto</span>' : ''}</div>` : ''}
       <div class="follow btns">${!alm && !(e.estado === 'entregado' && !sigo(e.id)) ? '<button class="btn ghost" id="b-follow"></button>' : ''}${puedeEditar(e) ? `<a class="btn ghost" href="#/editar/${encodeURIComponent(e.id)}">${icon('edit')} Modificar</a>` : ''}</div>
@@ -2704,7 +2735,7 @@ async function vFicha(id, nuevo){
   document.querySelectorAll('[data-cpv]').forEach(b => b.onclick = async () => { const v = b.dataset.cpv;
     try{ await navigator.clipboard.writeText(v); document.querySelectorAll('.cpf button.ok').forEach(x => x.classList.remove('ok')); b.classList.add('ok'); toast('Copiado: ' + v); }catch(_){ prompt('Copia:', v); } });
   document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { const t = $('#' + b.dataset.copy).textContent; try{ await navigator.clipboard.writeText(t); toast('Dirección copiada'); }catch(_){ prompt('Copia la dirección:', t.replace(/\n/g, ', ')); } });
-  bindEtiqueta(e); bindEtqRec(e); bindAduana(e); bindOrden(e); bindGestion(e); if($('#np-btn')) $('#np-btn').onclick = () => noPuede(e, $('#np-sel').value);
+  bindEtiqueta(e); bindEtqRec(e); bindAduana(e); bindAviso(e); bindOrden(e); bindGestion(e); if($('#np-btn')) $('#np-btn').onclick = () => noPuede(e, $('#np-sel').value);
   if($('#b-exp')) $('#b-exp').onclick = async () => { try{ await navigator.clipboard.writeText(e.expedicion); toast('Copiado: ' + e.expedicion); }catch(_){ prompt('Copia el nº de expedición:', e.expedicion); } };
   if($('#seg-save')){
     // El nº del transportista se guarda solo: al salir del campo, con Enter o al dejar de escribir (no hace falta pulsar «Guardar nº»)
