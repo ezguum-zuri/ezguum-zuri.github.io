@@ -468,6 +468,9 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 .emp-lp{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1.5px #c7d2fe;cursor:pointer}
 .cta-aviso{display:flex;gap:10px;align-items:center;margin-top:8px;padding:10px 12px;background:#fef3c7;border-radius:12px;box-shadow:inset 0 0 0 1.5px #f59e0b;font-size:14px}.cta-aviso svg{flex:none;color:#b45309}.cta-aviso>div{flex:1}.cta-aviso small{display:block;color:#92400e;font-size:12.5px;margin-top:2px}
 .emp-lps{width:100%}
+.sec-t{font-size:19px;display:flex;align-items:center;gap:8px}
+.card.nada{display:flex;flex-direction:column;align-items:center;gap:4px;padding:22px;text-align:center;background:#f0fdf4;box-shadow:inset 0 0 0 1.5px #86efac}.card.nada b{color:var(--c-entregado);font-size:18px;display:flex;gap:6px;align-items:center}.card.nada span{color:var(--mute);font-size:14px}
+.plg-how{margin-top:14px;padding:14px 18px}.plg-how>summary{cursor:pointer;font-weight:700;display:flex;gap:8px;align-items:center;list-style:none}.plg-how>summary::-webkit-details-marker{display:none}
 @keyframes avfl{0%,100%{box-shadow:0 0 0 0 rgba(59,130,246,0)}50%{box-shadow:0 0 0 6px rgba(59,130,246,.35)}}.av-flash{animation:avfl 1s ease 2}
 .etq-bloq{display:flex;gap:8px;align-items:center;margin-top:10px;padding:10px 12px;border-radius:12px;background:#fef2f2;color:#991b1b;font-size:14px;font-weight:600;box-shadow:inset 0 0 0 1.5px #fca5a5}
 .cu-box{margin-top:12px;padding:12px;border-radius:12px;background:var(--soft)}.cu-box>.cl{margin-bottom:4px}
@@ -602,7 +605,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v116';
+const VERSION = 'v117';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1499,6 +1502,7 @@ async function vInicio(){
   const pasos = alm
     ? [['package','1. Solicitar','Sin elegir transporte',col('solicitado')],['route','2. Asignar','Reglas o Logística',col('asignado')],['truck','3. Salida','Valija o transportista',col('transito')],['building','4. Recibir','Almacén de destino',col('recibido')],['userCheck','5. Entregar','Escanea y firma',col('entregado')]]
     : [['package','1. Pide el envío','Dentro o fuera de la empresa',col('solicitado')],['route','2. Logística decide','Valija o transportista',col('asignado')],['star','3. Síguelo aquí','Sin preguntar a nadie',col('entregado')]];
+  const how = `<div class="how" style="grid-template-columns:repeat(${pasos.length},1fr)">${pasos.map(([ic,t,d,c]) => `<div><span class="d" style="background:${c}">${icon(ic)}</span><b>${t}</b>${d}</div>`).join('')}</div>`;
   $('#app').innerHTML = `
     <div class="h1">${hola}</div><p class="sub">¿Qué quieres hacer?</p>
     <form class="search" id="fbus" style="margin-bottom:14px">${icon('search')}<input id="bus" type="search" enterkeyhint="search" autocomplete="off" placeholder="${alm ? 'Buscar por código o nombre…' : 'Buscar por código, o por nombre en tus envíos…' || 'Buscar por código (ej. 15)…'}"></form>
@@ -1507,15 +1511,12 @@ async function vInicio(){
       <a class="act a2" href="#/escanear"><span class="ic">${icon(alm ? 'scan' : 'search')}</span><div><b>${alm ? 'Escanear' : 'Consultar'}</b><small>${alm ? 'Actualizar un paquete' : 'Escribe el código del envío'}</small></div></a>
     </div>
     ${esLogistica() ? `<a class="card info-card" href="#/facturacion" style="text-decoration:none;color:inherit"><span class="ic">${icon('download')}</span><div><b>Facturación e informes</b><p class="muted" style="margin:2px 0 0">Por mes o año, unidad de negocio y transportista</p></div><span style="margin-left:auto;color:var(--mute)">${icon('arrow')}</span></a>` : ''}
-    ${alm ? '<div id="stats" class="stats"></div><div id="pend"></div>' : ''}
-    <div class="card"><div class="card-t">Cómo funciona</div>
-      <div class="how" style="grid-template-columns:repeat(${pasos.length},1fr)">
-        ${pasos.map(([ic,t,d,c]) => `<div><span class="d" style="background:${c}">${icon(ic)}</span><b>${t}</b>${d}</div>`).join('')}
-      </div>
-    </div>
+    ${alm ? '<div id="pend"><div class="empty">Cargando…</div></div>' : `<div class="card"><div class="card-t">Cómo funciona</div>${how}</div>`}
     ${alm ? '' : '<div id="bus-res"></div>'}
-    <div class="card-t" style="margin:22px 0 10px">${alm ? 'Envíos en curso' : 'Mis envíos en curso'} <a href="#/${alm ? 'envios' : 'mis'}" style="margin-left:auto;font-size:14px;text-decoration:none">Ver todos</a></div>
-    <div id="rec"><div class="empty">Cargando…</div></div>`;
+    <div class="card-t sec-t" id="rec-t" style="margin:26px 0 10px">${alm ? `${icon('truck')} En marcha <span class="muted" style="font-size:13px;font-weight:500">no depende de ti</span>` : 'Mis envíos en curso'} <a href="#/${alm ? 'envios' : 'mis'}" style="margin-left:auto;font-size:14px;text-decoration:none">Ver todos</a></div>
+    <div id="rec"><div class="empty">Cargando…</div></div>
+    ${alm ? `<div id="hechos" style="margin-top:22px"></div>
+    <details class="card plg-how"><summary>${icon('alert')} ¿Cómo funciona?</summary><div style="margin-top:14px">${how}</div></details>` : ''}`;
   $('#fbus').onsubmit = ev => {
     ev.preventDefault(); const v = $('#bus').value.trim(); if(!v) return;
     const id = idDesde(v) || (/^\d{1,6}$/.test(v) ? fmtId(new Date().getFullYear(), +v) : null);
@@ -1533,17 +1534,11 @@ async function vInicio(){
     return;
   }
   let todos; try{ todos = visibles(await Store.list()); }catch(err){ $('#rec').innerHTML = `<div class="card">Error al cargar: ${esc(err.message)}</div>`; return; }
-  const n = k => todos.filter(e => e.estado === k).length;
-  const urg = todos.filter(e => e.prioridad === 'urgente' && e.estado !== 'entregado').length;
-  $('#stats').innerHTML = [['solicitado','Por asignar',n('solicitado'),col('solicitado')],['asignado','Por preparar',n('asignado'),col('asignado')],['transito','En tránsito',n('transito'),col('transito')],['recibido','En destino',n('recibido'),col('recibido')],['entregado','Entregados',n('entregado'),col('entregado')],['urgentes','Urgentes',urg,'var(--urg)']]
-    .map(([k,l,v,c]) => `<button class="stat" data-k="${k}" style="--c:${c}"><b>${v}</b><span>${l}</span></button>`).join('');
-  document.querySelectorAll('.stat').forEach(b => b.onclick = () => { filtro = { estado:b.dataset.k, q:'', desde:'', hasta:'' }; filtroPend = true; location.hash = '#/envios'; });
-  const pend = esLogistica() ? todos.filter(e => e.estado === 'solicitado') : [];
-  const act = pend.length ? pend.slice(0, 8) : todos.filter(e => e.estado !== 'entregado').slice(0, 5);
-  if(pend.length) $('#rec').previousElementSibling.firstChild.textContent = `Por asignar transporte (${pend.length}) `;
-  $('#rec').innerHTML = act.length ? act.map(itemHTML).join('')
-    : `<div class="empty"><div class="ic">${icon('package')}</div>No hay envíos en curso.</div>`;
-  pintaPendientes(todos);
+  // Primero lo que tienes que hacer; debajo, lo que está en marcha y no depende de ti
+  const enTarea = pintaPendientes(todos);
+  const act = todos.filter(e => e.estado !== 'entregado' && !enTarea.has(e.id)).sort(porActividad);
+  $('#rec').innerHTML = act.length ? act.slice(0, 6).map(itemHTML).join('') + (act.length > 6 ? `<a href="#/envios" class="muted" style="display:block;text-align:center;padding:8px;font-size:14px">y ${act.length - 6} más…</a>` : '')
+    : `<p class="muted" style="margin:0 0 0 2px">No hay nada más en marcha.</p>`;
 }
 
 /* ===== Pendientes (Inicio de almacén y Logística) =====
@@ -1559,7 +1554,7 @@ function haceTxt(ts){
 const diasDesde = ts => ts ? Math.floor((Date.now() - ts) / 86400000) : 0;
 const porQuien = () => miNombre() || (rol() === 'admin' ? 'Administrador' : miPuesto());
 function pintaPendientes(todos){
-  const box = $('#pend'); if(!box) return;
+  const box = $('#pend'); if(!box) return new Set();
   const hoy0 = new Date(); hoy0.setHours(0, 0, 0, 0);
   const llegados = todos.filter(e => e.estado === 'recibido');
   const enCamino = todos.filter(e => e.estado === 'transito' && porTrans(e) && e.asig && e.asig.modo === 'transportista' && (esRec(e) || !!e.recogidoTrans || !esDeOrigen(e) || esLogistica()) && (esRec(e) || puedePaso(e, 'entregado') || esLogistica()));
@@ -1570,7 +1565,9 @@ function pintaPendientes(todos){
   const paraRepartidor = todos.filter(e => e.estado === 'transito' && conTrans(e) && !esRec(e) && !e.recogidoTrans && esDeOrigen(e));
   const faltaOrden = todos.filter(e => e.estado === 'transito' && esOrden(e) && !e.ordenEnviada && gestionaTrans(e));
   const faltaEtq = todos.filter(e => e.estado === 'transito' && sinEtq(e) && !e.recogidoTrans && gestionaTrans(e) && !(esDeOrigen(e) && !esLogistica() && rol() !== 'admin'));
-  if(!llegados.length && !enCamino.length && !valija.length && !hechosHoy.length && !porGestionar.length && !porPreparar.length && !paraRepartidor.length && !faltaEtq.length && !faltaOrden.length){ box.innerHTML = ''; return; }
+  const porAsignar = esLogistica() ? todos.filter(e => e.estado === 'solicitado') : [];
+  const recibirVal = esLogistica() ? [] : valija;          // a Logística la valija en camino solo le informa: va en «En marcha»
+  const cargarVal = todos.filter(e => e.estado === 'asignado' && e.asig && e.asig.modo === 'valija' && !esLogistica() && enPuesto(e.origen, miPuesto()) && !porGestionar.includes(e));
   const fila = (e, extra, boton) => `<div class="vrow" style="border-top:1px solid var(--line);flex-wrap:wrap">
       <div style="min-width:180px"><a href="#/envio/${encodeURIComponent(e.id)}">${esc(e.id)}</a>${e.prioridad === 'urgente' ? ' <span class="badge urg">Urgente</span>' : ''}
         <small>${esc(donde(e.origen))} → ${esc(donde(e.destino))} · ${esc(paraQuien(e))}${extra ? ' · ' + extra : ''}</small></div>
@@ -1578,39 +1575,53 @@ function pintaPendientes(todos){
   const btnRapido = (e, nx, txt) => puedePaso(e, nx) ? `<button class="btn" data-rap="${esc(e.id)}" data-nx="${nx}" style="padding:8px 12px;font-size:14px;background:${col(nx)}">${icon('check')} ${txt}</button>` : '';
   const btnAbrir = (e, txt) => `<a class="btn sec" href="#/envio/${encodeURIComponent(e.id)}" style="padding:8px 12px;font-size:14px">${txt}</a>`;
   const btnWeb = e => { const w = (transDe(trE(e)) || {}).web; return w ? `<a class="btn ghost" href="${esc(w)}" target="_blank" rel="noopener" style="padding:8px 12px;font-size:14px">${icon('link')} ${esc(trE(e))}</a>` : ''; };
+  const urgPrim = (a, b) => (b.prioridad === 'urgente') - (a.prioridad === 'urgente');
   let html = '';
-  if(porGestionar.length) html += `<div class="card"><div class="card-t">${icon('truck')} Por gestionar con el transportista <span class="badge" style="--c:${col('asignado')}">${porGestionar.length}</span></div>
+  if(porAsignar.length) html += `<div class="card"><div class="card-t">${icon('route')} Asignar transporte <span class="badge" style="--c:${col('solicitado')}">${porAsignar.length}</span></div>
+    <p class="muted" style="margin:-6px 0 6px">Ninguna regla lo ha decidido: elige cómo va cada uno.</p>
+    ${porAsignar.sort((a, b) => urgPrim(a, b) || (a.creado || 0) - (b.creado || 0)).map(e => fila(e, esc(e.motivo || 'sin regla') + ' · pedido ' + haceTxt(e.creado), btnAbrir(e, 'Asignar'))).join('')}</div>`;
+  if(porPreparar.length) html += `<div class="card"><div class="card-t">${icon('package')} Preparar para Logística <span class="badge" style="--c:${col('asignado')}">${porPreparar.length}</span></div>
+    ${porPreparar.sort(urgPrim).map(e => fila(e, esc(trE(e)), btnAbrir(e, 'Preparar'))).join('')}</div>`;
+  if(porGestionar.length) html += `<div class="card"><div class="card-t">${icon('truck')} Crear en la web del transportista <span class="badge" style="--c:${col('asignado')}">${porGestionar.length}</span></div>
     <p class="muted" style="margin:-6px 0 6px">Crear el envío o pedir la recogida en la web del transportista, y confirmarlo en la ficha.</p>
     ${porGestionar.sort((a, b) => (b.prioridad === 'urgente') - (a.prioridad === 'urgente') || (a.actualizado || 0) - (b.actualizado || 0)).map(e => fila(e,
       `${esc(trE(e))}${(cuentaDe(e) || {}).emp ? ' · <b style="color:#b45309">cuenta de ' + esc(cuentaDe(e).emp) + '</b>' : ''} · ${esRec(e) ? 'recogida' : e.preparado ? '<b>preparado ' + haceTxt(e.preparado.ts) + '</b>' : 'salida'}`,
       btnWeb(e) + btnAbrir(e, esRec(e) ? 'Pedir recogida' : 'Expedir'))).join('')}</div>`;
-  if(faltaOrden.length) html += `<div class="card"><div class="card-t">${icon('mail')} Falta mandar la orden de transporte <span class="badge" style="--c:var(--urg)">${faltaOrden.length}</span></div>
+  if(faltaOrden.length) html += `<div class="card"><div class="card-t">${icon('mail')} Mandar la orden de transporte <span class="badge" style="--c:var(--urg)">${faltaOrden.length}</span></div>
     <p class="muted" style="margin:-6px 0 6px">Transportistas sin web: saca la orden en PDF y mándasela por email con el nº de expedición.</p>
     ${faltaOrden.map(e => fila(e, esc(trE(e)) + (e.expedicion ? ' · ' + esc(e.expedicion) : ''), btnAbrir(e, 'Orden de transporte'))).join('')}</div>`;
-  if(faltaEtq.length) html += `<div class="card"><div class="card-t">${icon('printer')} Falta subir la etiqueta del transportista <span class="badge" style="--c:var(--urg)">${faltaEtq.length}</span></div>
+  if(faltaEtq.length) html += `<div class="card"><div class="card-t">${icon('printer')} Subir la etiqueta del transportista <span class="badge" style="--c:var(--urg)">${faltaEtq.length}</span></div>
     <p class="muted" style="margin:-6px 0 6px">Ya están creados en la web del transportista: sube su etiqueta para que el almacén la imprima.</p>
     ${faltaEtq.map(e => fila(e, esc(trE(e)) + ' · creado ' + haceTxt((ultimo(e, 'transito') || {}).ts || e.actualizado) + ' a las ' + hora((ultimo(e, 'transito') || {}).ts || e.actualizado) + (esDeOrigen(e) ? '' : ' · <b style="color:var(--urg)">' + esc(donde(e.origen)) + ' la está esperando</b>'), btnAbrir(e, 'Subir etiqueta'))).join('')}</div>`;
-  if(paraRepartidor.length) html += `<div class="card"><div class="card-t">${icon('truck')} Para entregar al transportista <span class="badge" style="--c:${col('transito')}">${paraRepartidor.length}</span></div>
+  if(cargarVal.length) html += `<div class="card"><div class="card-t">${icon('bag')} Cargar en la valija <span class="badge" style="--c:${col('transito')}">${cargarVal.length}</span></div>
+    <p class="muted" style="margin:-6px 0 6px">Cuando se lo lleve la valija, dale la salida desde Valija (todos a la vez).</p>
+    ${cargarVal.sort(urgPrim).map(e => fila(e, esc(textoAsig(e)) + (proximaSalida(rutaDe(e.asig.ruta)) ? ' · sale ' + esc(proximaSalida(rutaDe(e.asig.ruta))) : ''), '')).join('')}
+    <div class="btns" style="margin-top:10px"><a class="btn" href="#/valija" style="background:${col('transito')}">${icon('bag')} Ir a Valija y dar salida</a></div></div>`;
+  if(paraRepartidor.length) html += `<div class="card"><div class="card-t">${icon('truck')} Dar al repartidor <span class="badge" style="--c:${col('transito')}">${paraRepartidor.length}</span></div>
     <p class="muted" style="margin:-6px 0 6px">Imprime la etiqueta, pégala y pulsa «Dado al repartidor» cuando se lo lleve. Las ya impresas salen con ✓.</p>
     ${paraRepartidor.sort((a, b) => !!a.etqImpresa - !!b.etqImpresa).map(e => fila(e, `${esc(trE(e))} · ${esOrden(e) ? (e.ordenEnviada ? `<b style="color:var(--c-entregado)">✓ pasará a recoger${cuandoRecoge(e) ? ' ' + esc(cuandoRecoge(e)) : ''}</b>` : '<span style="color:var(--urg)">falta mandar la orden</span>') : sinEtq(e) ? '<span style="color:var(--urg)">falta la etiqueta: la sube ' + esc(quienSube(e)) + '</span>' : e.etqPropia && !e.etiqueta ? '<b>trae su etiqueta</b>' : e.etqImpresa ? `<b style="color:var(--c-entregado)">✓ impresa ${haceTxt(e.etqImpresa.ts) === 'hoy' ? '' : haceTxt(e.etqImpresa.ts) + ' '}${hora(e.etqImpresa.ts)}</b>` : '<b style="color:var(--c-transito)">etiqueta lista, sin imprimir</b>'}`,
       (e.etiqueta ? `<button class="btn ${e.etqImpresa ? 'ghost' : ''}" data-etq="${esc(e.id)}" style="padding:8px 12px;font-size:14px">${icon('printer')} ${e.etqImpresa ? 'Reimprimir' : 'Imprimir'}</button>` : '') + (sinEtq(e) ? btnAbrir(e, 'Ver') : `<button class="btn sec" data-rt="${esc(e.id)}" style="padding:8px 12px;font-size:14px">${icon('truck')} Dado al repartidor</button>`))).join('')}</div>`;
-  if(porPreparar.length) html += `<div class="card"><div class="card-t">${icon('package')} Por preparar para Logística <span class="badge" style="--c:${col('asignado')}">${porPreparar.length}</span></div>
-    ${porPreparar.map(e => fila(e, esc(trE(e)), btnAbrir(e, 'Preparar'))).join('')}</div>`;
-  if(llegados.length) html += `<div class="card"><div class="card-t">${icon('building')} Ha llegado: falta dar entrada o entregar <span class="badge" style="--c:${col('recibido')}">${llegados.length}</span></div>
+  if(recibirVal.length) html += `<div class="card"><div class="card-t">${icon('bag')} Recibir de la valija <span class="badge" style="--c:${col('recibido')}">${recibirVal.length}</span></div>
+    <p class="muted" style="margin:-6px 0 6px">Vienen hacia aquí. Cuando lleguen, recíbelos desde Valija (todos a la vez).</p>
+    ${recibirVal.map(e => fila(e, 'salió ' + haceTxt((ultimo(e, 'transito') || {}).ts), '')).join('')}
+    <div class="btns" style="margin-top:10px"><a class="btn" href="#/valija" style="background:${col('recibido')}">${icon('bag')} Ir a Valija y recibir</a></div></div>`;
+  if(llegados.length) html += `<div class="card"><div class="card-t">${icon('building')} Avisar y entregar lo que ha llegado <span class="badge" style="--c:${col('recibido')}">${llegados.length}</span></div>
     ${llegados.sort((a, b) => (ultimo(a, 'recibido').ts || 0) - (ultimo(b, 'recibido').ts || 0)).map(e => { const t = ultimo(e, 'recibido').ts, d = diasDesde(t);
       const av = !e.destino.externo && !esStock(e), sinAv = av && !e.avisado;
       return fila(e, `<span style="${d >= 1 ? 'color:var(--urg);font-weight:600' : ''}">llegó ${haceTxt(t)}</span>${sinAv ? ` · <b style="color:var(--urg)">falta avisar a ${esc(e.destino.persona || 'quien lo recibe')}</b>` : av ? ` · <b style="color:var(--c-entregado)">✓ avisado ${haceTxt(e.avisado.ts)}</b>` : ''}`,
         esStock(e) ? (btnRapido(e, 'entregado', 'Dar entrada') + btnAbrir(e, 'Con ubicación')) : sinAv ? `<a class="btn" href="#/envio/${encodeURIComponent(e.id)}" data-iraviso style="padding:8px 12px;font-size:14px">${icon('mail')} Avisar</a>` : puedePaso(e, 'entregado') ? btnAbrir(e, 'Entregar') : btnAbrir(e, 'Ver')); }).join('')}</div>`;
-  if(enCamino.length) html += `<div class="card"><div class="card-t">${icon('truck')} Con transportista: falta confirmar <span class="badge" style="--c:${col('transito')}">${enCamino.length}</span></div>
+  if(enCamino.length) html += `<div class="card"><div class="card-t">${icon('truck')} Confirmar la entrega del transportista <span class="badge" style="--c:${col('transito')}">${enCamino.length}</span></div>
     <p class="muted" style="margin:-6px 0 6px">Mira el seguimiento y confirma cuando esté entregado o haya llegado. En rojo, los que llevan ${DIAS_AVISO} días o más.</p>
     ${enCamino.sort((a, b) => (ultimo(a, 'transito').ts || 0) - (ultimo(b, 'transito').ts || 0)).map(e => { const t = ultimo(e, 'transito'), d = diasDesde(t.ts), u = t.seguimiento ? urlSeguimiento(trE(e), t.seguimiento) : '';
       const nx = sigDe(e);
       return fila(e, `${esc(trE(e))}${t.seguimiento ? ' ' + esc(t.seguimiento) : ' <b style="color:var(--urg)">sin nº</b>'} · <span style="${d >= DIAS_AVISO ? 'color:var(--urg);font-weight:700' : ''}">salió ${haceTxt(t.ts)}</span>`,
         (u ? `<a class="btn ghost" href="${esc(u)}" target="_blank" rel="noopener" style="padding:8px 12px;font-size:14px">${icon('link')} Seguimiento</a>` : '') + btnRapido(e, nx, nx === 'recibido' ? 'Ha llegado' : 'Entregado')); }).join('')}</div>`;
-  if(valija.length) html += `<a class="card info-card" href="#/valija" style="text-decoration:none;color:inherit"><span class="ic">${icon('bag')}</span><div><b>${valija.length} envío${valija.length === 1 ? '' : 's'} en la valija</b><p class="muted" style="margin:2px 0 0">${esLogistica() ? 'En camino entre almacenes' : 'Vienen hacia aquí: recíbelos desde Valija'}</p></div><span style="margin-left:auto;color:var(--mute)">${icon('arrow')}</span></a>`;
-  if(hechosHoy.length) html += `<div class="card"><details class="box"><summary>${icon('check')} Completados hoy (${hechosHoy.length})</summary>
-    ${hechosHoy.map(e => fila(e, `${esc(labelDe(e))} a las ${hora(ultimo(e, 'entregado').ts)}`, '')).join('')}</details></div>`;
-  box.innerHTML = html;
+  const tareas = [porAsignar, porPreparar, porGestionar, faltaOrden, faltaEtq, cargarVal, paraRepartidor, recibirVal, llegados, enCamino];
+  const nT = new Set(tareas.flat().map(e => e.id));
+  box.innerHTML = `<div class="card-t sec-t" style="margin:6px 0 10px">${icon('check')} Tienes que hacer ${nT.size ? `<span class="badge" style="--c:var(--urg)">${nT.size}</span>` : ''}</div>`
+    + (html || `<div class="card nada"><b>${icon('check')} Nada pendiente</b><span>Estás al día. Cuando haya algo que hacer, saldrá aquí.</span></div>`);
+  if($('#hechos')) $('#hechos').innerHTML = hechosHoy.length ? `<div class="card"><details class="box"><summary>${icon('check')} Completados hoy (${hechosHoy.length})</summary>
+    ${hechosHoy.map(e => fila(e, `${esc(labelDe(e))} a las ${hora(ultimo(e, 'entregado').ts)}`, '')).join('')}</details></div>` : '';
   box.querySelectorAll('[data-etq]').forEach(b => b.onclick = async () => { await imprimirEtqTrans(b.dataset.etq); vInicio(); });
   box.querySelectorAll('[data-iraviso]').forEach(b => b.onclick = () => { irAviso = true; });
   box.querySelectorAll('[data-rt]').forEach(b => b.onclick = async () => {
@@ -1633,6 +1644,7 @@ function pintaPendientes(todos){
     }catch(err){ alert(err.message); }
     vInicio();
   });
+  return nT;
 }
 
 /* ===== Vista: mis envíos ===== */
