@@ -468,6 +468,7 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 .emp-lp{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1.5px #c7d2fe;cursor:pointer}
 .cta-aviso{display:flex;gap:10px;align-items:center;margin-top:8px;padding:10px 12px;background:#fef3c7;border-radius:12px;box-shadow:inset 0 0 0 1.5px #f59e0b;font-size:14px}.cta-aviso svg{flex:none;color:#b45309}.cta-aviso>div{flex:1}.cta-aviso small{display:block;color:#92400e;font-size:12.5px;margin-top:2px}
 .emp-lps{width:100%}
+.inc-box{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--soft);display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.inc-box select{flex:1;min-width:220px}.inc-box small{flex-basis:100%;color:var(--mute);font-size:12.5px}
 .item.tk{box-shadow:inset 4px 0 0 var(--pri),var(--sh)}.item.tk.urg{box-shadow:inset 4px 0 0 var(--urg),var(--sh)}
 #rec-t{margin-top:30px!important;padding-top:18px;border-top:2px dashed #cbd5e1;color:#64748b}
 #rec.marcha .item{background:#f1f5f9;box-shadow:none;border:1px solid #e2e8f0;padding:10px 14px;margin-bottom:8px}
@@ -615,7 +616,7 @@ const CONFIG_FIJA = {
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v121';
+const VERSION = 'v122';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -2117,7 +2118,24 @@ const esDeOrigen = e => rol() === 'admin' || (rol() === 'almacen' && enPuesto(e.
 
 /* ===== Aduana (envíos fuera de la UE): datos, factura proforma, packing list y documentos ===== */
 const ADU_MOT = [['','Sin venta: elige el motivo'],['venta','Venta (factura comercial del ERP)'],['muestras','Muestras sin valor comercial'],['reparacion','Reparación o garantía'],['devolucion','Devolución'],['propio','Material propio (sin venta)'],['otro','Otro']];
-const ADU_INC = ['DAP','DDP','EXW','FCA','CPT','CIP','DPU'];
+const ADU_INC = ['DAP','DDP','EXW','FCA','CPT','CIP','DPU','FAS','FOB','CFR','CIF'];
+const INC_TXT = { EXW:'En nuestras instalaciones: el cliente lo recoge y paga todo el transporte', FCA:'Entregado a su transportista: el cliente paga el transporte principal',
+  CPT:'Pagamos el transporte hasta destino', CIP:'Pagamos transporte y seguro hasta destino', DAP:'Entregado en destino, sin despachar la importación', DPU:'Entregado y descargado en destino',
+  DDP:'Entregado en destino con todo pagado, también los impuestos', FAS:'Marítimo: junto al barco; el cliente paga el flete', FOB:'Marítimo: cargado en el barco; el cliente paga el flete',
+  CFR:'Marítimo: pagamos el flete hasta el puerto de destino', CIF:'Marítimo: pagamos flete y seguro hasta el puerto de destino' };
+const INC_CLIENTE = ['EXW','FCA','FAS','FOB'];     // el transporte principal lo paga el cliente
+const incotermDe = e => (esFuera(e) ? (e.aduana || {}).incoterm : e.incoterm) || '';
+const pagaCliente = e => INC_CLIENTE.includes(incotermDe(e));
+const optsInc = (v, vacio) => (vacio ? `<option value="">${vacio}</option>` : '') + ADU_INC.map(k => `<option value="${k}" ${v === k ? 'selected' : ''}>${k} · ${esc(INC_TXT[k].replace(/^Marítimo: /, 'Marítimo, ').split(/[:;]/)[0])}</option>`).join('');
+// Incoterm opcional en envíos a clientes de España y la UE (en los de fuera va en la aduana)
+function bloqueIncoterm(e){
+  if(!(esExt(e) || esRec(e)) || esFuera(e) || e.estado === 'solicitado' && !esLogistica()) return '';
+  const puede = esLogistica() || gestionaTrans(e) || rol() === 'admin', v = e.incoterm || '';
+  if(!puede && !v) return '';
+  return `<div class="inc-box"><label class="l" style="margin:0">Incoterm <i>(opcional)</i></label>
+    ${puede ? `<select id="inc-sel" data-id="${esc(e.id)}">${optsInc(v, 'Sin indicar')}</select>` : `<b>${esc(v)}</b>`}
+    ${v ? `<small>${esc(INC_TXT[v] || '')}${INC_CLIENTE.includes(v) ? ' · <b style="color:#b45309">en Facturación sale como «lo paga el cliente»</b>' : ''}</small>` : ''}</div>`;
+}
 const ADU_DIV = ['EUR','USD','GBP','CHF','CNY','JPY','MXN','BRL','INR','AUD','CAD'];
 const esFuera = e => !!e && ((e.destino && e.destino.externo && zonaPais(e.destino.pais) === 'fuera') || (e.origen && e.origen.externo && zonaPais(e.origen.pais) === 'fuera'));
 const motTxt = k => (ADU_MOT.find(m => m[0] === k) || [k, k || '—'])[1];
@@ -2137,7 +2155,7 @@ function editorAdu(a = {}){
   const cat = catAdu();
   return `<div class="adu-ed"><div class="f" style="margin-bottom:10px">
       <div class="s2"><label class="l">Motivo del envío</label><select class="au-mot">${ADU_MOT.map(([k, t]) => `<option value="${k}" ${a.motivo === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-      <div><label class="l">Incoterm</label><select class="au-inc">${ADU_INC.map(k => `<option ${(a.incoterm || 'DAP') === k ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
+      <div><label class="l">Incoterm</label><select class="au-inc">${optsInc(a.incoterm || 'DAP')}</select></div>
       <div><label class="l">Divisa</label><select class="au-div">${ADU_DIV.map(k => `<option ${(a.divisa || 'EUR') === k ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
       <div class="s4"><label class="l">NIF / VAT / EORI del destinatario <i>(el que pida el país)</i></label><input class="au-vat" value="${esc(a.vat || '')}" placeholder="Ej.: US-EIN 12-3456789"></div></div>
     <label class="l">Artículos</label>
@@ -2186,6 +2204,8 @@ function bloqueAviso(e){
   return h + '</div>';
 }
 let irAviso = false;
+document.addEventListener('change', async ev => { const sl = ev.target.closest && ev.target.closest('#inc-sel'); if(!sl) return;
+  try{ await Store.update(sl.dataset.id, cur => { cur.incoterm = sl.value; cur.actualizado = Date.now(); return cur; }); toast(sl.value ? 'Incoterm ' + sl.value : 'Incoterm quitado'); vFicha(sl.dataset.id); }catch(err){ alert(err.message); } });
 function bindAviso(e){
   if(irAviso){ irAviso = false; const bx = document.querySelector('.av-box'); if(bx) setTimeout(() => { bx.scrollIntoView({ behavior:'smooth', block:'center' }); bx.classList.add('av-flash'); }, 150); }
   const marca = async (como, a) => { const ts = Date.now(); try{ await Store.update(e.id, cur => { cur.avisado = { ts, por:porQuien(), como, a }; cur.actualizado = ts; return cur; }); }catch(err){ alert(err.message); } vFicha(e.id); };
@@ -2858,6 +2878,7 @@ async function vFicha(id, nuevo){
       ${bloqueAsig(e)}
       ${bloqueAviso(e)}
       ${bloqueAduana(e)}
+      ${bloqueIncoterm(e)}
       ${e.unidad ? `<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><span class="tag">${esc(e.unidad)}</span>${e.pedido ? `<span class="tag">${esc(e.pedido)}</span>` : porTrans(e) ? '<span class="badge urg">Falta pedido o asunto</span>' : ''}</div>` : ''}
       <div class="follow btns">${!alm && !(e.estado === 'entregado' && !sigo(e.id)) ? '<button class="btn ghost" id="b-follow"></button>' : ''}${puedeEditar(e) ? `<a class="btn ghost" href="#/editar/${encodeURIComponent(e.id)}">${icon('edit')} Modificar</a>` : ''}</div>
     </div>
@@ -3139,7 +3160,7 @@ async function vFacturacion(){
   const transDeE = e => e.asig ? (e.asig.modo === 'transportista' ? trE(e) : e.asig.modo === 'valija' ? 'Valija' + (valijaExt(e) ? ' · ' + rutaEnvio(e).trans : '') : e.asig.modo === 'interno' ? 'Reparto interno' : 'En mano') : 'Sin asignar';
   const enPeriodo = salidos.filter(e => { const t = tsSal(e); return t >= d1 && t <= d2 && (F_.todo || (F_.trans === VAL_ && e.asig && e.asig.modo === 'valija') || (porTrans(e) && e.asig && e.asig.modo === 'transportista') || valijaExt(e)); });
   const CO = new Map(); salidos.forEach(e => { if(rutaEnvio(e) || e.expedicion) CO.set(e.id, costeInfo(e, crudos)); });
-  const coste = e => (CO.get(e.id) || {}).v || 0, esReal = e => !!(CO.get(e.id) || {}).real, feur = v => v.toLocaleString('es-ES', { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' €';
+  const costeT = e => (CO.get(e.id) || {}).v || 0, coste = e => pagaCliente(e) ? 0 : costeT(e), esReal = e => !!(CO.get(e.id) || {}).real, feur = v => v.toLocaleString('es-ES', { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' €';
   const unidadesP = [...new Set(enPeriodo.map(e => e.unidad || 'Sin unidad'))].sort((a, b) => (a === 'Sin unidad') - (b === 'Sin unidad') || a.localeCompare(b, 'es'));
   const transP = [...new Set(enPeriodo.map(transDeE))].sort((a, b) => a.localeCompare(b, 'es'));
   const l = enPeriodo.filter(e => (!F_.soc || socEnvio(e) === F_.soc) && (!F_.unidad || (e.unidad || 'Sin unidad') === F_.unidad || sociedadDe(e.unidad) === F_.unidad) && (!F_.trans || (F_.trans === VAL_ ? !!e.asig && e.asig.modo === 'valija' : transDeE(e) === F_.trans)));
@@ -3175,9 +3196,15 @@ async function vFacturacion(){
     return `<div class="card"><div class="vg-h"><div class="card-t" style="margin:0">${esc(u)}${sociedadDe(u) ? ` <span class="tag">${esc(sociedadDe(u))}</span>` : ''}</div><span class="muted">${resumen(suma(todosU))}</span></div>
       ${Object.keys(peds).sort().map(pd => `<div class="vg"><div class="vg-h"><b style="${pd === 'Sin pedido' ? 'color:var(--urg)' : ''}">${pd === 'Sin pedido' ? 'Sin pedido ni asunto' : esc(pd)}</b><span class="muted">${resumen(suma(peds[pd]))}</span></div>
         ${peds[pd].map(e => { const t = ultimo(e, 'transito'); return `<div class="vrow"><div><a href="#/envio/${encodeURIComponent(e.id)}">${esc(e.id)}</a> <span class="tag">${esc(textoAsig(e))}</span>${e.expedicion ? ` <span class="tag">${esc(e.expedicion)}</span>` : ''}${t.seguimiento ? ` <span class="muted">nº ${esc(t.seguimiento)}</span>` : ''}
-          <small>${corto(t.ts)} · ${esc(donde(e.origen))} → ${esc(donde(e.destino))} · ${e.bultos} bulto${e.bultos > 1 ? 's' : ''}${e.peso ? ' · ' + fkg(e.peso) : ''}${coste(e) ? ' · <b>' + feur(coste(e)) + '</b>' + (esReal(e) ? '' : ' <i>(estimado)</i>') : ''}</small></div>${e.facturado ? `<span class="badge" style="--c:var(--c-entregado)">Facturado${e.facturado !== F_.mes ? ' ' + esc(e.facturado) : ''}</span>` : ''}</div>`; }).join('')}</div>`).join('')}
+          <small>${corto(t.ts)} · ${esc(donde(e.origen))} → ${esc(donde(e.destino))} · ${e.bultos} bulto${e.bultos > 1 ? 's' : ''}${e.peso ? ' · ' + fkg(e.peso) : ''}${coste(e) ? ' · <b>' + feur(coste(e)) + '</b>' + (esReal(e) ? '' : ' <i>(estimado)</i>') : ''}${pagaCliente(e) ? ` · <b style="color:#b45309">${esc(incotermDe(e))}: lo paga el cliente${costeT(e) ? ' (' + feur(costeT(e)) + ', no se carga a la unidad)' : ''}</b>` : ''}</small></div>${e.facturado ? `<span class="badge" style="--c:var(--c-entregado)">Facturado${e.facturado !== F_.mes ? ' ' + esc(e.facturado) : ''}</span>` : ''}</div>`; }).join('')}</div>`).join('')}
       ${marca ? `<div class="btns" style="margin-top:10px"><button class="btn ${fact ? 'ghost' : ''} f-mark" data-u="${esc(u)}" ${u === 'Sin unidad' ? 'disabled' : ''}>${icon('check')} ${fact ? 'Quitar marca de facturado' : 'Marcar como facturado'}</button></div>` : ''}
     </div>`; }).join('');
+  // Incoterm: lo que paga el cliente no se carga a la unidad; sale aparte para repercutírselo
+  const cli = l.filter(pagaCliente);
+  const cardCli = cli.length ? `<div class="card"><div class="card-t">${icon('tag')} Lo paga el cliente <span class="muted" style="font-weight:400;font-size:13px">(incoterm ${INC_CLIENTE.join(', ')})</span></div>
+    <p class="muted" style="margin:-6px 0 8px">No se suman al coste de las unidades. Si lo habéis pagado vosotros, repercútelo al cliente.</p>
+    ${cli.map(e => `<div class="vrow"><div><a href="#/envio/${encodeURIComponent(e.id)}">${esc(e.id)}</a> <span class="tag">${esc(incotermDe(e))}</span> <span class="tag">${esc(textoAsig(e))}</span><small>${esc(donde(e.destino))} · ${esc(e.unidad || 'Sin unidad')}${e.pedido ? ' · ' + esc(e.pedido) : ''}</small></div><b>${costeT(e) ? feur(costeT(e)) + (esReal(e) ? '' : ' <i style="font-weight:400">(estimado)</i>') : '—'}</b></div>`).join('')}
+    ${cli.some(costeT) ? `<div class="vrow" style="border-top:2px solid var(--line)"><b>Total a repercutir</b><b>${feur(cli.reduce((x, e) => x + costeT(e), 0))}</b></div>` : ''}</div>` : '';
   // Expediciones de valija del periodo: para poner el importe de la factura
   const expG = {}; l.filter(e => e.expedicion).forEach(e => { (expG[e.expedicion] = expG[e.expedicion] || []).push(e); });
   const puedeFact = rol() === 'admin' || esLogGlobal();
@@ -3225,6 +3252,7 @@ async function vFacturacion(){
     ${marca ? '' : '<p class="muted" style="margin:0 0 10px">Para marcar como facturado, elige «Un mes».</p>'}
     <details class="card more" ${F_.tipo === 'mes' || F_.unidad || F_.soc ? 'open' : ''} style="padding:14px 18px"><summary style="font-size:16px">Detalle por unidad y pedido (${l.length})</summary><div style="margin-top:12px">${detalle}</div></details>
     ${cardExp}
+    ${cardCli}
     ${puedeFact ? `<details class="card more" style="padding:14px 18px" id="if-card"><summary style="font-size:16px">${icon('download')} Importar factura de un transportista</summary>
       <p class="muted" style="margin:10px 0">Sube el CSV del detalle de envíos que manda el transportista (MRW, DHL…) o abre su Excel, copia las filas <b>con la fila de títulos</b> y pégalas aquí. La app busca cada envío por su nº de expedición, de seguimiento o de pedido y pone el importe en su expedición.</p>
       <input type="file" id="if-file" accept=".csv,.txt,text/csv,text/plain" style="margin-bottom:8px">
