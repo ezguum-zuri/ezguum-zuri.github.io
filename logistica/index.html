@@ -622,7 +622,7 @@ if(CONFIG_FIJA.pruebas){ const av = document.createElement('div'); av.id = 'avis
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v126';
+const VERSION = 'v127';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1640,7 +1640,9 @@ async function vInicio(){
     ev.preventDefault(); const v = $('#bus').value.trim(); if(!v) return;
     const id = idDesde(v) || (/^\d{1,6}$/.test(v) ? fmtId(new Date().getFullYear(), +v) : null);
     if(id) abrirEnvio(id);
-    else if(alm){ filtro = { estado:'activos', q:v, desde:'', hasta:'' }; filtroPend = true; location.hash = '#/envios'; }
+    else if(alm) buscarPorTransportista(v).then(f => {   // el nº que trae el repartidor en su PDA (MRW, DHL…) o nuestro nº de expedición
+      if(f){ toast('Nº del transportista → ' + f); abrirEnvio(f); return; }
+      filtro = { estado:'activos', q:v, desde:'', hasta:'' }; filtroPend = true; location.hash = '#/envios'; });
     else pintaBusqueda(v, $('#bus-res'));
   };
   if(!alm){
@@ -2968,6 +2970,9 @@ async function vFicha(id, nuevo){
     const u = ultimo(e, 'entregado');
     accion = `<div class="card done-card"><div class="ic">${icon('check')}</div><b style="font-size:20px">${esStock(e) ? 'Almacenado' : 'Envío completado'}</b><p style="margin:4px 0 0;opacity:.9">${esStock(e) ? 'Entrada en ' + esc(donde(dest)) + (u.ubicacion ? ' · ubicación ' + esc(u.ubicacion) : '') : 'Entregado a ' + esc(u.receptor || dest.persona || dest.empresa)} · ${fmt(u.ts)}</p></div>`;
   }
+  // Lo han abierto en otro almacén (p. ej. buscando el nº que trae el repartidor): decir claro dónde está y quién lo pidió
+  const noMio = rol() === 'almacen' && !esLogistica() && !e.anulado && !esRec(e) && ['asignado','transito'].includes(e.estado) && !e.recogidoTrans && !enPuesto(e.origen, miPuesto())
+    ? `<div class="warn" style="margin-bottom:14px;font-size:15px">${icon('alert')}<div><b>Este envío no es de tu almacén (${esc(miPuesto())}).</b> Está en <b>${esc(donde(e.origen))}</b> y lo pidió <b>${esc(e.origen.persona || '—')}</b>${e.origen.telefono ? ' (' + esc(e.origen.telefono) + ')' : ''}. Si viene el repartidor a por él, mándalo allí.</div></div>` : '';
   if(e.anulado){ accion = bloqueAnulado(e); puede = false; } else if(puedeAnular(e)) accion += cardAnular(e);
   const aviso = !e.anulado && alm && e.estado === 'recibido' && dest.email
     ? `<div class="card"><div class="card-t">${icon('mail')} Avisar a ${esc(dest.persona)}</div><p class="muted" style="margin:-6px 0 12px">Se abrirá tu correo con el aviso ya escrito.</p><a class="btn sec" href="${mailAviso(e)}">${icon('mail')} Enviar aviso</a></div>` : '';
@@ -2995,7 +3000,7 @@ async function vFicha(id, nuevo){
           <p style="margin:0 0 10px;font-size:14px">${e.asig ? 'Irá por ' + esc(textoAsig(e)) + '. ' : 'Logística decidirá cómo se envía. '}${esRec(e) && esExt(e) ? 'Logística pedirá la recogida. Aquí verás cuándo se entrega.' : esRec(e) ? 'Logística pedirá la recogida. Aquí verás cuándo llega al almacén.' : esExt(e) ? 'Apunta el código en el paquete y bájalo al almacén de ' + esc(donde(e.origen)) + ': allí le pondrán la etiqueta de ' + esc(e.asig && trE(e) ? trE(e) : 'el transportista') + '.' : 'Apunta el código en el paquete (o imprime la etiqueta) y bájalo al almacén.'}</p>
           <div style="display:flex;gap:10px;align-items:center;background:#fff;border-radius:12px;padding:10px 12px;font-size:14px;color:var(--ink)"><span style="color:#ca8a04">${icon('star')}</span><div><b>Ya está en «Mis envíos».</b> Ahí verás cuándo sale, cuándo llega y cuándo se entrega.</div></div>
           <a class="btn" href="#/mis" style="margin-top:10px;width:100%;background:#16a34a">${icon('star')} Ver Mis envíos</a></div>`) : ''}
-    <div class="card hero" style="--c:${e.anulado ? '#dc2626' : col(e.estado)}">
+    ${noMio}<div class="card hero" style="--c:${e.anulado ? '#dc2626' : col(e.estado)}">
       <div class="hero-top"><span class="idm">${esc(e.id)}</span><span style="display:flex;gap:6px">${urgB(e)}${badge(e)}</span></div>
       <div class="frase">${esc(frase(e))}</div>
       ${stepper(e)}
