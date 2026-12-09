@@ -622,7 +622,7 @@ if(CONFIG_FIJA.pruebas){ const av = document.createElement('div'); av.id = 'avis
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v125';
+const VERSION = 'v126';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1716,8 +1716,13 @@ function pintaPendientes(todos){
     <p class="muted" style="margin:-6px 0 6px">Transportistas sin web: saca la orden en PDF y mándasela por email con el nº de expedición.</p>
     ${faltaOrden.map(e => fila(e, esc(trE(e)) + (e.expedicion ? ' · ' + esc(e.expedicion) : ''), btnAbrir(e, 'Orden de transporte'))).join('')}</div>`;
   if(faltaNum.length) html += `<div class="card"><div class="card-t">${icon('tag')} Falta apuntar el nº del transportista <span class="badge" style="--c:var(--urg)">${faltaNum.length}</span></div>
-    <p class="muted" style="margin:-6px 0 6px">Ya están creados en su web: apunta en la ficha el nº de envío que da el transportista (pegado o con la pistola). Es lo que trae el repartidor en su PDA.</p>
-    ${faltaNum.map(e => fila(e, esc(trE(e)) + (e.expedicion ? ' · ' + esc(e.expedicion) : '') + ' · expedido ' + haceTxt((ultimo(e, 'transito') || {}).ts || e.actualizado), btnAbrir(e, 'Apuntar nº'))).join('')}</div>`;
+    <p class="muted" style="margin:-6px 0 6px">Es el nº de envío que da MRW, DHL… al crearlo en su web. El repartidor solo trae ese número en su PDA: si no está apuntado, cuando venga a otro almacén nadie podrá encontrar el envío al buscarlo, y tampoco se puede dar al repartidor. Escríbelo aquí o dispara la pistola a su etiqueta.</p>
+    ${faltaNum.map(e => fila(e, esc(trE(e)) + (e.expedicion ? ' · ' + esc(e.expedicion) : '') + ' · expedido ' + haceTxt((ultimo(e, 'transito') || {}).ts || e.actualizado)
+        + '<br><b style="color:var(--urg)">Falta el nº de envío de ' + esc(trE(e)) + '</b>'
+        + (e.etiqueta ? (e.etqImpresa ? ' · <b style="color:var(--c-entregado)">✓ etiqueta impresa</b>' : ' · <b style="color:var(--c-transito)">etiqueta sin imprimir</b>') : e.etqPropia ? ' · trae su etiqueta' : ' · <span style="color:var(--urg)">falta subir la etiqueta</span>'),
+      `<input class="seg-in" data-segin="${esc(e.id)}" autocomplete="off" placeholder="Nº de ${esc(trE(e))}" style="flex:1;min-width:150px;padding:8px 10px;font-size:14px">`
+      + `<button class="btn sec" data-segok="${esc(e.id)}" style="padding:8px 12px;font-size:14px">${icon('check')} Guardar nº</button>`
+      + (e.etiqueta ? `<button class="btn ${e.etqImpresa ? 'ghost' : ''}" data-etq="${esc(e.id)}" style="padding:8px 12px;font-size:14px">${icon('printer')} ${e.etqImpresa ? 'Reimprimir' : 'Imprimir etiqueta'}</button>` : ''))).join('')}</div>`;
   if(faltaEtq.length) html += `<div class="card"><div class="card-t">${icon('printer')} Subir la etiqueta del transportista <span class="badge" style="--c:var(--urg)">${faltaEtq.length}</span></div>
     <p class="muted" style="margin:-6px 0 6px">Ya están creados en la web del transportista: sube su etiqueta para que el almacén la imprima.</p>
     ${faltaEtq.map(e => fila(e, esc(trE(e)) + ' · creado ' + haceTxt((ultimo(e, 'transito') || {}).ts || e.actualizado) + ' a las ' + hora((ultimo(e, 'transito') || {}).ts || e.actualizado) + (esDeOrigen(e) ? '' : ' · <b style="color:var(--urg)">' + esc(donde(e.origen)) + ' la está esperando</b>'), btnAbrir(e, 'Subir etiqueta'))).join('')}</div>`;
@@ -1751,6 +1756,13 @@ function pintaPendientes(todos){
   if($('#hechos')) $('#hechos').innerHTML = hechosHoy.length ? `<div class="card"><details class="box"><summary>${icon('check')} Completados hoy (${hechosHoy.length})</summary>
     ${hechosHoy.map(e => fila(e, `${esc(labelDe(e))} a las ${hora(ultimo(e, 'entregado').ts)}`, '')).join('')}</details></div>` : '';
   box.querySelectorAll('[data-etq]').forEach(b => b.onclick = async () => { await imprimirEtqTrans(b.dataset.etq); vInicio(); });
+  // nº del transportista desde Inicio: escrito o con la pistola (que termina con Enter)
+  const guardaSegIni = async id => { const inp = box.querySelector(`[data-segin="${CSS.escape(id)}"]`), v = inp ? inp.value.trim() : '';
+    if(!v){ if(inp) inp.focus(); toast('Escribe el nº o dispara la pistola a la etiqueta'); return; }
+    try{ await guardarSeguimiento(id, v); toast('✓ ' + id + ': nº guardado (' + v + ')'); }catch(err){ alert(err.message); return; }
+    vInicio(); };
+  box.querySelectorAll('[data-segok]').forEach(b => b.onclick = () => guardaSegIni(b.dataset.segok));
+  box.querySelectorAll('[data-segin]').forEach(i => i.onkeydown = ev => { if(ev.key === 'Enter'){ ev.preventDefault(); guardaSegIni(i.dataset.segin); } });
   box.querySelectorAll('[data-iraviso]').forEach(b => b.onclick = () => { irAviso = true; });
   box.querySelectorAll('[data-rt]').forEach(b => b.onclick = async () => {
     const e = todos.find(x => x.id === b.dataset.rt);
