@@ -622,7 +622,7 @@ if(CONFIG_FIJA.pruebas){ const av = document.createElement('div'); av.id = 'avis
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v127';
+const VERSION = 'v128';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -999,7 +999,11 @@ function autoAsignar(e, ts){
   if(r.manual){ e.asig = null; e.motivo = r.manual; e.estado = 'solicitado'; return e; }
   const { gestiona, ...rr } = r;
   e.asig = Object.assign({ auto:true, ts, por:'Reglas automáticas' }, rr); e.motivo = '';
-  if(!e.pasadoLog) e.gestiona = gestiona || null;   // quién lo gestiona, si la regla lo dice (si se pasó a Logística a mano, se respeta)
+  if(!e.pasadoLog){   // quién lo gestiona, si la regla lo dice (si se pasó a Logística a mano, se respeta)
+    const g = gestiona || '';
+    e.gestiona = g.startsWith('log:') ? 'logistica' : (g || null);
+    if(g.startsWith('log:')) e.logDe = g.slice(4); else delete e.logDe;
+  }
   e.estado = 'asignado';
   if(!e.historial.some(h => h.estado === 'asignado')) e.historial.push({ estado:'asignado', ts, por:'Reglas automáticas', lugar:textoAsig(e) });
   return e;
@@ -1285,7 +1289,8 @@ const esLogistica = () => esLogGlobal() || esLogU();
 /* Cada almacén o recepción ve solo lo que sale de él o tiene que llegarle; Logística y el administrador lo ven todo. */
 const esVia = e => !!(e.asig && e.asig.via) && (P => !!P.se && norm(textoPuesto(P.se, P.ed)) === norm(e.asig.via))(parsePuesto(miPuesto()));
 const esMio = e => enPuesto(e.origen, miPuesto()) || enPuesto(e.destino, miPuesto()) || esVia(e);
-const visiblesTodo = l => esLogU() ? l.filter(e => encajaLog(miUnidad(), e.unidad || '')) : esLogistica() || rol() !== 'almacen' ? l : l.filter(esMio);
+const esDeMiLog = e => e.logDe ? norm(e.logDe) === norm(miUnidad()) : encajaLog(miUnidad(), e.unidad || '');   // si una regla dice qué Logística lo lleva, manda la regla
+const visiblesTodo = l => esLogU() ? l.filter(esDeMiLog) : esLogistica() || rol() !== 'almacen' ? l : l.filter(esMio);
 const vivo = e => !!e && !e.anulado && !e.borrado;
 const visibles = l => visiblesTodo(l).filter(vivo);   // los anulados no salen en listas, avisos, valija ni facturación
 const esAdmin = () => rol() === 'admin' || (rol() === 'almacen' && !hayPinAdmin());
@@ -1378,6 +1383,7 @@ function alertasDe(l){
       if(e.estado === 'asignado' && conTrans(e) && e.preparado && centralizado(e)) out.push({ k:e.id + '|prep|' + e.preparado.ts, id:e.id, txt:`Preparado para ${T}: falta crearlo en su web` });
       if(e.estado === 'asignado' && conTrans(e) && esRec(e) && puedePaso(e, 'transito')) out.push({ k:e.id + '|rec', id:e.id, txt:`Recogida por pedir a ${T}` });
     }
+    if(meTocaDocs(e)) (e.docs || []).forEach(d => { if(!d.impreso && d.ts > (e.creado || 0) + 120000 && d.puesto !== puestoAnula()) out.push({ k:e.id + '|doc|' + d.k, id:e.id, txt:`Documento nuevo para imprimir: ${d.titulo || 'Documento'}` }); });
     if(rol() === 'almacen' && !esLogistica()){
       if(e.estado === 'transito' && esOrden(e) && e.ordenEnviada && !e.recogidoTrans && esDeOrigen(e)) out.push({ k:e.id + '|ot|' + e.ordenEnviada.ts, id:e.id, txt:`${T} pasará a recoger${cuandoRecoge(e) ? ' ' + cuandoRecoge(e) : ''}` });
       if(e.estado === 'transito' && conTrans(e) && !esRec(e) && e.etiqueta && !e.recogidoTrans && esDeOrigen(e)) out.push({ k:e.id + '|etq|' + e.etiqueta.ts, id:e.id, txt:`Etiqueta de ${T} lista para imprimir` });
@@ -1500,6 +1506,7 @@ async function recuperarEnvio(e, por){
 async function borrarEnvio(e){
   const ts = Date.now();
   await Store.update(e.id, cur => { cur.borrado = ts; cur.actualizado = ts; return cur; }, { anulado:true });   // por si otro aparato aún lo tiene en su copia
+  for(const d of (e.docs || [])) try{ await Store.adjDel(docKey(e.id, d.k)); }catch(_){}
   await Store.del(e.id);
   dejar(e.id);
 }
@@ -1550,6 +1557,93 @@ function bindAnular(e){
     toast('Envío ' + e.id + ' borrado'); location.hash = '#/' + (esAlmacen() ? 'envios' : 'mis');
   };
 }
+/* ===== Documentos del envío (nota de entrega, albarán, certificados…) =====
+   Se guardan aparte (como la etiqueta) y en el envío solo queda la lista. Quien saca el paquete (el almacén de origen, o Logística
+   si lo gestiona ella) los imprime: le salen en «Tienes que hacer» y, si llegan después de pedir el envío, con aviso. */
+const TIPOS_DOC = ['Nota de entrega', 'Albarán', 'Certificado', 'Packing list', 'Otro'];
+const docKey = (id, k) => id + '__doc_' + k;
+const docsPend = e => (e.docs || []).filter(d => !d.impreso);
+const puedeDocs = e => !!e && !e.anulado && e.estado !== 'entregado' && (rol() === 'admin' || esLogistica() || creados().includes(e.id) || (rol() === 'almacen' && (enPuesto(e.origen, miPuesto()) || enPuesto(e.destino, miPuesto()))));
+const quienDocs = () => rol() === 'almacen' || rol() === 'admin' ? porQuien() : (cfg.usuario || 'Solicitante');
+const meTocaDocs = e => !!e && !e.anulado && !esRec(e) && (antesDeSalir(e) || (e.estado === 'transito' && conTrans(e) && !e.recogidoTrans))
+  && (rol() === 'admin' ? false : esLogistica() ? centralizado(e) : rol() === 'almacen' && enPuesto(e.origen, miPuesto()));
+function leeDoc(f){
+  return new Promise((ok, ko) => {
+    const r = new FileReader();
+    r.onerror = () => ko(new Error('No se pudo leer ' + f.name));
+    r.onload = () => {
+      if(!/^image\//.test(f.type) || f.size <= MAX_ETQ){
+        if(f.size > MAX_ETQ) return ko(new Error(`«${f.name}» ocupa ${Math.round(f.size / 1024)} KB y el máximo es 850 KB. Si es un PDF escaneado, guárdalo con menos calidad o súbelo como foto.`));
+        return ok({ data:r.result, nombre:f.name, tipo:f.type || 'application/pdf' });
+      }
+      const img = new Image(); img.onerror = () => ko(new Error('No se pudo leer la imagen ' + f.name));
+      img.onload = () => {   // las fotos del móvil se reducen para que quepan
+        let w = img.width, h = img.height; const m = 1800; if(Math.max(w, h) > m){ const k = m / Math.max(w, h); w = Math.round(w * k); h = Math.round(h * k); }
+        const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
+        let q = .82, d = c.toDataURL('image/jpeg', q); while(d.length * .75 > MAX_ETQ && q > .4){ q -= .12; d = c.toDataURL('image/jpeg', q); }
+        if(d.length * .75 > MAX_ETQ) return ko(new Error('La foto «' + f.name + '» es demasiado grande incluso reducida.'));
+        ok({ data:d, nombre:f.name.replace(/\.[^.]+$/, '') + '.jpg', tipo:'image/jpeg' });
+      };
+      img.src = r.result;
+    };
+    r.readAsDataURL(f);
+  });
+}
+async function subirDocs(e, items, titulo){
+  const ts = Date.now(), por = quienDocs(), metas = [];
+  for(let i = 0; i < items.length; i++){
+    const d = items[i] instanceof File ? await leeDoc(items[i]) : items[i], k = (ts + i).toString(36);
+    await Store.adjSave(docKey(e.id, k), { data:d.data, nombre:d.nombre, tipo:d.tipo, ts, por });
+    metas.push({ k, titulo:titulo || 'Documento', nombre:d.nombre, tipo:d.tipo, ts, por, puesto:puestoAnula() });
+  }
+  return metas;
+}
+async function abrirDoc(e, k){
+  let w = null; try{ w = window.open('', '_blank'); if(w) w.document.write('<p style="font:16px system-ui;padding:24px">Abriendo el documento…</p>'); }catch(_){ w = null; }   // en el mismo toque, para que no lo bloquee el navegador
+  try{
+    const d = await Store.adjGet(docKey(e.id, k)); if(!d){ if(w) w.close(); toast('No se encuentra el documento'); return; }
+    verAdjunto(d, w);
+    if(meTocaDocs(e)){ const ts = Date.now(), por = porQuien();
+      await Store.update(e.id, cur => { cur.docs = (cur.docs || []).map(x => x.k === k && !x.impreso ? Object.assign({}, x, { impreso:{ ts, por } }) : x); return cur; }); }
+  }catch(err){ if(w) try{ w.close(); }catch(_){} alert('No se pudo abrir: ' + err.message); }
+}
+function cardDocs(e){
+  const l = e.docs || [], puede = puedeDocs(e);
+  if(!l.length && !puede) return '';
+  const fila = d => `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--edge)">
+      <span style="color:var(--pri);flex:none">${icon('tag')}</span>
+      <div style="flex:1;min-width:180px"><b>${esc(d.titulo || 'Documento')}</b> <span class="muted">· ${esc(d.nombre)}</span>
+        <div class="muted" style="font-size:13px">Subido por ${esc(d.por || '—')} · ${fmt(d.ts)}${d.impreso ? ` · <b style="color:var(--c-entregado)">✓ impreso por ${esc(d.impreso.por)}</b>` : meTocaDocs(e) ? ' · <b style="color:var(--c-transito)">sin imprimir</b>' : ''}</div></div>
+      <button type="button" class="btn ${d.impreso || !meTocaDocs(e) ? 'ghost' : ''}" data-dver="${esc(d.k)}" style="padding:8px 12px;font-size:14px">${icon('printer')} ${meTocaDocs(e) && !d.impreso ? 'Abrir e imprimir' : 'Abrir'}</button>
+      ${puede ? `<button type="button" class="btn ghost" data-ddel="${esc(d.k)}" title="Quitar" style="padding:8px 10px;font-size:14px;color:#dc2626">${icon('x')}</button>` : ''}</div>`;
+  return `<div class="card" id="docs"><div class="card-t">${icon('tag')} Documentos${l.length ? ` <span class="badge" style="--c:var(--pri)">${l.length}</span>` : ''}</div>
+    ${l.length ? '' : '<p class="muted" style="margin:-4px 0 6px">Nota de entrega, albarán, certificados… Se guardan con el envío y quien lo saca los imprime desde aquí.</p>'}
+    ${l.map(fila).join('')}
+    ${puede ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px"><select id="doc-t" style="flex:1;min-width:160px">${TIPOS_DOC.map(t => `<option>${t}</option>`).join('')}</select>
+      <label class="btn sec" style="padding:9px 14px;cursor:pointer;margin:0">${icon('upload')} Subir documento<input type="file" id="doc-file" accept="application/pdf,image/*" multiple hidden></label></div>
+      <p class="muted" style="margin:6px 0 0;font-size:12.5px">PDF o foto, hasta 850 KB cada uno (las fotos se reducen solas).</p>` : ''}
+  </div>`;
+}
+function bindDocs(e){
+  if($('#doc-file')) $('#doc-file').onchange = async ev => {
+    const fs = [...ev.target.files]; if(!fs.length) return;
+    toast('Subiendo…');
+    try{ const metas = await subirDocs(e, fs, $('#doc-t').value);
+      await Store.update(e.id, cur => { cur.docs = [...(cur.docs || []), ...metas]; cur.actualizado = Date.now(); return cur; });
+      toast('✓ ' + (metas.length === 1 ? 'Documento subido' : metas.length + ' documentos subidos')); }
+    catch(err){ alert(err.message); }
+    vFicha(e.id);
+  };
+  document.querySelectorAll('[data-dver]').forEach(b => b.onclick = async () => { await abrirDoc(e, b.dataset.dver); vFicha(e.id); });
+  document.querySelectorAll('[data-ddel]').forEach(b => b.onclick = async () => {
+    const d = (e.docs || []).find(x => x.k === b.dataset.ddel); if(!d || !confirm(`¿Quitar «${d.titulo}» (${d.nombre})?`)) return;
+    try{ try{ await Store.adjDel(docKey(e.id, d.k)); }catch(_){}
+      await Store.update(e.id, cur => { cur.docs = (cur.docs || []).filter(x => x.k !== d.k); cur.actualizado = Date.now(); return cur; }); }
+    catch(err){ alert(err.message); }
+    vFicha(e.id);
+  });
+}
+
 /* Aviso al almacén (o a Logística) de que alguien ha anulado un envío que tenía pendiente; dura un día */
 function alertasAnulados(l){
   const out = [], lim = Date.now() - 864e5, yo = puestoAnula();
@@ -1683,6 +1777,7 @@ function pintaPendientes(todos){
   const hechosHoy = todos.filter(e => e.estado === 'entregado' && (ultimo(e, 'entregado').ts || 0) >= hoy0.getTime());
   const porGestionar = todos.filter(e => e.estado === 'asignado' && conTrans(e) && puedePaso(e, 'transito') && (!centralizado(e) || esRec(e) || e.preparado || esOrden(e)));
   const porPreparar = todos.filter(puedePreparar);
+  const docsImp = todos.filter(e => meTocaDocs(e) && docsPend(e).length);
   const faltaNum = todos.filter(e => faltaSeg(e) && (esLogistica() || esDeOrigen(e) || gestionaTrans(e)));
   const paraRepartidor = todos.filter(e => e.estado === 'transito' && conTrans(e) && !esRec(e) && !e.recogidoTrans && esDeOrigen(e) && !faltaSeg(e));
   const faltaOrden = todos.filter(e => e.estado === 'transito' && esOrden(e) && !e.ordenEnviada && gestionaTrans(e));
@@ -1717,6 +1812,10 @@ function pintaPendientes(todos){
   if(faltaOrden.length) html += `<div class="card"><div class="card-t">${icon('mail')} Mandar la orden de transporte <span class="badge" style="--c:var(--urg)">${faltaOrden.length}</span></div>
     <p class="muted" style="margin:-6px 0 6px">Transportistas sin web: saca la orden en PDF y mándasela por email con el nº de expedición.</p>
     ${faltaOrden.map(e => fila(e, esc(trE(e)) + (e.expedicion ? ' · ' + esc(e.expedicion) : ''), btnAbrir(e, 'Orden de transporte'))).join('')}</div>`;
+  if(docsImp.length) html += `<div class="card"><div class="card-t">${icon('printer')} Documentos por imprimir <span class="badge" style="--c:var(--urg)">${docsImp.length}</span></div>
+    <p class="muted" style="margin:-6px 0 6px">Van con el paquete: nota de entrega, albarán… Imprímelos antes de que salga.</p>
+    ${docsImp.map(e => fila(e, docsPend(e).map(d => '<b>' + esc(d.titulo || 'Documento') + '</b> (' + esc(d.nombre) + ') · subido por ' + esc(d.por || '—')).join('<br>'),
+      docsPend(e).map(d => `<button class="btn" data-dimp="${esc(e.id)}|${esc(d.k)}" style="padding:8px 12px;font-size:14px">${icon('printer')} Imprimir ${esc(d.titulo || 'documento')}</button>`).join(''))).join('')}</div>`;
   if(faltaNum.length) html += `<div class="card"><div class="card-t">${icon('tag')} Falta apuntar el nº del transportista <span class="badge" style="--c:var(--urg)">${faltaNum.length}</span></div>
     <p class="muted" style="margin:-6px 0 6px">Es el nº de envío que da MRW, DHL… al crearlo en su web. El repartidor solo trae ese número en su PDA: si no está apuntado, cuando venga a otro almacén nadie podrá encontrar el envío al buscarlo, y tampoco se puede dar al repartidor. Escríbelo aquí o dispara la pistola a su etiqueta.</p>
     ${faltaNum.map(e => fila(e, esc(trE(e)) + (e.expedicion ? ' · ' + esc(e.expedicion) : '') + ' · expedido ' + haceTxt((ultimo(e, 'transito') || {}).ts || e.actualizado)
@@ -1751,13 +1850,14 @@ function pintaPendientes(todos){
       const nx = sigDe(e);
       return fila(e, `${esc(trE(e))}${t.seguimiento ? ' ' + esc(t.seguimiento) : ' <b style="color:var(--urg)">sin nº</b>'} · <span style="${d >= DIAS_AVISO ? 'color:var(--urg);font-weight:700' : ''}">salió ${haceTxt(t.ts)}</span>`,
         (u ? `<a class="btn ghost" href="${esc(u)}" target="_blank" rel="noopener" style="padding:8px 12px;font-size:14px">${icon('link')} Seguimiento</a>` : '') + (puedePaso(e, nx) ? `<button class="btn ghost marca-ok" data-rap="${esc(e.id)}" data-nx="${nx}" data-conf="1" style="padding:8px 12px;font-size:14px">${icon('check')} ${nx === 'recibido' ? 'Marcar como llegado' : 'Marcar como entregado'}</button>` : '')); }).join('')}</div>`;
-  const tareas = [porAsignar, porPreparar, porGestionar, faltaOrden, faltaNum, faltaEtq, cargarVal, paraRepartidor, recibirVal, llegados, enCamino];
+  const tareas = [porAsignar, porPreparar, porGestionar, faltaOrden, docsImp, faltaNum, faltaEtq, cargarVal, paraRepartidor, recibirVal, llegados, enCamino];
   const nT = new Set(tareas.flat().map(e => e.id));
   box.innerHTML = `<div class="card-t sec-t" style="margin:6px 0 10px">${icon('check')} Tienes que hacer ${nT.size ? `<span class="badge" style="--c:var(--urg)">${nT.size}</span>` : ''}</div>`
     + (html || `<div class="card nada"><b>${icon('check')} Nada pendiente</b><span>Estás al día. Cuando haya algo que hacer, saldrá aquí.</span></div>`);
   if($('#hechos')) $('#hechos').innerHTML = hechosHoy.length ? `<div class="card"><details class="box"><summary>${icon('check')} Completados hoy (${hechosHoy.length})</summary>
     ${hechosHoy.map(e => fila(e, `${esc(labelDe(e))} a las ${hora(ultimo(e, 'entregado').ts)}`, '')).join('')}</details></div>` : '';
   box.querySelectorAll('[data-etq]').forEach(b => b.onclick = async () => { await imprimirEtqTrans(b.dataset.etq); vInicio(); });
+  box.querySelectorAll('[data-dimp]').forEach(b => b.onclick = async () => { const [id, k] = b.dataset.dimp.split('|'), e = todos.find(x => x.id === id); if(!e) return; await abrirDoc(e, k); vInicio(); });
   // nº del transportista desde Inicio: escrito o con la pistola (que termina con Enter)
   const guardaSegIni = async id => { const inp = box.querySelector(`[data-segin="${CSS.escape(id)}"]`), v = inp ? inp.value.trim() : '';
     if(!v){ if(inp) inp.focus(); toast('Escribe el nº o dispara la pistola a la etiqueta'); return; }
@@ -1948,6 +2048,10 @@ function vNuevo(ed = null){
       <div style="margin-bottom:16px"><label class="l">Medidas de cada bulto <i id="med-oblig">(opcional; el peso de cada bulto también)</i></label>
         <div id="med-n-bul" class="med" style="margin-bottom:6px"></div><p class="muted" style="margin:0;font-size:13px" id="med-n-n-bul"></p>
         <p class="muted" style="margin:4px 0 0;font-size:13px" id="med-palet"></p></div>
+      ${ed ? '' : `<div style="margin-bottom:16px"><label class="l">Documentos <i>(opcional: nota de entrega, albarán… para que el almacén los imprima)</i></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="n-doc-t" style="flex:0 1 220px">${TIPOS_DOC.map(t => `<option>${t}</option>`).join('')}</select>
+        <label class="btn sec" style="padding:9px 14px;cursor:pointer;margin:0">${icon('upload')} Adjuntar<input type="file" id="n-docs" accept="application/pdf,image/*" multiple hidden onchange="document.getElementById('n-docs-l').textContent = [...this.files].map(f => f.name).join(', ')"></label>
+        <span id="n-docs-l" class="muted" style="font-size:13.5px"></span></div></div>`}
       <label class="l">Prioridad</label>
       <div class="prio" style="margin-bottom:14px">
         <label><input type="radio" name="prio" value="normal" ${ed && ed.prioridad === 'urgente' ? '' : 'checked'}><span>${icon('clock')} Normal</span></label>
@@ -2105,11 +2209,15 @@ function vNuevo(ed = null){
       }catch(err){ alert('No se pudo guardar: ' + err.message); b.disabled = false; b.innerHTML = icon('check') + ' Guardar cambios'; }
       return;
     }
+    let preDocs = [];   // se leen antes de crear el envío, por si alguno no vale (demasiado grande)
+    try{ preDocs = await Promise.all([...((($('#n-docs') || {}).files) || [])].map(leeDoc)); }
+    catch(err){ alert(err.message); b.disabled = false; b.innerHTML = icon('printer') + ' Solicitar envío'; return; }
     try{
       const id = await Store.nextId(); const ts = Date.now();
       const e = Object.assign({ id, estado:'solicitado', creado:ts, actualizado:ts, fecha: f.fecha ? new Date(f.fecha).getTime() : ts, asig:null, motivo:'' }, d);
       e.historial = [{ estado:'solicitado', ts, por: d.origen.externo ? (cfg.usuario || d.destino.persona) : d.origen.persona, lugar: d.origen.externo ? 'Recogida en ' + donde(d.origen) : [d.origen.sede, d.origen.edificio, d.origen.punto].filter(Boolean).join(' · ') }];
       autoAsignar(e, ts);
+      if(preDocs.length) e.docs = await subirDocs(e, preDocs, ($('#n-doc-t') || {}).value);
       await Store.save(e);
       guardarEnAgenda(e.origen); guardarEnAgenda(e.destino);
       seguir(id); LS.set('log_creados', [id, ...creados()].slice(0, 300));
@@ -2235,7 +2343,7 @@ const MAX_ETQ = 850 * 1024;   // Firebase admite ~1 MB por documento
 const gestionaTrans = e => rol() === 'admin' || esLogistica() || (!centralizado(e) && rol() === 'almacen' && enPuesto(esRec(e) ? e.destino : e.origen, miPuesto()));
 // Quién tiene que subir la etiqueta: la persona que lo creó en la web del transportista y su puesto
 function quienSube(e){
-  const ev = ultimo(e, 'transito') || {}, lu = (cfg.logUnidades || []).find(x => encajaLog(x, e.unidad || ''));
+  const ev = ultimo(e, 'transito') || {}, lu = e.logDe || (cfg.logUnidades || []).find(x => encajaLog(x, e.unidad || ''));
   const pu = centralizado(e) ? (lu ? puestoLogU(lu) : LOGI) : 'el almacén de ' + donde(esRec(e) ? e.destino : e.origen);
   return ev.por && ev.por !== pu ? ev.por + ', de ' + pu : pu;
 }
@@ -2921,7 +3029,7 @@ async function vFicha(id, nuevo){
   $('#app').innerHTML = '<div class="empty">Cargando…</div>';
   let e; try{ e = await Store.get(id); }catch(err){ $('#app').innerHTML = `<div class="card">Error: ${esc(err.message)}</div>`; return; }
   if(!e){ $('#app').innerHTML = `<div class="empty"><div class="ic">${icon('alert')}</div><b style="color:var(--ink);font-size:18px">No encontrado</b><p>No existe el envío <b>${esc(id)}</b>${Store === Local ? ' en este dispositivo.<br>Estás en modo «Solo este equipo».' : '.'}</p><a class="btn sec" href="#/escanear">Probar otro código</a></div>`; return; }
-  if(esLogU() && !encajaLog(miUnidad(), e.unidad || '')){ $('#app').innerHTML = `<div class="empty"><div class="ic">${icon('lock')}</div><b style="color:var(--ink);font-size:18px">No es de tu unidad</b><p>El envío <b>${esc(id)}</b> es de ${esc(e.unidad || 'otra unidad')}. Desde ${esc(miPuesto())} solo ves los de ${esc(miUnidad())}.</p></div>`; return; }
+  if(esLogU() && !esDeMiLog(e)){ $('#app').innerHTML = `<div class="empty"><div class="ic">${icon('lock')}</div><b style="color:var(--ink);font-size:18px">No es de tu unidad</b><p>El envío <b>${esc(id)}</b> es de ${esc(e.unidad || 'otra unidad')}. Desde ${esc(miPuesto())} solo ves los de ${esc(miUnidad())}.</p></div>`; return; }
   const nx = sigDe(e), dest = e.destino, O = ordenDe(e), idx = O.indexOf(e.estado), ext = esExt(e);
   const alm = esAlmacen(), logi = esLogistica();
   let accion = '', puede = false;
@@ -3026,6 +3134,7 @@ async function vFicha(id, nuevo){
     </details></div>
     ${nuevo ? accion : ''}
     ${aviso}
+    ${cardDocs(e)}
     <div class="card"><div class="card-t">Historial</div><ul class="tl">${hist}</ul></div>
     <div class="card"><details class="box"><summary>Detalles</summary><dl class="kv">
       <dt>Origen</dt><dd>${esc(lugar(e.origen))}<br><span class="muted">${esc(e.origen.persona)}${e.origen.telefono ? ' · ' + esc(e.origen.telefono) : ''}${e.origen.horario ? ' · ' + esc(e.origen.horario) : ''}</span>${e.origen.referencia ? `<br><span class="muted">Ref. ${esc(e.origen.referencia)}</span>` : ''}</dd>
@@ -3048,7 +3157,7 @@ async function vFicha(id, nuevo){
   if($('#as-go')) bindAsig(e);
   if(!puede && !$('#as-go')) unsubs.push(Store.watch([e.id], l => { if(l[0] && l[0].actualizado !== e.actualizado){ toast('Estado actualizado: ' + labelDe(l[0])); vFicha(e.id); } }));
   else unsubs.push(Store.watch([e.id], l => { if(l[0] && l[0].anulado && !e.anulado){ toast('Este envío se acaba de anular'); vFicha(e.id); } }));   // si alguien lo anula mientras lo estás preparando
-  bindAnular(e);
+  bindAnular(e); bindDocs(e);
   document.querySelectorAll('[data-cpv]').forEach(b => b.onclick = async () => { const v = b.dataset.cpv;
     try{ await navigator.clipboard.writeText(v); document.querySelectorAll('.cpf button.ok').forEach(x => x.classList.remove('ok')); b.classList.add('ok'); toast('Copiado: ' + v); }catch(_){ prompt('Copia:', v); } });
   document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { const t = $('#' + b.dataset.copy).textContent; try{ await navigator.clipboard.writeText(t); toast('Dirección copiada'); }catch(_){ prompt('Copia la dirección:', t.replace(/\n/g, ', ')); } });
@@ -3998,6 +4107,10 @@ function logCandidata(so){
   return lu.find(x => !emps.includes(x) && norm(nom).endsWith(' ' + norm(x))) || lu.find(x => !emps.includes(x) && (so.unidades || []).includes(x) && norm(nom).includes(norm(x))) || '';
 }
 const ALM_REGLA = () => [...new Set((cfg.puestos || []).map(p => { const P = parsePuesto(p); return P.se ? textoPuesto(P.se, P.ed) : ''; }).filter(Boolean))];
+const opcGestiona = actual => { const lu = (cfg.logUnidades || []).map(u => ['log:' + u, puestoLogU(u)]);
+  if(actual && actual.startsWith('log:') && !lu.some(x => x[0] === actual)) lu.push([actual, puestoLogU(actual.slice(4)) + ' (ya no existe)']);
+  return [['', 'Según el transportista'], ['almacen', 'El almacén o recepción de donde sale'], ['logistica', lu.length ? 'Logística (la de su empresa o la general)' : 'Logística'], ...lu]; };
+const quienGestiona = g => !g ? '' : g.startsWith('log:') ? puestoLogU(g.slice(4)) : g === 'logistica' ? 'Logística' : 'el almacén o recepción de donde sale';
 const filaRegla = (r = {}) => { const am = r.ambito || 'nacional', alms = ALM_REGLA();
   const tr = r.trans || ((cfg.transportistas || [])[0] || {}).nombre;
   return `<div class="rule-row">
@@ -4022,7 +4135,7 @@ const filaRegla = (r = {}) => { const am = r.ambito || 'nacional', alms = ALM_RE
   <div class="rg-sec">Entonces…</div>
   <div class="car-g rg-g2">
     <div><label class="cl">Transportista</label><select class="rg-tr">${opts([...(cfg.transportistas || []).map(t => [t.nombre, t.nombre]), ['Manual','Lo decide Logística']], tr)}</select></div>
-    <div><label class="cl">Lo gestiona</label><select class="rg-ge">${opts([['', 'Según el transportista'], ['almacen', 'El almacén'], ['logistica', 'Logística']], r.gestiona || '')}</select></div>
+    <div><label class="cl">Lo gestiona</label><select class="rg-ge">${opts(opcGestiona(r.gestiona), r.gestiona || '')}</select></div>
   </div>
   <div class="car-g rg-g2 rg-alts">${[0, 1, 2].map(i => `<div><label class="cl">Si no puede, ${['2º', '3º', '4º'][i]}</label><select class="rg-alt">${opts([['', '—'], ...(cfg.transportistas || []).map(t => [t.nombre, t.nombre])], (r.alt || [])[i] || '')}</select></div>`).join('')}</div>
   <p class="rg-txt"></p>
@@ -4048,7 +4161,7 @@ function fraseRegla(x){
   const kmin = Number(x.pesoMin), kmax = Number(x.pesoMax), cada = x.porBulto ? ' por bulto' : '';
   if(kmin && kmax) cond.push(`de más de ${kmin} hasta ${kmax} kg${cada}`); else if(kmax) cond.push(`hasta ${kmax} kg${cada}`); else if(kmin) cond.push(`de más de ${kmin} kg${cada}`);
   if(x.prio && x.prio !== 'cualquiera') cond.push(x.prio === 'urgente' ? 'urgentes' : 'normales');
-  const quien = norm(x.trans) === 'manual' ? 'lo decide Logística' : x.trans + (x.gestiona === 'almacen' ? ', lo hace el almacén' : x.gestiona === 'logistica' ? ', lo hace Logística' : '');
+  const quien = norm(x.trans) === 'manual' ? 'lo decide Logística' : x.trans + (x.gestiona ? ', lo hace ' + quienGestiona(x.gestiona) : '');
   return cond.filter(Boolean).join(', ') + ' → ' + quien + (norm(x.trans) !== 'manual' && (x.alt || []).length ? ' (si no puede: ' + x.alt.join(', luego ') + ')' : '');
 }
 const resTrans = t => [t.orden ? 'Orden PDF' : t.web ? 'Con web' : 'Sin web', t.gestiona === 'almacen' ? 'cada almacén' : t.gestiona === 'logistica' ? 'Logística' : 'ajuste general'].join(' · ');
@@ -4169,7 +4282,7 @@ function cardReglas(){
     <button type="button" id="rg-add" hidden></button>
     <details class="more rg-prueba" style="margin-top:14px"><summary>${icon('search')} Probar las reglas con un envío de ejemplo</summary>
       <div class="car-g rg-g" style="margin-top:10px">
-        <div><label class="cl">Sale del almacén</label><select id="pr-de">${ALM_REGLA().map(a => `<option>${esc(a)}</option>`).join('')}</select></div>
+        <div><label class="cl">Sale de</label><select id="pr-de">${ALM_REGLA().map(a => `<option>${esc(a)}</option>`).join('')}</select></div>
         <div><label class="cl">Unidad</label><select id="pr-un">${optsUnidad('')}</select></div>
         <div><label class="cl">País de destino</label><input id="pr-pais" list="paises" value="España"></div>
         <div><label class="cl">Prioridad</label><select id="pr-pr"><option value="normal">Normal</option><option value="urgente">Urgente</option></select></div>
@@ -4231,7 +4344,7 @@ function bindReglas(){
     const x = buscaRegla(e, null, false, lista), k = x ? lista.indexOf(x) : -1, row = rows[k], z = ZONAS[zonaEnvio(e)];
     const n = row ? [...row.parentNode.children].indexOf(row) + 1 : 0, gn = row ? (row.closest('.rg-grupo').dataset.desde || 'Generales') : '';
     const tg = x && norm(x.trans) !== 'manual' ? (transDe(x.trans) || {}).gestiona : '';
-    const quien = !x || norm(x.trans) === 'manual' ? 'Logística (asigna a mano)' : (x.gestiona || tg || cfg.gestionTrans) === 'logistica' ? 'Logística' : 'el almacén';
+    const quien = !x || norm(x.trans) === 'manual' ? 'Logística (asigna a mano)' : quienGestiona(x.gestiona || tg || cfg.gestionTrans || 'almacen');
     res.innerHTML = `<b>${x ? 'Se aplica: ' + esc(gn) + ' · regla ' + n : 'Ninguna regla encaja'}</b> · destino: ${esc(z)}<br>${x && norm(x.trans) !== 'manual' ? 'Transportista: <b>' + esc(x.trans) + '</b> · lo gestiona ' + quien : 'Lo asigna Logística a mano'}`;
     document.querySelectorAll('#rg-list .rule-row').forEach(r => r.classList.toggle('rg-hit', r === row)); if(row) row.closest('.rg-grupo').open = true; };
   $('#rg-list').addEventListener('input', pintaReglas); $('#rg-list').addEventListener('change', pintaReglas);
