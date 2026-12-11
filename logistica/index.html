@@ -468,7 +468,6 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 .emp-lp{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1.5px #c7d2fe;cursor:pointer}
 .cta-aviso{display:flex;gap:10px;align-items:center;margin-top:8px;padding:10px 12px;background:#fef3c7;border-radius:12px;box-shadow:inset 0 0 0 1.5px #f59e0b;font-size:14px}.cta-aviso svg{flex:none;color:#b45309}.cta-aviso>div{flex:1}.cta-aviso small{display:block;color:#92400e;font-size:12.5px;margin-top:2px}
 .emp-lps{width:100%}
-.notif-bn{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 18px;background:var(--pri-soft);box-shadow:inset 0 0 0 1.5px #c7d2fe}.notif-bn .ic{color:var(--pri);flex:none}.notif-bn>div{flex:1;min-width:220px}.notif-bn small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
 .inc-box{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--soft);display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.inc-box select{flex:1;min-width:220px}.inc-box small{flex-basis:100%;color:var(--mute);font-size:12.5px}
 .item.tk{box-shadow:inset 4px 0 0 var(--pri),var(--sh)}.item.tk.urg{box-shadow:inset 4px 0 0 var(--urg),var(--sh)}
 #rec-t{margin-top:30px!important;padding-top:18px;border-top:2px dashed #cbd5e1;color:#64748b}
@@ -594,6 +593,7 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
    y ya no hay que configurar nada en Ajustes.
    ===================================================================== */
 const CONFIG_FIJA = {
+  pruebas:   true, // Versión de pruebas: muestra arriba el aviso «No pongas contraseñas, precios ni datos reales». En el servidor de la empresa, false.
   empresa:   '',   // Nombre en la etiqueta. Ej.: 'Ingeteam · Logística'
   baseUrl:   '',   // Dirección donde se publica la app. Ej.: 'https://intranet.empresa.com/logistica/'
   sedes:     [],   // Ej.: ['Zamudio', 'Ortuella']
@@ -613,15 +613,21 @@ const CONFIG_FIJA = {
                    // Pegar aquí el objeto firebaseConfig de Firebase. Ej.:
                    // { apiKey: "...", authDomain: "...", projectId: "...", storageBucket: "...", messagingSenderId: "...", appId: "..." }
 };
+/* Aviso de versión de pruebas */
+if(CONFIG_FIJA.pruebas){ const av = document.createElement('div'); av.id = 'aviso-pruebas';
+  av.style.cssText = 'background:#fef3c7;color:#92400e;border-bottom:1px solid #fde68a;text-align:center;font-weight:700;font-size:13.5px;padding:7px 12px;line-height:1.35';
+  av.textContent = 'VERSIÓN DE PRUEBAS · No pongas contraseñas, precios ni datos reales';
+  document.body.insertBefore(av, document.body.firstChild); }
 /* Colecciones de Firebase: separadas de la app de envíos internos para que las dos convivan en el mismo proyecto. */
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v123';
+const VERSION = 'v129';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
+  x:'<path d="M18 6 6 18M6 6l12 12"/>',
   scan:'<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>',
   list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   cog:'<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
@@ -733,6 +739,7 @@ const ESTADOS = {
 };
 const pasoTxt = (e, k) => k === 'transito' ? (e.sinCoste ? 'Se lo lleva' : esRec(e) ? 'Recogida' : esExt(e) ? 'Expedido' : e.asig && e.asig.modo === 'valija' ? 'En valija' : 'Salida') : k === 'entregado' && esStock(e) ? 'Almacenado' : ESTADOS[k].paso;
 const labelDe = e => {
+  if(e.anulado) return 'Anulado';
   const tr = e.asig && e.asig.modo === 'transportista';
   if(e.estado === 'asignado' && tr && e.preparado) return 'Preparado: falta expedir';
   if(e.estado === 'transito'){
@@ -992,7 +999,11 @@ function autoAsignar(e, ts){
   if(r.manual){ e.asig = null; e.motivo = r.manual; e.estado = 'solicitado'; return e; }
   const { gestiona, ...rr } = r;
   e.asig = Object.assign({ auto:true, ts, por:'Reglas automáticas' }, rr); e.motivo = '';
-  if(!e.pasadoLog) e.gestiona = gestiona || null;   // quién lo gestiona, si la regla lo dice (si se pasó a Logística a mano, se respeta)
+  if(!e.pasadoLog){   // quién lo gestiona, si la regla lo dice (si se pasó a Logística a mano, se respeta)
+    const g = gestiona || '';
+    e.gestiona = g.startsWith('log:') ? 'logistica' : (g || null);
+    if(g.startsWith('log:')) e.logDe = g.slice(4); else delete e.logDe;
+  }
   e.estado = 'asignado';
   if(!e.historial.some(h => h.estado === 'asignado')) e.historial.push({ estado:'asignado', ts, por:'Reglas automáticas', lugar:textoAsig(e) });
   return e;
@@ -1024,7 +1035,8 @@ const Local = {
   async list(){ return Object.values(this.all()).sort((a,b) => b.creado - a.creado); },
   async listDesde(){ return this.list(); },
   recientes:false,
-  async update(id, fn){ const e = await this.get(id); if(!e) throw new Error('El envío no existe'); const n = fn(e); this.put(n); return n; },
+  async update(id, fn, opt){ const e = await this.get(id); if(!e) throw new Error('El envío no existe'); if(e.anulado && !(opt && opt.anulado)) throw new Error(txtAnulado(e)); const n = fn(e); this.put(n); return n; },
+  async del(id){ const a = this.all(); delete a[id]; LS.set('log_data', a); },
   watch(ids, cb){ const run = () => { const a = this.all(); cb(ids.map(i => a[i]).filter(Boolean)); }; run();
     const h = ev => { if(ev.key === 'log_data') run(); }; addEventListener('storage', h); return () => removeEventListener('storage', h); },
   watchAll(cb){ const run = () => cb(Object.values(this.all())); run(); const h = ev => { if(ev.key === 'log_data') run(); }; addEventListener('storage', h);
@@ -1083,9 +1095,10 @@ const Cloud = {
     const m = Object.assign({}, ...q.docs.map(d => ({ [d.id]:d.data() })), this.cache);
     return Object.values(m).sort((a, b) => b.creado - a.creado);
   },
-  async update(id, fn){
+  async del(id){ await this.db.collection(C.envios).doc(id).delete(); if(this.cache) delete this.cache[id]; this.cacheSubs.forEach(f => { try{ f(); }catch(_){} }); },
+  async update(id, fn, opt){
     const ref = this.db.collection(C.envios).doc(id);
-    const n = await this.db.runTransaction(async t => { const s = await t.get(ref); if(!s.exists) throw new Error('El envío no existe'); const n = fn(s.data()); t.set(ref, n); return n; });
+    const n = await this.db.runTransaction(async t => { const s = await t.get(ref); if(!s.exists) throw new Error('El envío no existe'); if(s.data().anulado && !(opt && opt.anulado)) throw new Error(txtAnulado(s.data())); const n = fn(s.data()); t.set(ref, n); return n; });
     if(this.cache) this.cache[id] = JSON.parse(JSON.stringify(n));   // la copia queda al día al momento: la ficha que se abre después ya muestra el cambio
     return n;
   },
@@ -1276,7 +1289,10 @@ const esLogistica = () => esLogGlobal() || esLogU();
 /* Cada almacén o recepción ve solo lo que sale de él o tiene que llegarle; Logística y el administrador lo ven todo. */
 const esVia = e => !!(e.asig && e.asig.via) && (P => !!P.se && norm(textoPuesto(P.se, P.ed)) === norm(e.asig.via))(parsePuesto(miPuesto()));
 const esMio = e => enPuesto(e.origen, miPuesto()) || enPuesto(e.destino, miPuesto()) || esVia(e);
-const visibles = l => esLogU() ? l.filter(e => encajaLog(miUnidad(), e.unidad || '')) : esLogistica() || rol() !== 'almacen' ? l : l.filter(esMio);
+const esDeMiLog = e => e.logDe ? norm(e.logDe) === norm(miUnidad()) : encajaLog(miUnidad(), e.unidad || '');   // si una regla dice qué Logística lo lleva, manda la regla
+const visiblesTodo = l => esLogU() ? l.filter(esDeMiLog) : esLogistica() || rol() !== 'almacen' ? l : l.filter(esMio);
+const vivo = e => !!e && !e.anulado && !e.borrado;
+const visibles = l => visiblesTodo(l).filter(vivo);   // los anulados no salen en listas, avisos, valija ni facturación
 const esAdmin = () => rol() === 'admin' || (rol() === 'almacen' && !hayPinAdmin());
 const miPuesto = () => (LS.get('log_rol', {}) || {}).puesto || '';
 const miNombre = () => rol() === 'almacen' ? ((LS.get('log_rol', {}) || {}).nombre || '') : '';
@@ -1314,6 +1330,10 @@ function campoPor(e, nx){
   return `<select id="a-por-sel">${yo && l.includes(yo) ? '' : '<option value="">Elige quién…</option>'}${l.map(n => `<option ${n === yo ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="__otro">Otra persona…</option></select>` + inp('', true);
 }
 const conTrans = e => !!(e.asig && e.asig.modo === 'transportista');
+/* Transportistas con web (MRW, DHL…): su nº de envío es lo que trae el repartidor en la PDA, así que tiene que quedar apuntado
+   antes de que salga el paquete. Los de orden de transporte (PDF) y las recogidas fuera no lo piden. */
+const pideSeg = e => conTrans(e) && !esOrden(e) && !esRec(e);
+const faltaSeg = e => !!e && e.estado === 'transito' && pideSeg(e) && !e.recogidoTrans && !(ultimo(e, 'transito').seguimiento || '').trim();
 /* La parte del transportista la hace solo Logística: por el ajuste general o porque ese envío se ha pasado a Logística (e.gestiona) */
 /* Orden: lo decidido en ese envío › lo que dice su transportista en Ajustes › el ajuste general */
 const gestionBase = e => { const g = (transDe(e.asig && trE(e)) || {}).gestiona; return g === 'almacen' || g === 'logistica' ? g : (cfg.gestionTrans === 'logistica' ? 'logistica' : 'almacen'); };
@@ -1336,7 +1356,7 @@ const seguir = id => { const m = misIds(); if(!m.includes(id)){ m.unshift(id); L
 const dejar = id => LS.set('log_mis', misIds().filter(x => x !== id));
 const creados = () => LS.get('log_creados', []);
 const antesDeSalir = e => e.estado === 'solicitado' || e.estado === 'asignado';
-const puedeEditar = e => e.estado !== 'entregado' && (rol() === 'admin' || (antesDeSalir(e) && esLogistica()) || (rol() === 'almacen' && (enPuesto(e.origen, miPuesto()) || (!esExt(e) && enPuesto(e.destino, miPuesto())))) || (antesDeSalir(e) && creados().includes(e.id)));
+const puedeEditar = e => !e.anulado && e.estado !== 'entregado' && (rol() === 'admin' || (antesDeSalir(e) && esLogistica()) || (rol() === 'almacen' && (enPuesto(e.origen, miPuesto()) || (!esExt(e) && enPuesto(e.destino, miPuesto())))) || (antesDeSalir(e) && creados().includes(e.id)));
 let unsubs = [];
 const limpiar = () => { unsubs.forEach(u => { try{ u(); }catch(_){} }); unsubs = []; };
 function pintaNav(v){
@@ -1363,6 +1383,7 @@ function alertasDe(l){
       if(e.estado === 'asignado' && conTrans(e) && e.preparado && centralizado(e)) out.push({ k:e.id + '|prep|' + e.preparado.ts, id:e.id, txt:`Preparado para ${T}: falta crearlo en su web` });
       if(e.estado === 'asignado' && conTrans(e) && esRec(e) && puedePaso(e, 'transito')) out.push({ k:e.id + '|rec', id:e.id, txt:`Recogida por pedir a ${T}` });
     }
+    if(meTocaDocs(e)) (e.docs || []).forEach(d => { if(!d.impreso && d.ts > (e.creado || 0) + 120000 && d.puesto !== puestoAnula()) out.push({ k:e.id + '|doc|' + d.k, id:e.id, txt:`Documento nuevo para imprimir: ${d.titulo || 'Documento'}` }); });
     if(rol() === 'almacen' && !esLogistica()){
       if(e.estado === 'transito' && esOrden(e) && e.ordenEnviada && !e.recogidoTrans && esDeOrigen(e)) out.push({ k:e.id + '|ot|' + e.ordenEnviada.ts, id:e.id, txt:`${T} pasará a recoger${cuandoRecoge(e) ? ' ' + cuandoRecoge(e) : ''}` });
       if(e.estado === 'transito' && conTrans(e) && !esRec(e) && e.etiqueta && !e.recogidoTrans && esDeOrigen(e)) out.push({ k:e.id + '|etq|' + e.etiqueta.ts, id:e.id, txt:`Etiqueta de ${T} lista para imprimir` });
@@ -1390,39 +1411,7 @@ function avisoEnPantalla(a){
   d.querySelector('.btn').onclick = () => { d.remove(); location.hash = a.k === 'resumen' ? '#/inicio' : '#/envio/' + encodeURIComponent(a.id); };
   d.querySelector('.x').onclick = () => d.remove();
   box.prepend(d); setTimeout(() => d.remove(), 20000);
-  notifSistema(a);
-}
-/* Notificaciones de Windows (o del sistema): con el programa abierto, aunque estés en otro programa o en otra pestaña */
-const notifOk = () => 'Notification' in window && Notification.permission === 'granted';
-const notifEstado = () => !('Notification' in window) ? 'no' : Notification.permission;   // granted, denied, default, no
-function notifSistema(a){
-  if(!notifOk() || (!document.hidden && document.hasFocus())) return;
-  try{ const n = new Notification(a.txt, { body:(a.k === 'resumen' ? 'Ábrelo en Inicio' : a.id) + ' · Logística ' + (miPuesto() || ''), tag:a.k, icon:'icono.png', requireInteraction:false });
-    n.onclick = () => { try{ window.focus(); }catch(_){} location.hash = a.k === 'resumen' ? '#/inicio' : '#/envio/' + encodeURIComponent(a.id); n.close(); }; }catch(_){}
-}
-async function pideNotif(){
-  if(!('Notification' in window)){ alert('Este navegador no permite avisos del sistema. Usa Chrome o Edge.'); return false; }
-  let r = Notification.permission; if(r === 'default'){ try{ r = await Notification.requestPermission(); }catch(_){} }
-  if(r === 'granted'){ try{ new Notification('Avisos activados', { body:'Así te llegarán los avisos de Logística aunque estés en otro programa.', icon:'icono.png', tag:'prueba' }); }catch(_){} toast('Avisos de Windows activados'); return true; }
-  if(r === 'denied') alert('El navegador tiene bloqueados los avisos para esta página.\n\nPara activarlos: pulsa el candado 🔒 a la izquierda de la dirección → Notificaciones → Permitir, y recarga la página.');
-  return false;
-}
-function bannerNotif(){
-  const st = notifEstado(); if(st !== 'default' || LS.get('log_notif_no', 0) > Date.now()) return '';
-  return `<div class="card notif-bn" id="notif-bn"><span class="ic">${icon('alert')}</span><div><b>Activa los avisos de Windows</b><small>Te saltarán en la esquina de la pantalla aunque estés en Outlook o en otro programa (con esta página abierta).</small></div>
-    <button type="button" class="btn" id="notif-si">Activar</button><button type="button" class="btn ghost" id="notif-no">Ahora no</button></div>`;
-}
-function bindNotifBanner(){
-  if($('#notif-si')) $('#notif-si').onclick = async () => { await pideNotif(); const b = $('#notif-bn'); if(b && notifEstado() !== 'default') b.remove(); };
-  if($('#notif-no')) $('#notif-no').onclick = () => { LS.set('log_notif_no', Date.now() + 7 * 864e5); const b = $('#notif-bn'); if(b) b.remove(); };
-}
-function cardNotif(){
-  const st = notifEstado();
-  const txt = { granted:'<b style="color:var(--c-entregado)">Activados.</b> Te saltan en la esquina de la pantalla cuando no estás mirando esta página.', denied:'<b style="color:var(--urg)">Bloqueados por el navegador.</b> Pulsa el candado 🔒 a la izquierda de la dirección → Notificaciones → Permitir, y recarga.', default:'Desactivados.', no:'Este navegador no los admite. Usa Chrome o Edge.' }[st];
-  return `<div class="card"><div class="card-t">${icon('alert')} Avisos de Windows</div>
-    <p class="muted" style="margin:-6px 0 10px">Con esta página abierta (aunque esté detrás de otras ventanas o minimizada), los avisos de Logística te saltan en la esquina de la pantalla, como los de Teams. Si cierras el navegador, no llegan: los verás al entrar, en Inicio.</p>
-    <p style="margin:0 0 10px;font-size:14px">${txt}</p>
-    <div class="btns" style="margin:0">${st === 'default' ? `<button type="button" class="btn" id="notif-act">${icon('alert')} Activar avisos</button>` : ''}${st === 'granted' ? `<button type="button" class="btn ghost" id="notif-prueba">${icon('alert')} Probar un aviso</button>` : ''}</div></div>`;
+  try{ if('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification(a.txt, { body:a.id, tag:a.k }); }catch(_){}
 }
 function avisosArranca(){
   const clave = esAlmacen() ? rol() + '|' + (miPuesto() || '') + '|' + (Store === Cloud ? 'c' : 'l') : '';
@@ -1433,7 +1422,7 @@ function avisosArranca(){
   const KEY = 'log_avisos_' + clave.replace(/[^a-z0-9]/gi, '_');
   let vistos = LS.get(KEY, null);   // la primera vez no se avisa de lo que ya había
   avisosStop = Store.watchAll(l => {
-    const al = alertasDe(visibles(l)), claves = al.map(a => a.k);
+    const an = alertasAnulados(visiblesTodo(l)), al = alertasDe(visibles(l)).concat(an), claves = al.map(a => a.k);
     if(vistos === null){ vistos = claves; if(al.length){ pitido(); avisoEnPantalla(al.length === 1 ? al[0] : { k:'resumen', id:'Mira la lista en Inicio', txt:`Tienes ${al.length} avisos pendientes` }); } }
     else {
       const nuevas = al.filter(a => !vistos.includes(a.k));
@@ -1441,11 +1430,11 @@ function avisosArranca(){
       vistos = [...new Set([...vistos.filter(k => claves.includes(k)), ...claves])];
     }
     LS.set(KEY, vistos.slice(-500));
-    avisosN = al.length; ponTitulo();
+    avisosN = al.length - an.length; ponTitulo();
     // si está en Inicio, se refresca sola (sin molestar si está escribiendo)
     const hh = location.hash.replace(/^#\/?/, '');
     if(hh === '' || hh === 'inicio'){
-      clearTimeout(avisosRefresco); avisosRefresco = setTimeout(() => { const a = document.activeElement; if(!a || !/INPUT|TEXTAREA|SELECT/.test(a.tagName)) vInicio(); }, 800);
+      clearTimeout(avisosRefresco); avisosRefresco = setTimeout(() => { const h2 = location.hash.replace(/^#\/?/, ''); if(h2 !== '' && h2 !== 'inicio') return;   /* si ya se ha ido de Inicio, no se le cambia la pantalla */ const a = document.activeElement; if(!a || !/INPUT|TEXTAREA|SELECT/.test(a.tagName)) vInicio(); }, 800);
     }
   });
 }
@@ -1487,9 +1476,189 @@ document.addEventListener('keydown', ev => {
   if(ev.key.length === 1) kb += ev.key;
 });
 
+/* ===== Anular un envío =====
+   No se borra: queda como «Anulado» (quién, cuándo, motivo) y deja de salir en listas, avisos y facturación.
+   Solicitante: los suyos, mientras el almacén no lo haya preparado. Almacén: los suyos, hasta que se expida.
+   Logística y administrador: hasta que se entregue. Borrar del todo: solo el administrador, y antes hay que anularlo. */
+const txtAnulado = e => 'Este envío está anulado' + (e.anulado && e.anulado.por ? ' (por ' + e.anulado.por + ')' : '') + ': no se puede cambiar.';
+function puedeAnular(e){
+  if(!e || e.anulado || e.borrado || e.estado === 'entregado') return false;
+  const r = rol();
+  if(r === 'admin' || esLogistica()) return true;
+  if(r === 'almacen') return antesDeSalir(e) && esMio(e);
+  return creados().includes(e.id) && antesDeSalir(e) && !e.preparado;
+}
+const puedeRecuperar = e => !!(e && e.anulado) && (rol() === 'admin' || esLogistica());
+const quienAnula = () => miNombre() || (rol() === 'admin' ? 'Administrador' : rol() === 'almacen' ? miPuesto() : (cfg.usuario || ''));
+const puestoAnula = () => rol() === 'admin' ? 'Administrador' : rol() === 'almacen' ? miPuesto() : 'Solicitante';
+async function anularEnvio(e, motivo, por){
+  const ts = Date.now();
+  return Store.update(e.id, cur => {
+    if(cur.estado === 'entregado') throw new Error('Ya está entregado: no se puede anular.');
+    cur.anulado = { ts, por, motivo, puesto:puestoAnula(), estado:cur.estado, expedicion:cur.expedicion || '', trans:(cur.asig && cur.asig.trans) || '' };
+    cur.actualizado = ts; return cur;
+  });
+}
+async function recuperarEnvio(e, por){
+  const ts = Date.now();
+  return Store.update(e.id, cur => { cur.recuperado = { ts, por, anulado:cur.anulado }; delete cur.anulado; cur.actualizado = ts; return cur; }, { anulado:true });
+}
+async function borrarEnvio(e){
+  const ts = Date.now();
+  await Store.update(e.id, cur => { cur.borrado = ts; cur.actualizado = ts; return cur; }, { anulado:true });   // por si otro aparato aún lo tiene en su copia
+  for(const d of (e.docs || [])) try{ await Store.adjDel(docKey(e.id, d.k)); }catch(_){}
+  await Store.del(e.id);
+  dejar(e.id);
+}
+function cardAnular(e){
+  const exp = e.expedicion, T = e.asig && e.asig.trans;
+  const avisoAlm = rol() === 'trabajador' && e.estado === 'asignado' ? ' Si el almacén ya lo tenía en su lista, le llegará un aviso para que no lo prepare.' : '';
+  return `<div class="card"><details class="box" id="an-box"><summary>${icon('x')} Anular envío</summary>
+    <p class="muted" style="margin:10px 0 12px">Si ya no hay que mandarlo. No se borra: queda como «Anulado» con el motivo y deja de salir en las listas y en la facturación.${avisoAlm}</p>
+    ${exp ? `<div class="warn" style="margin-bottom:12px">${icon('alert')}<div>Ya tiene el nº de expedición <b>${esc(exp)}</b>: quedará anulado. Si ya lo has creado en la web de ${esc(T || 'el transportista')}, anúlalo también allí, por si lo factura.</div></div>` : ''}
+    <div class="fields">
+      <div><label class="l">Motivo</label><input id="an-mot" autocomplete="off" placeholder="Ej.: me equivoqué de dirección, ya no hace falta…"></div>
+      <div><label class="l">Quién lo anula</label><input id="an-por" autocomplete="off" value="${esc(quienAnula())}"></div>
+    </div>
+    <button class="btn big" id="an-go" style="background:#dc2626;margin-top:12px">${icon('x')} Anular envío</button>
+  </details></div>`;
+}
+function bloqueAnulado(e){
+  const a = e.anulado;
+  return `<div class="card" style="border:2px solid #fecaca;background:#fef2f2">
+    <div style="display:flex;gap:12px;align-items:flex-start"><span style="color:#dc2626;flex:none">${icon('x')}</span><div>
+      <b style="font-size:19px;color:#991b1b">Envío anulado</b>
+      <p style="margin:4px 0 0">Por ${esc(a.por || '—')}${a.puesto && a.puesto !== a.por ? ' (' + esc(a.puesto) + ')' : ''} · ${fmt(a.ts)}</p>
+      ${a.motivo ? `<p style="margin:4px 0 0">Motivo: “${esc(a.motivo)}”</p>` : ''}
+      ${a.expedicion ? `<p class="muted" style="margin:6px 0 0">El nº de expedición ${esc(a.expedicion)}${a.trans ? ' (' + esc(a.trans) + ')' : ''} quedó anulado.</p>` : ''}
+      <p class="muted" style="margin:6px 0 0">No sale en las listas, los avisos ni la facturación.</p>
+    </div></div>
+    ${puedeRecuperar(e) ? `<div class="btns" style="margin-top:14px"><button type="button" class="btn ghost" id="an-rec">${icon('refresh')} Recuperar envío</button>${rol() === 'admin' ? `<button type="button" class="btn ghost" id="an-del" style="color:#dc2626">${icon('x')} Borrar del todo</button>` : ''}</div>` : ''}
+  </div>`;
+}
+function bindAnular(e){
+  if($('#an-go')) $('#an-go').onclick = async () => {
+    const motivo = $('#an-mot').value.trim(), por = $('#an-por').value.trim();
+    if(!motivo){ toast('Escribe el motivo'); $('#an-mot').focus(); return; }
+    if(!por){ toast('Escribe quién lo anula'); $('#an-por').focus(); return; }
+    if(!confirm(`¿Anular el envío ${e.id}?\n\nDejará de salir en las listas y nadie podrá seguir con él.${e.expedicion ? '\n\nEl nº de expedición ' + e.expedicion + ' quedará anulado.' : ''}`)) return;
+    $('#an-go').disabled = true;
+    try{ await anularEnvio(e, motivo, por); toast('Envío ' + e.id + ' anulado'); }catch(err){ alert(err.message); $('#an-go').disabled = false; return; }
+    vFicha(e.id);
+  };
+  if($('#an-rec')) $('#an-rec').onclick = async () => {
+    if(!confirm(`¿Recuperar el envío ${e.id}?\n\nVolverá a salir en las listas, en el mismo paso en que estaba.`)) return;
+    try{ await recuperarEnvio(e, quienAnula()); toast('Envío recuperado'); }catch(err){ alert(err.message); return; }
+    vFicha(e.id);
+  };
+  if($('#an-del')) $('#an-del').onclick = async () => {
+    if(!confirm(`¿Borrar del todo el envío ${e.id}?\n\nNo se puede deshacer: desaparece con su historial. Úsalo solo para limpiar pruebas o duplicados.`)) return;
+    try{ await borrarEnvio(e); }catch(err){ alert('No se pudo borrar: ' + err.message); return; }
+    toast('Envío ' + e.id + ' borrado'); location.hash = '#/' + (esAlmacen() ? 'envios' : 'mis');
+  };
+}
+/* ===== Documentos del envío (nota de entrega, albarán, certificados…) =====
+   Se guardan aparte (como la etiqueta) y en el envío solo queda la lista. Quien saca el paquete (el almacén de origen, o Logística
+   si lo gestiona ella) los imprime: le salen en «Tienes que hacer» y, si llegan después de pedir el envío, con aviso. */
+const TIPOS_DOC = ['Nota de entrega', 'Albarán', 'Certificado', 'Packing list', 'Otro'];
+const docKey = (id, k) => id + '__doc_' + k;
+const docsPend = e => (e.docs || []).filter(d => !d.impreso);
+const puedeDocs = e => !!e && !e.anulado && e.estado !== 'entregado' && (rol() === 'admin' || esLogistica() || creados().includes(e.id) || (rol() === 'almacen' && (enPuesto(e.origen, miPuesto()) || enPuesto(e.destino, miPuesto()))));
+const quienDocs = () => rol() === 'almacen' || rol() === 'admin' ? porQuien() : (cfg.usuario || 'Solicitante');
+const meTocaDocs = e => !!e && !e.anulado && !esRec(e) && (antesDeSalir(e) || (e.estado === 'transito' && conTrans(e) && !e.recogidoTrans))
+  && (rol() === 'admin' ? false : esLogistica() ? centralizado(e) : rol() === 'almacen' && enPuesto(e.origen, miPuesto()));
+function leeDoc(f){
+  return new Promise((ok, ko) => {
+    const r = new FileReader();
+    r.onerror = () => ko(new Error('No se pudo leer ' + f.name));
+    r.onload = () => {
+      if(!/^image\//.test(f.type) || f.size <= MAX_ETQ){
+        if(f.size > MAX_ETQ) return ko(new Error(`«${f.name}» ocupa ${Math.round(f.size / 1024)} KB y el máximo es 850 KB. Si es un PDF escaneado, guárdalo con menos calidad o súbelo como foto.`));
+        return ok({ data:r.result, nombre:f.name, tipo:f.type || 'application/pdf' });
+      }
+      const img = new Image(); img.onerror = () => ko(new Error('No se pudo leer la imagen ' + f.name));
+      img.onload = () => {   // las fotos del móvil se reducen para que quepan
+        let w = img.width, h = img.height; const m = 1800; if(Math.max(w, h) > m){ const k = m / Math.max(w, h); w = Math.round(w * k); h = Math.round(h * k); }
+        const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
+        let q = .82, d = c.toDataURL('image/jpeg', q); while(d.length * .75 > MAX_ETQ && q > .4){ q -= .12; d = c.toDataURL('image/jpeg', q); }
+        if(d.length * .75 > MAX_ETQ) return ko(new Error('La foto «' + f.name + '» es demasiado grande incluso reducida.'));
+        ok({ data:d, nombre:f.name.replace(/\.[^.]+$/, '') + '.jpg', tipo:'image/jpeg' });
+      };
+      img.src = r.result;
+    };
+    r.readAsDataURL(f);
+  });
+}
+async function subirDocs(e, items, titulo){
+  const ts = Date.now(), por = quienDocs(), metas = [];
+  for(let i = 0; i < items.length; i++){
+    const d = items[i] instanceof File ? await leeDoc(items[i]) : items[i], k = (ts + i).toString(36);
+    await Store.adjSave(docKey(e.id, k), { data:d.data, nombre:d.nombre, tipo:d.tipo, ts, por });
+    metas.push({ k, titulo:titulo || 'Documento', nombre:d.nombre, tipo:d.tipo, ts, por, puesto:puestoAnula() });
+  }
+  return metas;
+}
+async function abrirDoc(e, k){
+  let w = null; try{ w = window.open('', '_blank'); if(w) w.document.write('<p style="font:16px system-ui;padding:24px">Abriendo el documento…</p>'); }catch(_){ w = null; }   // en el mismo toque, para que no lo bloquee el navegador
+  try{
+    const d = await Store.adjGet(docKey(e.id, k)); if(!d){ if(w) w.close(); toast('No se encuentra el documento'); return; }
+    verAdjunto(d, w);
+    if(meTocaDocs(e)){ const ts = Date.now(), por = porQuien();
+      await Store.update(e.id, cur => { cur.docs = (cur.docs || []).map(x => x.k === k && !x.impreso ? Object.assign({}, x, { impreso:{ ts, por } }) : x); return cur; }); }
+  }catch(err){ if(w) try{ w.close(); }catch(_){} alert('No se pudo abrir: ' + err.message); }
+}
+function cardDocs(e){
+  const l = e.docs || [], puede = puedeDocs(e);
+  if(!l.length && !puede) return '';
+  const fila = d => `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--edge)">
+      <span style="color:var(--pri);flex:none">${icon('tag')}</span>
+      <div style="flex:1;min-width:180px"><b>${esc(d.titulo || 'Documento')}</b> <span class="muted">· ${esc(d.nombre)}</span>
+        <div class="muted" style="font-size:13px">Subido por ${esc(d.por || '—')} · ${fmt(d.ts)}${d.impreso ? ` · <b style="color:var(--c-entregado)">✓ impreso por ${esc(d.impreso.por)}</b>` : meTocaDocs(e) ? ' · <b style="color:var(--c-transito)">sin imprimir</b>' : ''}</div></div>
+      <button type="button" class="btn ${d.impreso || !meTocaDocs(e) ? 'ghost' : ''}" data-dver="${esc(d.k)}" style="padding:8px 12px;font-size:14px">${icon('printer')} ${meTocaDocs(e) && !d.impreso ? 'Abrir e imprimir' : 'Abrir'}</button>
+      ${puede ? `<button type="button" class="btn ghost" data-ddel="${esc(d.k)}" title="Quitar" style="padding:8px 10px;font-size:14px;color:#dc2626">${icon('x')}</button>` : ''}</div>`;
+  return `<div class="card" id="docs"><div class="card-t">${icon('tag')} Documentos${l.length ? ` <span class="badge" style="--c:var(--pri)">${l.length}</span>` : ''}</div>
+    ${l.length ? '' : '<p class="muted" style="margin:-4px 0 6px">Nota de entrega, albarán, certificados… Se guardan con el envío y quien lo saca los imprime desde aquí.</p>'}
+    ${l.map(fila).join('')}
+    ${puede ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px"><select id="doc-t" style="flex:1;min-width:160px">${TIPOS_DOC.map(t => `<option>${t}</option>`).join('')}</select>
+      <label class="btn sec" style="padding:9px 14px;cursor:pointer;margin:0">${icon('upload')} Subir documento<input type="file" id="doc-file" accept="application/pdf,image/*" multiple hidden></label></div>
+      <p class="muted" style="margin:6px 0 0;font-size:12.5px">PDF o foto, hasta 850 KB cada uno (las fotos se reducen solas).</p>` : ''}
+  </div>`;
+}
+function bindDocs(e){
+  if($('#doc-file')) $('#doc-file').onchange = async ev => {
+    const fs = [...ev.target.files]; if(!fs.length) return;
+    toast('Subiendo…');
+    try{ const metas = await subirDocs(e, fs, $('#doc-t').value);
+      await Store.update(e.id, cur => { cur.docs = [...(cur.docs || []), ...metas]; cur.actualizado = Date.now(); return cur; });
+      toast('✓ ' + (metas.length === 1 ? 'Documento subido' : metas.length + ' documentos subidos')); }
+    catch(err){ alert(err.message); }
+    vFicha(e.id);
+  };
+  document.querySelectorAll('[data-dver]').forEach(b => b.onclick = async () => { await abrirDoc(e, b.dataset.dver); vFicha(e.id); });
+  document.querySelectorAll('[data-ddel]').forEach(b => b.onclick = async () => {
+    const d = (e.docs || []).find(x => x.k === b.dataset.ddel); if(!d || !confirm(`¿Quitar «${d.titulo}» (${d.nombre})?`)) return;
+    try{ try{ await Store.adjDel(docKey(e.id, d.k)); }catch(_){}
+      await Store.update(e.id, cur => { cur.docs = (cur.docs || []).filter(x => x.k !== d.k); cur.actualizado = Date.now(); return cur; }); }
+    catch(err){ alert(err.message); }
+    vFicha(e.id);
+  });
+}
+
+/* Aviso al almacén (o a Logística) de que alguien ha anulado un envío que tenía pendiente; dura un día */
+function alertasAnulados(l){
+  const out = [], lim = Date.now() - 864e5, yo = puestoAnula();
+  l.forEach(e => {
+    const a = e && e.anulado; if(!a || e.borrado || a.ts < lim || a.puesto === yo || a.estado === 'entregado') return;
+    const meToca = esLogistica() ? (a.estado === 'solicitado' || e.gestiona === 'logistica') : (rol() === 'almacen' && enPuesto(e.origen, miPuesto()) && a.estado !== 'solicitado');
+    if(meToca) out.push({ k:e.id + '|anu|' + a.ts, id:e.id, txt:`Envío anulado por ${a.por}: ya no hay que prepararlo` });
+  });
+  return out;
+}
+
 /* ===== Componentes ===== */
 const ultimo = (e, est) => e.historial.filter(h => h.estado === est && !h.anulado).pop() || {};
 function frase(e){
+  if(e.anulado) return 'Anulado: ya no hay que mandarlo.';
   const u = ultimo(e, e.estado);
   switch(e.estado){
     case 'solicitado': return `Esperando a que Logística decida cómo se envía`;
@@ -1511,7 +1680,7 @@ function stepper(e){
   }).join('')}</ol>`;
 }
 const mini = e => { const O = ordenDe(e), idx = O.indexOf(e.estado); return `<div class="mini" style="--c:${col(e.estado)};--n:${O.length}">${O.map((k,i) => `<span class="${i <= idx ? 'on' : ''}"></span>`).join('')}</div>`; };
-const badge = e => `<span class="badge" style="--c:${col(e.estado)}">${labelDe(e)}</span>`;
+const badge = e => `<span class="badge" style="--c:${e.anulado ? '#dc2626' : col(e.estado)}">${labelDe(e)}</span>`;
 const urgB = e => (esCE(e) ? '<span class="badge ce">Carga especial</span>' : esPalet(e) ? '<span class="badge" style="--c:#0e7490">Palet</span>' : '') + (e.prioridad === 'urgente' ? '<span class="badge urg">Urgente</span>' : '');
 const tagAsig = e => e.asig ? `<span class="tag">${icon(iconAsig(e.asig))}${esc(e.asig.modo === 'valija' ? 'Valija' + (e.asig.via ? ' vía ' + (parsePuesto(e.asig.via).ed || e.asig.via) : '') : e.asig.modo === 'transportista' ? trE(e) : e.asig.modo === 'interno' ? 'Interno' : 'En mano')}</span>` : '';
 /* Búsqueda por texto (empresa, persona, pedido, población…) para el personal */
@@ -1555,7 +1724,7 @@ async function vInicio(){
       <a class="act a2" href="#/escanear"><span class="ic">${icon(alm ? 'scan' : 'search')}</span><div><b>${alm ? 'Escanear' : 'Consultar'}</b><small>${alm ? 'Actualizar un paquete' : 'Escribe el código del envío'}</small></div></a>
     </div>
     ${esLogistica() ? `<a class="card info-card" href="#/facturacion" style="text-decoration:none;color:inherit"><span class="ic">${icon('download')}</span><div><b>Facturación e informes</b><p class="muted" style="margin:2px 0 0">Por mes o año, unidad de negocio y transportista</p></div><span style="margin-left:auto;color:var(--mute)">${icon('arrow')}</span></a>` : ''}
-    ${alm ? bannerNotif() + '<div id="pend"><div class="empty">Cargando…</div></div>' : `<div class="card"><div class="card-t">Cómo funciona</div>${how}</div>`}
+    ${alm ? '<div id="pend"><div class="empty">Cargando…</div></div>' : `<div class="card"><div class="card-t">Cómo funciona</div>${how}</div>`}
     ${alm ? '' : '<div id="bus-res"></div>'}
     <div class="card-t sec-t" id="rec-t" style="margin:26px 0 10px">${alm ? `${icon('truck')} En marcha <span class="muted" style="font-size:13px;font-weight:500">no depende de ti · solo para que lo sepas</span>` : 'Mis envíos en curso'} <a href="#/${alm ? 'envios' : 'mis'}" style="margin-left:auto;font-size:14px;text-decoration:none">Ver todos</a></div>
     <div id="rec" class="${alm ? 'marcha' : ''}"><div class="empty">Cargando…</div></div>
@@ -1565,7 +1734,9 @@ async function vInicio(){
     ev.preventDefault(); const v = $('#bus').value.trim(); if(!v) return;
     const id = idDesde(v) || (/^\d{1,6}$/.test(v) ? fmtId(new Date().getFullYear(), +v) : null);
     if(id) abrirEnvio(id);
-    else if(alm){ filtro = { estado:'activos', q:v, desde:'', hasta:'' }; filtroPend = true; location.hash = '#/envios'; }
+    else if(alm) buscarPorTransportista(v).then(f => {   // el nº que trae el repartidor en su PDA (MRW, DHL…) o nuestro nº de expedición
+      if(f){ toast('Nº del transportista → ' + f); abrirEnvio(f); return; }
+      filtro = { estado:'activos', q:v, desde:'', hasta:'' }; filtroPend = true; location.hash = '#/envios'; });
     else pintaBusqueda(v, $('#bus-res'));
   };
   if(!alm){
@@ -1598,7 +1769,6 @@ function haceTxt(ts){
 const diasDesde = ts => ts ? Math.floor((Date.now() - ts) / 86400000) : 0;
 const porQuien = () => miNombre() || (rol() === 'admin' ? 'Administrador' : miPuesto());
 function pintaPendientes(todos){
-  bindNotifBanner();
   const box = $('#pend'); if(!box) return new Set();
   const hoy0 = new Date(); hoy0.setHours(0, 0, 0, 0);
   const llegados = todos.filter(e => e.estado === 'recibido');
@@ -1607,7 +1777,9 @@ function pintaPendientes(todos){
   const hechosHoy = todos.filter(e => e.estado === 'entregado' && (ultimo(e, 'entregado').ts || 0) >= hoy0.getTime());
   const porGestionar = todos.filter(e => e.estado === 'asignado' && conTrans(e) && puedePaso(e, 'transito') && (!centralizado(e) || esRec(e) || e.preparado || esOrden(e)));
   const porPreparar = todos.filter(puedePreparar);
-  const paraRepartidor = todos.filter(e => e.estado === 'transito' && conTrans(e) && !esRec(e) && !e.recogidoTrans && esDeOrigen(e));
+  const docsImp = todos.filter(e => meTocaDocs(e) && docsPend(e).length);
+  const faltaNum = todos.filter(e => faltaSeg(e) && (esLogistica() || esDeOrigen(e) || gestionaTrans(e)));
+  const paraRepartidor = todos.filter(e => e.estado === 'transito' && conTrans(e) && !esRec(e) && !e.recogidoTrans && esDeOrigen(e) && !faltaSeg(e));
   const faltaOrden = todos.filter(e => e.estado === 'transito' && esOrden(e) && !e.ordenEnviada && gestionaTrans(e));
   const faltaEtq = todos.filter(e => e.estado === 'transito' && sinEtq(e) && !e.recogidoTrans && gestionaTrans(e) && !(esDeOrigen(e) && !esLogistica() && rol() !== 'admin'));
   const porAsignar = esLogistica() ? todos.filter(e => e.estado === 'solicitado') : [];
@@ -1640,6 +1812,18 @@ function pintaPendientes(todos){
   if(faltaOrden.length) html += `<div class="card"><div class="card-t">${icon('mail')} Mandar la orden de transporte <span class="badge" style="--c:var(--urg)">${faltaOrden.length}</span></div>
     <p class="muted" style="margin:-6px 0 6px">Transportistas sin web: saca la orden en PDF y mándasela por email con el nº de expedición.</p>
     ${faltaOrden.map(e => fila(e, esc(trE(e)) + (e.expedicion ? ' · ' + esc(e.expedicion) : ''), btnAbrir(e, 'Orden de transporte'))).join('')}</div>`;
+  if(docsImp.length) html += `<div class="card"><div class="card-t">${icon('printer')} Documentos por imprimir <span class="badge" style="--c:var(--urg)">${docsImp.length}</span></div>
+    <p class="muted" style="margin:-6px 0 6px">Van con el paquete: nota de entrega, albarán… Imprímelos antes de que salga.</p>
+    ${docsImp.map(e => fila(e, docsPend(e).map(d => '<b>' + esc(d.titulo || 'Documento') + '</b> (' + esc(d.nombre) + ') · subido por ' + esc(d.por || '—')).join('<br>'),
+      docsPend(e).map(d => `<button class="btn" data-dimp="${esc(e.id)}|${esc(d.k)}" style="padding:8px 12px;font-size:14px">${icon('printer')} Imprimir ${esc(d.titulo || 'documento')}</button>`).join(''))).join('')}</div>`;
+  if(faltaNum.length) html += `<div class="card"><div class="card-t">${icon('tag')} Falta apuntar el nº del transportista <span class="badge" style="--c:var(--urg)">${faltaNum.length}</span></div>
+    <p class="muted" style="margin:-6px 0 6px">Es el nº de envío que da MRW, DHL… al crearlo en su web. El repartidor solo trae ese número en su PDA: si no está apuntado, cuando venga a otro almacén nadie podrá encontrar el envío al buscarlo, y tampoco se puede dar al repartidor. Escríbelo aquí o dispara la pistola a su etiqueta.</p>
+    ${faltaNum.map(e => fila(e, esc(trE(e)) + (e.expedicion ? ' · ' + esc(e.expedicion) : '') + ' · expedido ' + haceTxt((ultimo(e, 'transito') || {}).ts || e.actualizado)
+        + '<br><b style="color:var(--urg)">Falta el nº de envío de ' + esc(trE(e)) + '</b>'
+        + (e.etiqueta ? (e.etqImpresa ? ' · <b style="color:var(--c-entregado)">✓ etiqueta impresa</b>' : ' · <b style="color:var(--c-transito)">etiqueta sin imprimir</b>') : e.etqPropia ? ' · trae su etiqueta' : ' · <span style="color:var(--urg)">falta subir la etiqueta</span>'),
+      `<input class="seg-in" data-segin="${esc(e.id)}" autocomplete="off" placeholder="Nº de ${esc(trE(e))}" style="flex:1;min-width:150px;padding:8px 10px;font-size:14px">`
+      + `<button class="btn sec" data-segok="${esc(e.id)}" style="padding:8px 12px;font-size:14px">${icon('check')} Guardar nº</button>`
+      + (e.etiqueta ? `<button class="btn ${e.etqImpresa ? 'ghost' : ''}" data-etq="${esc(e.id)}" style="padding:8px 12px;font-size:14px">${icon('printer')} ${e.etqImpresa ? 'Reimprimir' : 'Imprimir etiqueta'}</button>` : ''))).join('')}</div>`;
   if(faltaEtq.length) html += `<div class="card"><div class="card-t">${icon('printer')} Subir la etiqueta del transportista <span class="badge" style="--c:var(--urg)">${faltaEtq.length}</span></div>
     <p class="muted" style="margin:-6px 0 6px">Ya están creados en la web del transportista: sube su etiqueta para que el almacén la imprima.</p>
     ${faltaEtq.map(e => fila(e, esc(trE(e)) + ' · creado ' + haceTxt((ultimo(e, 'transito') || {}).ts || e.actualizado) + ' a las ' + hora((ultimo(e, 'transito') || {}).ts || e.actualizado) + (esDeOrigen(e) ? '' : ' · <b style="color:var(--urg)">' + esc(donde(e.origen)) + ' la está esperando</b>'), btnAbrir(e, 'Subir etiqueta'))).join('')}</div>`;
@@ -1666,17 +1850,26 @@ function pintaPendientes(todos){
       const nx = sigDe(e);
       return fila(e, `${esc(trE(e))}${t.seguimiento ? ' ' + esc(t.seguimiento) : ' <b style="color:var(--urg)">sin nº</b>'} · <span style="${d >= DIAS_AVISO ? 'color:var(--urg);font-weight:700' : ''}">salió ${haceTxt(t.ts)}</span>`,
         (u ? `<a class="btn ghost" href="${esc(u)}" target="_blank" rel="noopener" style="padding:8px 12px;font-size:14px">${icon('link')} Seguimiento</a>` : '') + (puedePaso(e, nx) ? `<button class="btn ghost marca-ok" data-rap="${esc(e.id)}" data-nx="${nx}" data-conf="1" style="padding:8px 12px;font-size:14px">${icon('check')} ${nx === 'recibido' ? 'Marcar como llegado' : 'Marcar como entregado'}</button>` : '')); }).join('')}</div>`;
-  const tareas = [porAsignar, porPreparar, porGestionar, faltaOrden, faltaEtq, cargarVal, paraRepartidor, recibirVal, llegados, enCamino];
+  const tareas = [porAsignar, porPreparar, porGestionar, faltaOrden, docsImp, faltaNum, faltaEtq, cargarVal, paraRepartidor, recibirVal, llegados, enCamino];
   const nT = new Set(tareas.flat().map(e => e.id));
   box.innerHTML = `<div class="card-t sec-t" style="margin:6px 0 10px">${icon('check')} Tienes que hacer ${nT.size ? `<span class="badge" style="--c:var(--urg)">${nT.size}</span>` : ''}</div>`
     + (html || `<div class="card nada"><b>${icon('check')} Nada pendiente</b><span>Estás al día. Cuando haya algo que hacer, saldrá aquí.</span></div>`);
   if($('#hechos')) $('#hechos').innerHTML = hechosHoy.length ? `<div class="card"><details class="box"><summary>${icon('check')} Completados hoy (${hechosHoy.length})</summary>
     ${hechosHoy.map(e => fila(e, `${esc(labelDe(e))} a las ${hora(ultimo(e, 'entregado').ts)}`, '')).join('')}</details></div>` : '';
   box.querySelectorAll('[data-etq]').forEach(b => b.onclick = async () => { await imprimirEtqTrans(b.dataset.etq); vInicio(); });
+  box.querySelectorAll('[data-dimp]').forEach(b => b.onclick = async () => { const [id, k] = b.dataset.dimp.split('|'), e = todos.find(x => x.id === id); if(!e) return; await abrirDoc(e, k); vInicio(); });
+  // nº del transportista desde Inicio: escrito o con la pistola (que termina con Enter)
+  const guardaSegIni = async id => { const inp = box.querySelector(`[data-segin="${CSS.escape(id)}"]`), v = inp ? inp.value.trim() : '';
+    if(!v){ if(inp) inp.focus(); toast('Escribe el nº o dispara la pistola a la etiqueta'); return; }
+    try{ await guardarSeguimiento(id, v); toast('✓ ' + id + ': nº guardado (' + v + ')'); }catch(err){ alert(err.message); return; }
+    vInicio(); };
+  box.querySelectorAll('[data-segok]').forEach(b => b.onclick = () => guardaSegIni(b.dataset.segok));
+  box.querySelectorAll('[data-segin]').forEach(i => i.onkeydown = ev => { if(ev.key === 'Enter'){ ev.preventDefault(); guardaSegIni(i.dataset.segin); } });
   box.querySelectorAll('[data-iraviso]').forEach(b => b.onclick = () => { irAviso = true; });
   box.querySelectorAll('[data-rt]').forEach(b => b.onclick = async () => {
     const e = todos.find(x => x.id === b.dataset.rt);
     if(sinEtq(e)){ toast('Falta la etiqueta'); return; }
+    if(faltaSeg(e)){ toast('Falta apuntar el nº de envío de ' + trE(e)); return; }
     const ts = Date.now();
     try{ await Store.update(e.id, cur => { cur.recogidoTrans = { ts, por:porQuien() }; cur.actualizado = ts; return cur; }); toast('✓ ' + e.id + ': entregado al repartidor'); }catch(err){ alert(err.message); }
     vInicio();
@@ -1855,6 +2048,10 @@ function vNuevo(ed = null){
       <div style="margin-bottom:16px"><label class="l">Medidas de cada bulto <i id="med-oblig">(opcional; el peso de cada bulto también)</i></label>
         <div id="med-n-bul" class="med" style="margin-bottom:6px"></div><p class="muted" style="margin:0;font-size:13px" id="med-n-n-bul"></p>
         <p class="muted" style="margin:4px 0 0;font-size:13px" id="med-palet"></p></div>
+      ${ed ? '' : `<div style="margin-bottom:16px"><label class="l">Documentos <i>(opcional: nota de entrega, albarán… para que el almacén los imprima)</i></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="n-doc-t" style="flex:0 1 220px">${TIPOS_DOC.map(t => `<option>${t}</option>`).join('')}</select>
+        <label class="btn sec" style="padding:9px 14px;cursor:pointer;margin:0">${icon('upload')} Adjuntar<input type="file" id="n-docs" accept="application/pdf,image/*" multiple hidden onchange="document.getElementById('n-docs-l').textContent = [...this.files].map(f => f.name).join(', ')"></label>
+        <span id="n-docs-l" class="muted" style="font-size:13.5px"></span></div></div>`}
       <label class="l">Prioridad</label>
       <div class="prio" style="margin-bottom:14px">
         <label><input type="radio" name="prio" value="normal" ${ed && ed.prioridad === 'urgente' ? '' : 'checked'}><span>${icon('clock')} Normal</span></label>
@@ -2012,11 +2209,15 @@ function vNuevo(ed = null){
       }catch(err){ alert('No se pudo guardar: ' + err.message); b.disabled = false; b.innerHTML = icon('check') + ' Guardar cambios'; }
       return;
     }
+    let preDocs = [];   // se leen antes de crear el envío, por si alguno no vale (demasiado grande)
+    try{ preDocs = await Promise.all([...((($('#n-docs') || {}).files) || [])].map(leeDoc)); }
+    catch(err){ alert(err.message); b.disabled = false; b.innerHTML = icon('printer') + ' Solicitar envío'; return; }
     try{
       const id = await Store.nextId(); const ts = Date.now();
       const e = Object.assign({ id, estado:'solicitado', creado:ts, actualizado:ts, fecha: f.fecha ? new Date(f.fecha).getTime() : ts, asig:null, motivo:'' }, d);
       e.historial = [{ estado:'solicitado', ts, por: d.origen.externo ? (cfg.usuario || d.destino.persona) : d.origen.persona, lugar: d.origen.externo ? 'Recogida en ' + donde(d.origen) : [d.origen.sede, d.origen.edificio, d.origen.punto].filter(Boolean).join(' · ') }];
       autoAsignar(e, ts);
+      if(preDocs.length) e.docs = await subirDocs(e, preDocs, ($('#n-doc-t') || {}).value);
       await Store.save(e);
       guardarEnAgenda(e.origen); guardarEnAgenda(e.destino);
       seguir(id); LS.set('log_creados', [id, ...creados()].slice(0, 300));
@@ -2142,7 +2343,7 @@ const MAX_ETQ = 850 * 1024;   // Firebase admite ~1 MB por documento
 const gestionaTrans = e => rol() === 'admin' || esLogistica() || (!centralizado(e) && rol() === 'almacen' && enPuesto(esRec(e) ? e.destino : e.origen, miPuesto()));
 // Quién tiene que subir la etiqueta: la persona que lo creó en la web del transportista y su puesto
 function quienSube(e){
-  const ev = ultimo(e, 'transito') || {}, lu = (cfg.logUnidades || []).find(x => encajaLog(x, e.unidad || ''));
+  const ev = ultimo(e, 'transito') || {}, lu = e.logDe || (cfg.logUnidades || []).find(x => encajaLog(x, e.unidad || ''));
   const pu = centralizado(e) ? (lu ? puestoLogU(lu) : LOGI) : 'el almacén de ' + donde(esRec(e) ? e.destino : e.origen);
   return ev.por && ev.por !== pu ? ev.por + ', de ' + pu : pu;
 }
@@ -2408,6 +2609,7 @@ function bloqueEtiqueta(e){
   if(et && e.etqImpresa) h += `<div style="font-size:14px;margin-top:6px;color:var(--c-entregado);font-weight:600">✓ Impresa por ${esc(e.etqImpresa.por)} ${haceTxt(e.etqImpresa.ts)} a las ${hora(e.etqImpresa.ts)}${e.etqImpresa.veces > 1 ? ' (' + e.etqImpresa.veces + ' veces)' : ''}</div>`;
   if(rt) h += `<div style="font-size:14px;margin-top:8px">${icon('check')} Entregado al repartidor de ${T} por <b>${esc(rt.por)}</b> ${haceTxt(rt.ts)} a las ${hora(rt.ts)}</div>`;
   else if(e.estado === 'transito' && esDeOrigen(e)) h += !et && !e.etqPropia ? `<div class="etq-bloq">${icon('lock')} <span>«Entregado al repartidor» se activa cuando esté subida la etiqueta.</span></div><button type="button" class="btn ghost" id="rt-propia" style="margin-top:8px;width:100%">${icon('truck')} El transportista trae su propia etiqueta</button>`
+    : faltaSeg(e) ? `<div class="etq-bloq">${icon('lock')} <span>«Entregado al repartidor» se activa cuando esté apuntado el nº de envío de ${T} (más arriba).</span></div>`
     : `<button class="btn" id="rt-go" style="margin-top:8px;width:100%;background:${col('transito')}">${icon('truck')} Entregado al repartidor de ${T}</button>`;
   return h + '</div>';
 }
@@ -2463,6 +2665,7 @@ function bindEtiqueta(e){
     vFicha(e.id);
   };
   if($('#rt-go')) $('#rt-go').onclick = async () => {
+    if(faltaSeg(e)){ toast('Falta apuntar el nº de envío de ' + trE(e)); return; }
     const ts = Date.now(), por = porQuien();
     try{ await Store.update(e.id, cur => { cur.recogidoTrans = { ts, por }; cur.actualizado = ts; return cur; }); toast('✓ Entregado al repartidor de ' + trE(e)); }
     catch(err){ alert(err.message); }
@@ -2768,6 +2971,7 @@ function bloqueAsig(e){
       ${bloqueNoPuede(e)}
       ${bloqueDirs(e)}
       ${e.expedicion ? `<div class="modo" style="background:#fff7ed"><span class="ic" style="background:var(--c-transito)">${icon('tag')}</span><div style="flex:1;min-width:0"><b style="font-family:ui-monospace,Menlo,monospace">${esc(e.expedicion)}</b><span>Nº de expedición: ponlo como referencia en ${esc(a.trans)}</span></div><button class="btn ghost" id="b-exp" style="padding:10px 12px">${icon('link')} Copiar</button></div>` : ''}
+      ${puedeSeg && pideSeg(e) ? `<div class="warn" style="margin-top:10px">${icon('alert')}<div><b>Apunta aquí el nº de envío que te da ${esc(a.trans)}</b>: pégalo o dispara la pistola a su etiqueta, y se guarda solo. Es lo que trae el repartidor en su PDA; así cualquier almacén encuentra este envío. Hasta que esté apuntado, no se puede dar al repartidor.</div></div>` : ''}
       ${puedeSeg ? `<div class="grid2" style="margin-top:10px;align-items:end"><div><label class="l">Nº de envío que da ${esc(a.trans)}</label><input id="seg-add" autocomplete="off" placeholder="Cuando lo tengas"></div><button class="btn sec" id="seg-save">${icon('check')} Guardar nº</button></div>` : ''}
       ${bloqueOrden(e)}
       ${bloqueEtiqueta(e)}${bloqueEtqRec(e)}`;
@@ -2825,7 +3029,7 @@ async function vFicha(id, nuevo){
   $('#app').innerHTML = '<div class="empty">Cargando…</div>';
   let e; try{ e = await Store.get(id); }catch(err){ $('#app').innerHTML = `<div class="card">Error: ${esc(err.message)}</div>`; return; }
   if(!e){ $('#app').innerHTML = `<div class="empty"><div class="ic">${icon('alert')}</div><b style="color:var(--ink);font-size:18px">No encontrado</b><p>No existe el envío <b>${esc(id)}</b>${Store === Local ? ' en este dispositivo.<br>Estás en modo «Solo este equipo».' : '.'}</p><a class="btn sec" href="#/escanear">Probar otro código</a></div>`; return; }
-  if(esLogU() && !encajaLog(miUnidad(), e.unidad || '')){ $('#app').innerHTML = `<div class="empty"><div class="ic">${icon('lock')}</div><b style="color:var(--ink);font-size:18px">No es de tu unidad</b><p>El envío <b>${esc(id)}</b> es de ${esc(e.unidad || 'otra unidad')}. Desde ${esc(miPuesto())} solo ves los de ${esc(miUnidad())}.</p></div>`; return; }
+  if(esLogU() && !esDeMiLog(e)){ $('#app').innerHTML = `<div class="empty"><div class="ic">${icon('lock')}</div><b style="color:var(--ink);font-size:18px">No es de tu unidad</b><p>El envío <b>${esc(id)}</b> es de ${esc(e.unidad || 'otra unidad')}. Desde ${esc(miPuesto())} solo ves los de ${esc(miUnidad())}.</p></div>`; return; }
   const nx = sigDe(e), dest = e.destino, O = ordenDe(e), idx = O.indexOf(e.estado), ext = esExt(e);
   const alm = esAlmacen(), logi = esLogistica();
   let accion = '', puede = false;
@@ -2874,7 +3078,11 @@ async function vFicha(id, nuevo){
     const u = ultimo(e, 'entregado');
     accion = `<div class="card done-card"><div class="ic">${icon('check')}</div><b style="font-size:20px">${esStock(e) ? 'Almacenado' : 'Envío completado'}</b><p style="margin:4px 0 0;opacity:.9">${esStock(e) ? 'Entrada en ' + esc(donde(dest)) + (u.ubicacion ? ' · ubicación ' + esc(u.ubicacion) : '') : 'Entregado a ' + esc(u.receptor || dest.persona || dest.empresa)} · ${fmt(u.ts)}</p></div>`;
   }
-  const aviso = alm && e.estado === 'recibido' && dest.email
+  // Lo han abierto en otro almacén (p. ej. buscando el nº que trae el repartidor): decir claro dónde está y quién lo pidió
+  const noMio = rol() === 'almacen' && !esLogistica() && !e.anulado && !esRec(e) && ['asignado','transito'].includes(e.estado) && !e.recogidoTrans && !enPuesto(e.origen, miPuesto())
+    ? `<div class="warn" style="margin-bottom:14px;font-size:15px">${icon('alert')}<div><b>Este envío no es de tu almacén (${esc(miPuesto())}).</b> Está en <b>${esc(donde(e.origen))}</b> y lo pidió <b>${esc(e.origen.persona || '—')}</b>${e.origen.telefono ? ' (' + esc(e.origen.telefono) + ')' : ''}. Si viene el repartidor a por él, mándalo allí.</div></div>` : '';
+  if(e.anulado){ accion = bloqueAnulado(e); puede = false; } else if(puedeAnular(e)) accion += cardAnular(e);
+  const aviso = !e.anulado && alm && e.estado === 'recibido' && dest.email
     ? `<div class="card"><div class="card-t">${icon('mail')} Avisar a ${esc(dest.persona)}</div><p class="muted" style="margin:-6px 0 12px">Se abrirá tu correo con el aviso ya escrito.</p><a class="btn sec" href="${mailAviso(e)}">${icon('mail')} Enviar aviso</a></div>` : '';
   const verbo = h => h.preparado ? 'Preparado por' : ({ solicitado:'Pedido por', asignado:'Asignado por', transito: esRec(e) ? 'Recogida pedida por' : ext ? 'Preparado por' : 'Se lo llevó', recibido:'Recibido por', entregado: esStock(e) ? 'Entrada por' : ext ? 'Confirmado por' : 'Entregado por' }[h.estado] || '');
   const hist = e.historial.slice().reverse().map(h => `<li style="--c:${col(h.estado)}"><span class="d">${icon(ESTADOS[h.estado].icon)}</span><div>
@@ -2900,7 +3108,7 @@ async function vFicha(id, nuevo){
           <p style="margin:0 0 10px;font-size:14px">${e.asig ? 'Irá por ' + esc(textoAsig(e)) + '. ' : 'Logística decidirá cómo se envía. '}${esRec(e) && esExt(e) ? 'Logística pedirá la recogida. Aquí verás cuándo se entrega.' : esRec(e) ? 'Logística pedirá la recogida. Aquí verás cuándo llega al almacén.' : esExt(e) ? 'Apunta el código en el paquete y bájalo al almacén de ' + esc(donde(e.origen)) + ': allí le pondrán la etiqueta de ' + esc(e.asig && trE(e) ? trE(e) : 'el transportista') + '.' : 'Apunta el código en el paquete (o imprime la etiqueta) y bájalo al almacén.'}</p>
           <div style="display:flex;gap:10px;align-items:center;background:#fff;border-radius:12px;padding:10px 12px;font-size:14px;color:var(--ink)"><span style="color:#ca8a04">${icon('star')}</span><div><b>Ya está en «Mis envíos».</b> Ahí verás cuándo sale, cuándo llega y cuándo se entrega.</div></div>
           <a class="btn" href="#/mis" style="margin-top:10px;width:100%;background:#16a34a">${icon('star')} Ver Mis envíos</a></div>`) : ''}
-    <div class="card hero" style="--c:${col(e.estado)}">
+    ${noMio}<div class="card hero" style="--c:${e.anulado ? '#dc2626' : col(e.estado)}">
       <div class="hero-top"><span class="idm">${esc(e.id)}</span><span style="display:flex;gap:6px">${urgB(e)}${badge(e)}</span></div>
       <div class="frase">${esc(frase(e))}</div>
       ${stepper(e)}
@@ -2926,6 +3134,7 @@ async function vFicha(id, nuevo){
     </details></div>
     ${nuevo ? accion : ''}
     ${aviso}
+    ${cardDocs(e)}
     <div class="card"><div class="card-t">Historial</div><ul class="tl">${hist}</ul></div>
     <div class="card"><details class="box"><summary>Detalles</summary><dl class="kv">
       <dt>Origen</dt><dd>${esc(lugar(e.origen))}<br><span class="muted">${esc(e.origen.persona)}${e.origen.telefono ? ' · ' + esc(e.origen.telefono) : ''}${e.origen.horario ? ' · ' + esc(e.origen.horario) : ''}</span>${e.origen.referencia ? `<br><span class="muted">Ref. ${esc(e.origen.referencia)}</span>` : ''}</dd>
@@ -2947,6 +3156,8 @@ async function vFicha(id, nuevo){
   if($('#b-follow')) $('#b-follow').onclick = () => { if(sigo(e.id)){ dejar(e.id); toast('Ya no lo sigues'); } else { seguir(e.id); toast('Lo verás en Mis envíos'); } pintaFollow(); };
   if($('#as-go')) bindAsig(e);
   if(!puede && !$('#as-go')) unsubs.push(Store.watch([e.id], l => { if(l[0] && l[0].actualizado !== e.actualizado){ toast('Estado actualizado: ' + labelDe(l[0])); vFicha(e.id); } }));
+  else unsubs.push(Store.watch([e.id], l => { if(l[0] && l[0].anulado && !e.anulado){ toast('Este envío se acaba de anular'); vFicha(e.id); } }));   // si alguien lo anula mientras lo estás preparando
+  bindAnular(e); bindDocs(e);
   document.querySelectorAll('[data-cpv]').forEach(b => b.onclick = async () => { const v = b.dataset.cpv;
     try{ await navigator.clipboard.writeText(v); document.querySelectorAll('.cpf button.ok').forEach(x => x.classList.remove('ok')); b.classList.add('ok'); toast('Copiado: ' + v); }catch(_){ prompt('Copia:', v); } });
   document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { const t = $('#' + b.dataset.copy).textContent; try{ await navigator.clipboard.writeText(t); toast('Dirección copiada'); }catch(_){ prompt('Copia la dirección:', t.replace(/\n/g, ', ')); } });
@@ -3052,9 +3263,9 @@ async function vLista(){
   if(!filtroPend) filtro = { estado:'activos', q:'', desde:'', hasta:'' };   // al volver a Envíos, búsqueda en blanco
   filtroPend = false;
   $('#app').innerHTML = '<div class="empty">Cargando envíos…</div>';
-  let todos; try{ todos = visibles(await (verAntiguos ? Store.listDesde(0) : Store.list())); }catch(err){ $('#app').innerHTML = `<div class="card">Error al cargar: ${esc(err.message)}</div>`; return; }
-  const cnt = k => k === 'valija' ? todos.filter(e => e.asig && e.asig.modo === 'valija' && e.estado !== 'entregado').length : k === 'fuera' ? todos.filter(e => porTrans(e) && e.estado !== 'entregado').length : k === 'todos' ? todos.length : k === 'activos' ? todos.filter(e => e.estado !== 'entregado').length : k === 'urgentes' ? todos.filter(e => e.prioridad === 'urgente' && e.estado !== 'entregado').length : todos.filter(e => e.estado === k).length;
-  const chips = [['activos','En curso'],['urgentes','Urgentes'],['solicitado','Por asignar'],['asignado','Por preparar'],['transito','En tránsito'],['recibido','En destino'],['entregado','Entregados'],['valija','Valija'],['fuera','Fuera / recogidas'],['todos','Todos']];
+  let todos, anuladosL; try{ const base = visiblesTodo(await (verAntiguos ? Store.listDesde(0) : Store.list())); todos = base.filter(vivo); anuladosL = base.filter(e => e.anulado && !e.borrado); }catch(err){ $('#app').innerHTML = `<div class="card">Error al cargar: ${esc(err.message)}</div>`; return; }
+  const cnt = k => k === 'anulados' ? anuladosL.length : k === 'valija' ? todos.filter(e => e.asig && e.asig.modo === 'valija' && e.estado !== 'entregado').length : k === 'fuera' ? todos.filter(e => porTrans(e) && e.estado !== 'entregado').length : k === 'todos' ? todos.length : k === 'activos' ? todos.filter(e => e.estado !== 'entregado').length : k === 'urgentes' ? todos.filter(e => e.prioridad === 'urgente' && e.estado !== 'entregado').length : todos.filter(e => e.estado === k).length;
+  const chips = [['activos','En curso'],['urgentes','Urgentes'],['solicitado','Por asignar'],['asignado','Por preparar'],['transito','En tránsito'],['recibido','En destino'],['entregado','Entregados'],['valija','Valija'],['fuera','Fuera / recogidas'],['todos','Todos'], ...(anuladosL.length ? [['anulados','Anulados']] : [])];
   $('#app').innerHTML = `
     <div style="display:flex;align-items:center;gap:10px"><div class="h1" style="flex:1">Envíos</div><button class="btn ghost" id="rf" title="Actualizar" style="padding:10px">${icon('refresh')}</button></div>
     <p class="sub">${esLogistica() ? 'Todos los envíos.' : 'Los que salen de ' + esc(miPuesto()) + ' o tienen que llegar aquí.'} Busca o filtra por estado.</p>
@@ -3071,7 +3282,7 @@ async function vLista(){
     const d1 = filtro.desde ? new Date(filtro.desde + 'T00:00').getTime() : 0;
     const d2 = filtro.hasta ? new Date(filtro.hasta + 'T23:59:59').getTime() : Infinity;
     const num = /^\d{1,6}$/.test(q) ? Number(q) : null;
-    const l = todos.filter(e => {
+    const l = (filtro.estado === 'anulados' ? anuladosL : q ? todos.concat(anuladosL) : todos).filter(e => {
       if(num !== null) return Number(e.id.slice(-6)) === num;   // número de envío: busca ese envío exacto, en cualquier estado
       if(q){ const t = [e.id, e.origen.persona, e.origen.sede, e.origen.edificio, e.destino.persona, e.destino.sede, e.destino.edificio, e.destino.empresa, e.destino.poblacion, e.origen.empresa, e.origen.poblacion, e.origen.referencia, e.unidad, e.pedido, e.expedicion, ...(e.expAnuladas || []).map(x => x.exp), textoAsig(e), (ultimo(e, 'transito').seguimiento || ''), e.tipo, e.descripcion, ...e.historial.map(h => h.por + ' ' + (h.receptor || ''))].join(' ').toLowerCase(); return t.includes(q); }  // texto: en todos los estados
       if(filtro.estado === 'activos' && e.estado === 'entregado') return false;
@@ -3388,6 +3599,18 @@ function idDesde(txt){
 }
 /* Etiquetas de MRW, DHL…: busca el envío por el nº del transportista (guardado en la ficha) o por el nº de expedición */
 const soloAZ = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+// El código de barras de algunas etiquetas (p. ej. MRW) lleva más cifras que el nº que usa el transportista, y a veces alguna
+// que no sale impresa debajo. Vale si lo escrito aparece en el mismo orden dentro del otro, con como mucho 2 caracteres de más en medio.
+function casiDentro(c, s){
+  if(c.length < 8 || s.length < c.length) return false;
+  for(let st = 0; st <= s.length - c.length; st++){
+    if(s[st] !== c[0]) continue;
+    let i = 0, j = st, extra = 0;
+    while(i < c.length && j < s.length && extra <= 2){ if(s[j] === c[i]){ i++; j++; } else { extra++; j++; } }
+    if(i === c.length && extra <= 2) return true;
+  }
+  return false;
+}
 async function buscarPorTransportista(txt){
   const c = soloAZ(txt); if(c.length < 6) return null;
   let l; try{ l = await Store.list(); }catch(_){ return null; }
@@ -3395,7 +3618,8 @@ async function buscarPorTransportista(txt){
     if(e.expedicion && c.includes(soloAZ(e.expedicion))) return true;
     return e.historial.some(h => { const s = soloAZ(h.seguimiento); return s.length >= 6 && (c === s || c.includes(s) || s.includes(c)); });
   };
-  const m = l.filter(casa);
+  const casi = e => e.historial.some(h => { const s = soloAZ(h.seguimiento); return s.length >= 8 && (casiDentro(c, s) || casiDentro(s, c)); });
+  let m = l.filter(casa); if(!m.length) m = l.filter(casi);   // primero lo exacto; si no, lo parecido
   return (m.find(e => e.estado !== 'entregado') || m[0] || {}).id || null;
 }
 async function abrirCodigo(txt){
@@ -3531,7 +3755,6 @@ function vAjustes(){
     </div>
   </div>
   ${r === 'admin' ? '' : acceso}
-  ${esAlmacen() ? cardNotif() : ''}
   ${adm || esLogGlobal() ? (C_ => cardAlmacenes(adm, adm && nube, personas) + C_.empresas + C_.transportistas + C_.reglas + C_.valija + C_.agenda)(cardReglas()) : ''}
   ${r === 'admin' ? acceso : ''}
   ${adm ? `
@@ -3704,9 +3927,6 @@ function vAjustes(){
     };
   }
   bindCopia();
-  if($('#notif-act')) $('#notif-act').onclick = async () => { await pideNotif(); vAjustes(); };
-  if($('#notif-prueba')) $('#notif-prueba').onclick = () => { toast('Cambia a otro programa: en 3 segundos te llega el aviso de prueba');
-    setTimeout(() => { try{ const n = new Notification('Aviso de prueba de Logística', { body:'Así te llegarán los avisos. Pulsa aquí para volver al programa.', icon:'icono.png', tag:'prueba' }); n.onclick = () => { try{ window.focus(); }catch(_){} n.close(); }; }catch(_){} }, 3000); };
   if($('#seg-adm')) $('#seg-adm').onclick = async () => {
     const p1 = prompt('Nuevo PIN de administrador (de 6 a 8 cifras):'); if(p1 === null) return;
     const pin = p1.replace(/\D/g, '');
@@ -3900,6 +4120,10 @@ function logCandidata(so){
   return lu.find(x => !emps.includes(x) && norm(nom).endsWith(' ' + norm(x))) || lu.find(x => !emps.includes(x) && (so.unidades || []).includes(x) && norm(nom).includes(norm(x))) || '';
 }
 const ALM_REGLA = () => [...new Set((cfg.puestos || []).map(p => { const P = parsePuesto(p); return P.se ? textoPuesto(P.se, P.ed) : ''; }).filter(Boolean))];
+const opcGestiona = actual => { const lu = (cfg.logUnidades || []).map(u => ['log:' + u, puestoLogU(u)]);
+  if(actual && actual.startsWith('log:') && !lu.some(x => x[0] === actual)) lu.push([actual, puestoLogU(actual.slice(4)) + ' (ya no existe)']);
+  return [['', 'Según el transportista'], ['almacen', 'El almacén o recepción de donde sale'], ['logistica', lu.length ? 'Logística (la de su empresa o la general)' : 'Logística'], ...lu]; };
+const quienGestiona = g => !g ? '' : g.startsWith('log:') ? puestoLogU(g.slice(4)) : g === 'logistica' ? 'Logística' : 'el almacén o recepción de donde sale';
 const filaRegla = (r = {}) => { const am = r.ambito || 'nacional', alms = ALM_REGLA();
   const tr = r.trans || ((cfg.transportistas || [])[0] || {}).nombre;
   return `<div class="rule-row">
@@ -3924,7 +4148,7 @@ const filaRegla = (r = {}) => { const am = r.ambito || 'nacional', alms = ALM_RE
   <div class="rg-sec">Entonces…</div>
   <div class="car-g rg-g2">
     <div><label class="cl">Transportista</label><select class="rg-tr">${opts([...(cfg.transportistas || []).map(t => [t.nombre, t.nombre]), ['Manual','Lo decide Logística']], tr)}</select></div>
-    <div><label class="cl">Lo gestiona</label><select class="rg-ge">${opts([['', 'Según el transportista'], ['almacen', 'El almacén'], ['logistica', 'Logística']], r.gestiona || '')}</select></div>
+    <div><label class="cl">Lo gestiona</label><select class="rg-ge">${opts(opcGestiona(r.gestiona), r.gestiona || '')}</select></div>
   </div>
   <div class="car-g rg-g2 rg-alts">${[0, 1, 2].map(i => `<div><label class="cl">Si no puede, ${['2º', '3º', '4º'][i]}</label><select class="rg-alt">${opts([['', '—'], ...(cfg.transportistas || []).map(t => [t.nombre, t.nombre])], (r.alt || [])[i] || '')}</select></div>`).join('')}</div>
   <p class="rg-txt"></p>
@@ -3950,7 +4174,7 @@ function fraseRegla(x){
   const kmin = Number(x.pesoMin), kmax = Number(x.pesoMax), cada = x.porBulto ? ' por bulto' : '';
   if(kmin && kmax) cond.push(`de más de ${kmin} hasta ${kmax} kg${cada}`); else if(kmax) cond.push(`hasta ${kmax} kg${cada}`); else if(kmin) cond.push(`de más de ${kmin} kg${cada}`);
   if(x.prio && x.prio !== 'cualquiera') cond.push(x.prio === 'urgente' ? 'urgentes' : 'normales');
-  const quien = norm(x.trans) === 'manual' ? 'lo decide Logística' : x.trans + (x.gestiona === 'almacen' ? ', lo hace el almacén' : x.gestiona === 'logistica' ? ', lo hace Logística' : '');
+  const quien = norm(x.trans) === 'manual' ? 'lo decide Logística' : x.trans + (x.gestiona ? ', lo hace ' + quienGestiona(x.gestiona) : '');
   return cond.filter(Boolean).join(', ') + ' → ' + quien + (norm(x.trans) !== 'manual' && (x.alt || []).length ? ' (si no puede: ' + x.alt.join(', luego ') + ')' : '');
 }
 const resTrans = t => [t.orden ? 'Orden PDF' : t.web ? 'Con web' : 'Sin web', t.gestiona === 'almacen' ? 'cada almacén' : t.gestiona === 'logistica' ? 'Logística' : 'ajuste general'].join(' · ');
@@ -4071,7 +4295,7 @@ function cardReglas(){
     <button type="button" id="rg-add" hidden></button>
     <details class="more rg-prueba" style="margin-top:14px"><summary>${icon('search')} Probar las reglas con un envío de ejemplo</summary>
       <div class="car-g rg-g" style="margin-top:10px">
-        <div><label class="cl">Sale del almacén</label><select id="pr-de">${ALM_REGLA().map(a => `<option>${esc(a)}</option>`).join('')}</select></div>
+        <div><label class="cl">Sale de</label><select id="pr-de">${ALM_REGLA().map(a => `<option>${esc(a)}</option>`).join('')}</select></div>
         <div><label class="cl">Unidad</label><select id="pr-un">${optsUnidad('')}</select></div>
         <div><label class="cl">País de destino</label><input id="pr-pais" list="paises" value="España"></div>
         <div><label class="cl">Prioridad</label><select id="pr-pr"><option value="normal">Normal</option><option value="urgente">Urgente</option></select></div>
@@ -4133,7 +4357,7 @@ function bindReglas(){
     const x = buscaRegla(e, null, false, lista), k = x ? lista.indexOf(x) : -1, row = rows[k], z = ZONAS[zonaEnvio(e)];
     const n = row ? [...row.parentNode.children].indexOf(row) + 1 : 0, gn = row ? (row.closest('.rg-grupo').dataset.desde || 'Generales') : '';
     const tg = x && norm(x.trans) !== 'manual' ? (transDe(x.trans) || {}).gestiona : '';
-    const quien = !x || norm(x.trans) === 'manual' ? 'Logística (asigna a mano)' : (x.gestiona || tg || cfg.gestionTrans) === 'logistica' ? 'Logística' : 'el almacén';
+    const quien = !x || norm(x.trans) === 'manual' ? 'Logística (asigna a mano)' : quienGestiona(x.gestiona || tg || cfg.gestionTrans || 'almacen');
     res.innerHTML = `<b>${x ? 'Se aplica: ' + esc(gn) + ' · regla ' + n : 'Ninguna regla encaja'}</b> · destino: ${esc(z)}<br>${x && norm(x.trans) !== 'manual' ? 'Transportista: <b>' + esc(x.trans) + '</b> · lo gestiona ' + quien : 'Lo asigna Logística a mano'}`;
     document.querySelectorAll('#rg-list .rule-row').forEach(r => r.classList.toggle('rg-hit', r === row)); if(row) row.closest('.rg-grupo').open = true; };
   $('#rg-list').addEventListener('input', pintaReglas); $('#rg-list').addEventListener('change', pintaReglas);
