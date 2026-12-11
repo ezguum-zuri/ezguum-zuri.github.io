@@ -468,6 +468,7 @@ label.cl i{font-style:normal;font-weight:400;color:var(--mute)}
 .emp-lp{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1.5px #c7d2fe;cursor:pointer}
 .cta-aviso{display:flex;gap:10px;align-items:center;margin-top:8px;padding:10px 12px;background:#fef3c7;border-radius:12px;box-shadow:inset 0 0 0 1.5px #f59e0b;font-size:14px}.cta-aviso svg{flex:none;color:#b45309}.cta-aviso>div{flex:1}.cta-aviso small{display:block;color:#92400e;font-size:12.5px;margin-top:2px}
 .emp-lps{width:100%}
+.notif-bn{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 18px;background:var(--pri-soft);box-shadow:inset 0 0 0 1.5px #c7d2fe}.notif-bn .ic{color:var(--pri);flex:none}.notif-bn>div{flex:1;min-width:220px}.notif-bn small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
 .inc-box{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--soft);display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.inc-box select{flex:1;min-width:220px}.inc-box small{flex-basis:100%;color:var(--mute);font-size:12.5px}
 .item.tk{box-shadow:inset 4px 0 0 var(--pri),var(--sh)}.item.tk.urg{box-shadow:inset 4px 0 0 var(--urg),var(--sh)}
 #rec-t{margin-top:30px!important;padding-top:18px;border-top:2px dashed #cbd5e1;color:#64748b}
@@ -622,7 +623,7 @@ if(CONFIG_FIJA.pruebas){ const av = document.createElement('div'); av.id = 'avis
 const C = { envios:'log_envios', contadores:'log_contadores', config:'log_config', usuarios:'log_usuarios', direcciones:'log_direcciones', adjuntos:'log_adjuntos' };
 /* ===================================================================== */
 
-const VERSION = 'v129';
+const VERSION = 'v130';
 /* ===== Iconos ===== */
 const IC = {
   home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -1411,7 +1412,39 @@ function avisoEnPantalla(a){
   d.querySelector('.btn').onclick = () => { d.remove(); location.hash = a.k === 'resumen' ? '#/inicio' : '#/envio/' + encodeURIComponent(a.id); };
   d.querySelector('.x').onclick = () => d.remove();
   box.prepend(d); setTimeout(() => d.remove(), 20000);
-  try{ if('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification(a.txt, { body:a.id, tag:a.k }); }catch(_){}
+  notifSistema(a);
+}
+/* Notificaciones de Windows (o del sistema): con el programa abierto, aunque estés en otro programa o en otra pestaña */
+const notifOk = () => 'Notification' in window && Notification.permission === 'granted';
+const notifEstado = () => !('Notification' in window) ? 'no' : Notification.permission;   // granted, denied, default, no
+function notifSistema(a){
+  if(!notifOk() || (!document.hidden && document.hasFocus())) return;
+  try{ const n = new Notification(a.txt, { body:(a.k === 'resumen' ? 'Ábrelo en Inicio' : a.id) + ' · Logística ' + (miPuesto() || ''), tag:a.k, icon:'icono.png', requireInteraction:false });
+    n.onclick = () => { try{ window.focus(); }catch(_){} location.hash = a.k === 'resumen' ? '#/inicio' : '#/envio/' + encodeURIComponent(a.id); n.close(); }; }catch(_){}
+}
+async function pideNotif(){
+  if(!('Notification' in window)){ alert('Este navegador no permite avisos del sistema. Usa Chrome o Edge.'); return false; }
+  let r = Notification.permission; if(r === 'default'){ try{ r = await Notification.requestPermission(); }catch(_){} }
+  if(r === 'granted'){ try{ new Notification('Avisos activados', { body:'Así te llegarán los avisos de Logística aunque estés en otro programa.', icon:'icono.png', tag:'prueba' }); }catch(_){} toast('Avisos de Windows activados'); return true; }
+  if(r === 'denied') alert('El navegador tiene bloqueados los avisos para esta página.\n\nPara activarlos: pulsa el candado 🔒 a la izquierda de la dirección → Notificaciones → Permitir, y recarga la página.');
+  return false;
+}
+function bannerNotif(){
+  const st = notifEstado(); if(st !== 'default' || LS.get('log_notif_no', 0) > Date.now()) return '';
+  return `<div class="card notif-bn" id="notif-bn"><span class="ic">${icon('alert')}</span><div><b>Activa los avisos de Windows</b><small>Te saltarán en la esquina de la pantalla aunque estés en Outlook o en otro programa (con esta página abierta).</small></div>
+    <button type="button" class="btn" id="notif-si">Activar</button><button type="button" class="btn ghost" id="notif-no">Ahora no</button></div>`;
+}
+function bindNotifBanner(){
+  if($('#notif-si')) $('#notif-si').onclick = async () => { await pideNotif(); const b = $('#notif-bn'); if(b && notifEstado() !== 'default') b.remove(); };
+  if($('#notif-no')) $('#notif-no').onclick = () => { LS.set('log_notif_no', Date.now() + 7 * 864e5); const b = $('#notif-bn'); if(b) b.remove(); };
+}
+function cardNotif(){
+  const st = notifEstado();
+  const txt = { granted:'<b style="color:var(--c-entregado)">Activados.</b> Te saltan en la esquina de la pantalla cuando no estás mirando esta página.', denied:'<b style="color:var(--urg)">Bloqueados por el navegador.</b> Pulsa el candado 🔒 a la izquierda de la dirección → Notificaciones → Permitir, y recarga.', default:'Desactivados.', no:'Este navegador no los admite. Usa Chrome o Edge.' }[st];
+  return `<div class="card"><div class="card-t">${icon('alert')} Avisos de Windows</div>
+    <p class="muted" style="margin:-6px 0 10px">Con esta página abierta (aunque esté detrás de otras ventanas o minimizada), los avisos de Logística te saltan en la esquina de la pantalla, como los de Teams. Si cierras el navegador, no llegan: los verás al entrar, en Inicio.</p>
+    <p style="margin:0 0 10px;font-size:14px">${txt}</p>
+    <div class="btns" style="margin:0">${st === 'default' ? `<button type="button" class="btn" id="notif-act">${icon('alert')} Activar avisos</button>` : ''}${st === 'granted' ? `<button type="button" class="btn ghost" id="notif-prueba">${icon('alert')} Probar un aviso</button>` : ''}</div></div>`;
 }
 function avisosArranca(){
   const clave = esAlmacen() ? rol() + '|' + (miPuesto() || '') + '|' + (Store === Cloud ? 'c' : 'l') : '';
@@ -1724,7 +1757,7 @@ async function vInicio(){
       <a class="act a2" href="#/escanear"><span class="ic">${icon(alm ? 'scan' : 'search')}</span><div><b>${alm ? 'Escanear' : 'Consultar'}</b><small>${alm ? 'Actualizar un paquete' : 'Escribe el código del envío'}</small></div></a>
     </div>
     ${esLogistica() ? `<a class="card info-card" href="#/facturacion" style="text-decoration:none;color:inherit"><span class="ic">${icon('download')}</span><div><b>Facturación e informes</b><p class="muted" style="margin:2px 0 0">Por mes o año, unidad de negocio y transportista</p></div><span style="margin-left:auto;color:var(--mute)">${icon('arrow')}</span></a>` : ''}
-    ${alm ? '<div id="pend"><div class="empty">Cargando…</div></div>' : `<div class="card"><div class="card-t">Cómo funciona</div>${how}</div>`}
+    ${alm ? bannerNotif() + '<div id="pend"><div class="empty">Cargando…</div></div>' : `<div class="card"><div class="card-t">Cómo funciona</div>${how}</div>`}
     ${alm ? '' : '<div id="bus-res"></div>'}
     <div class="card-t sec-t" id="rec-t" style="margin:26px 0 10px">${alm ? `${icon('truck')} En marcha <span class="muted" style="font-size:13px;font-weight:500">no depende de ti · solo para que lo sepas</span>` : 'Mis envíos en curso'} <a href="#/${alm ? 'envios' : 'mis'}" style="margin-left:auto;font-size:14px;text-decoration:none">Ver todos</a></div>
     <div id="rec" class="${alm ? 'marcha' : ''}"><div class="empty">Cargando…</div></div>
@@ -1769,6 +1802,7 @@ function haceTxt(ts){
 const diasDesde = ts => ts ? Math.floor((Date.now() - ts) / 86400000) : 0;
 const porQuien = () => miNombre() || (rol() === 'admin' ? 'Administrador' : miPuesto());
 function pintaPendientes(todos){
+  bindNotifBanner();
   const box = $('#pend'); if(!box) return new Set();
   const hoy0 = new Date(); hoy0.setHours(0, 0, 0, 0);
   const llegados = todos.filter(e => e.estado === 'recibido');
@@ -3755,6 +3789,7 @@ function vAjustes(){
     </div>
   </div>
   ${r === 'admin' ? '' : acceso}
+  ${esAlmacen() ? cardNotif() : ''}
   ${adm || esLogGlobal() ? (C_ => cardAlmacenes(adm, adm && nube, personas) + C_.empresas + C_.transportistas + C_.reglas + C_.valija + C_.agenda)(cardReglas()) : ''}
   ${r === 'admin' ? acceso : ''}
   ${adm ? `
@@ -3927,6 +3962,9 @@ function vAjustes(){
     };
   }
   bindCopia();
+  if($('#notif-act')) $('#notif-act').onclick = async () => { await pideNotif(); vAjustes(); };
+  if($('#notif-prueba')) $('#notif-prueba').onclick = () => { toast('Cambia a otro programa: en 3 segundos te llega el aviso de prueba');
+    setTimeout(() => { try{ const n = new Notification('Aviso de prueba de Logística', { body:'Así te llegarán los avisos. Pulsa aquí para volver al programa.', icon:'icono.png', tag:'prueba' }); n.onclick = () => { try{ window.focus(); }catch(_){} n.close(); }; }catch(_){} }, 3000); };
   if($('#seg-adm')) $('#seg-adm').onclick = async () => {
     const p1 = prompt('Nuevo PIN de administrador (de 6 a 8 cifras):'); if(p1 === null) return;
     const pin = p1.replace(/\D/g, '');
