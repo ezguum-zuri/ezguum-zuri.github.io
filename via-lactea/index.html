@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vía Láctea 3D</title>
+<meta name="claude:search" content="Simulador 3D navegable de la Vía Láctea: el visitante está dentro de la galaxia, gira y se acerca con los dedos y viaja de estrella en estrella tocándolas. Las estrellas con nombre (Sirio, Betelgeuse, Vega, Polaris…) están en su posición real alrededor del Sol, con nombres y líneas de constelaciones que se pueden mostrar u ocultar y una foto panorámica real del cielo de fondo. Al alejarse se ve la galaxia entera con sus brazos espirales, como un planetario o un Google Earth del espacio.">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#eef0ff;--mute:#a7aed8;--acc:#ffb547;--panel:rgba(12,15,38,.82);--line:rgba(120,135,220,.35)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.lb{position:absolute;left:0;top:0;white-space:nowrap;font-size:12px;color:#dfe4ff;text-shadow:0 0 4px #000,0 0 2px #000;padding:2px 4px 2px 10px;pointer-events:auto;cursor:pointer;will-change:transform}
+.lb.big{font-family:"Space Grotesk";font-size:15px;color:var(--acc);font-weight:700}
+.lb.obj{color:#ffb3d1}
+.lb.sun{color:#ffe27a;font-weight:600}
+#top{position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
+#top h1{margin:0;font:700 22px/1.05 "Space Grotesk",sans-serif;text-shadow:0 0 8px #000}
+#top h1 span{color:var(--acc)}
+#hud{font-size:13px;color:var(--mute);text-shadow:0 0 6px #000;margin-top:4px}
+</style>
+<canvas id="cv"></canvas>
+<div id="labels"></div>
+<div id="top"><div><h1>Vía Láctea <span>3D</span></h1><div id="hud">Cargando estrellas…</div></div></div>
+
+<style>
+#bar{position:fixed;left:0;right:0;bottom:0;padding:8px 8px calc(env(safe-area-inset-bottom) + 8px);display:flex;gap:6px;overflow-x:auto;background:linear-gradient(transparent,rgba(0,0,0,.75) 35%)}
+#bar button{flex:none;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-weight:600;font-size:14px}
+#bar button[aria-pressed=true]{background:var(--acc);color:#1a1200;border-color:var(--acc)}
+.card{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 70px);max-width:440px;margin:0 auto;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:18px;padding:14px 16px;display:none}
+.card h2{margin:0 36px 2px 0;font:700 22px/1.1 "Space Grotesk",sans-serif}
+.card .k{color:var(--acc);font-size:13px;font-weight:600}
+.card p{margin:8px 0 0;color:#d8dcf6}
+.card .x{position:absolute;top:6px;right:6px;width:44px;height:44px;border:0;background:none;font-size:22px;color:var(--mute)}
+#list{max-height:55vh;overflow-y:auto;padding-bottom:6px}
+#list h3{margin:12px 0 6px;font:600 13px Inter;color:var(--mute)}
+#list .g{display:flex;flex-wrap:wrap;gap:6px}
+#list button{border:1px solid var(--line);background:rgba(255,255,255,.04);border-radius:999px;padding:8px 12px;min-height:40px;font-size:14px}
+#hint{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 18px;text-align:center;max-width:300px;transition:opacity .6s;pointer-events:none}
+#hint b{display:block;font-family:"Space Grotesk";font-size:18px;margin-bottom:4px}
+#err{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:30px;background:#000}
+</style>
+<div id="hint"><b>Estás junto al Sol</b>Arrastra para girar · Pellizca para acercarte o alejarte · Toca una estrella para viajar hasta ella</div>
+<div class="card" id="info"><button class="x" id="infoX" aria-label="Cerrar">×</button><div class="k" id="iK"></div><h2 id="iN"></h2><div class="k" id="iD" style="color:var(--mute)"></div><p id="iT"></p></div>
+<div class="card" id="goto"><button class="x" id="gotoX" aria-label="Cerrar">×</button><h2>Viajar a…</h2><div id="list"></div></div>
+<div id="bar">
+  <button id="bN" aria-pressed="true">Nombres</button>
+  <button id="bC" aria-pressed="false">Líneas</button>
+  <button id="bS" aria-pressed="true">Cielo real</button>
+  <button id="bG">Viajar a…</button>
+  <button id="bSol">Sol</button>
+  <button id="bGal">Galaxia</button>
+</div>
+<div id="err"><p>Tu navegador no puede mostrar gráficos 3D (WebGL). Prueba con Safari o Chrome actualizados.</p></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+// ---------- datos reales: [nombre, AR (h), Dec (°), distancia (años luz), tipo espectral, luminosidad (soles), texto]
+const S=[
+['Sol',0,0,0,'G',1,'Nuestra estrella. Desde aquí, todas las demás se ven con las formas de las constelaciones que conocemos.'],
+['Próxima Centauri',14.495,-62.68,4.24,'M',.0017,'La estrella más cercana al Sol. Es una enana roja tan débil que no se ve a simple vista. Tiene al menos un planeta.'],
+['Alfa Centauri A',14.66,-60.83,4.37,'G',1.5,'Muy parecida al Sol. Junto con Alfa Centauri B y Próxima forma el sistema estelar más cercano.'],
+['Estrella de Barnard',17.963,4.69,5.96,'M',.0035,'Enana roja que se mueve muy deprisa por el cielo comparada con otras estrellas.'],
+['Sirio',6.752,-16.72,8.6,'A',25,'La estrella más brillante del cielo nocturno. Tiene una compañera enana blanca, Sirio B.'],
+['Épsilon Eridani',3.549,-9.46,10.5,'K',.34,'Estrella joven rodeada de discos de polvo, parecida a como era el Sol de joven.'],
+['Procyon',7.655,5.22,11.5,'F',7,'Una de las estrellas más cercanas y brillantes. Está en el Can Menor.'],
+['61 Cygni',21.115,38.75,11.4,'K',.15,'La primera estrella a la que se le midió la distancia, en 1838.'],
+['Tau Ceti',1.734,-15.94,11.9,'G',.5,'Estrella parecida al Sol, muy citada en la ciencia ficción.'],
+['Altair',19.846,8.87,16.7,'A',10,'Gira tan rápido que está achatada. Forma parte del Triángulo de Verano.'],
+['Vega',18.616,38.78,25,'A',40,'Fue la estrella polar hace unos 12.000 años y lo volverá a ser. Triángulo de Verano.'],
+['Fomalhaut',22.961,-29.62,25.1,'A',16,'Rodeada por un gran anillo de polvo.'],
+['Pólux',7.755,28.03,33.8,'K',33,'Gigante naranja, la más brillante de Géminis.'],
+['Arturo',14.261,19.18,36.7,'K',170,'Gigante naranja, la estrella más brillante del hemisferio norte celeste.'],
+['Capella',5.278,46,42.9,'G',150,'En realidad son cuatro estrellas: dos gigantes amarillas y dos enanas rojas.'],
+['Castor',7.577,31.89,51,'A',30,'Parece una estrella, pero es un sistema de seis.'],
+['Aldebarán',4.599,16.51,65,'K',440,'El “ojo rojo” del Toro. Es una gigante naranja.'],
+['Régulo',10.14,11.97,79,'B',290,'El corazón del León. Gira a toda velocidad.'],
+['Achernar',1.629,-57.24,139,'B',3500,'La estrella más achatada conocida, por su rapidísimo giro.'],
+['Spica',13.42,-11.16,250,'B',20000,'Dos estrellas azules muy calientes que se orbitan muy de cerca. En Virgo.'],
+['Canopus',6.399,-52.7,310,'F',10700,'La segunda estrella más brillante del cielo. Se usa para orientar sondas espaciales.'],
+['Polaris',2.53,89.26,433,'F',2500,'La Estrella Polar: casi no se mueve en el cielo porque está sobre el eje de la Tierra.'],
+['Betelgeuse',5.919,7.41,548,'M',100000,'Supergigante roja enorme: si estuviera en lugar del Sol, llegaría más allá de Marte. Algún día explotará como supernova.'],
+['Antares',16.49,-26.43,550,'M',75000,'Supergigante roja, el corazón del Escorpión. Su nombre significa “rival de Marte”.'],
+['Rigel',5.242,-8.2,860,'B',120000,'Supergigante azul, el pie de Orión. Brilla unas 120.000 veces más que el Sol.'],
+['Bellatrix',5.419,6.35,250,'B',9200,'El hombro de Orión. Mucho más cerca que las demás estrellas de la constelación.'],
+['Saiph',5.796,-9.67,650,'B',56000,'La rodilla de Orión.'],
+['Mintaka',5.533,-.3,1200,'O',190000,'Una de las Tres Marías del cinturón de Orión.'],
+['Alnilam',5.603,-1.2,2000,'B',275000,'La del centro del cinturón de Orión, y la más lejana de las tres.'],
+['Alnitak',5.679,-1.94,1260,'O',250000,'Tres Marías. Muy cerca de ella está la Nebulosa Cabeza de Caballo.'],
+['Deneb',20.69,45.28,2600,'A',196000,'Una de las estrellas más luminosas que se ven a simple vista, a pesar de estar muy lejos.'],
+['Dubhe',11.062,61.75,123,'K',300,'Osa Mayor (el Carro). Con Merak apunta hacia la Estrella Polar.'],
+['Merak',11.031,56.38,79,'A',60,'Osa Mayor (el Carro).'],
+['Phecda',11.897,53.69,84,'A',70,'Osa Mayor (el Carro).'],
+['Megrez',12.257,57.03,81,'A',14,'La más débil de las siete estrellas del Carro.'],
+['Alioth',12.9,55.96,83,'A',100,'La más brillante de la Osa Mayor.'],
+['Mizar',13.399,54.93,83,'A',33,'Junto a ella se ve Alcor: era una prueba de vista para los antiguos.'],
+['Alkaid',13.792,49.31,104,'B',600,'El extremo de la cola de la Osa Mayor.'],
+['Schedar',.675,56.54,228,'K',680,'Casiopea, la “W” del cielo.'],
+['Caph',.153,59.15,54,'F',27,'Casiopea.'],
+['Gamma Cassiopeiae',.945,60.72,550,'B',34000,'Casiopea. Estrella que gira tan rápido que expulsa un disco de gas.'],
+['Ruchbah',1.43,60.24,99,'A',70,'Casiopea.'],
+['Segin',1.906,63.67,410,'B',2500,'Casiopea.']
+];
+// objetos de cielo profundo: [nombre, AR, Dec, dist, tipo, nº partículas, dispersión, color, texto]
+const O=[
+['Pléyades',3.79,24.12,444,'Cúmulo de estrellas',140,6,[.65,.75,1],'Cúmulo de estrellas jóvenes y azules, las “Siete Cabrillas”. Nacieron juntas hace unos 100 millones de años.'],
+['Nebulosa de Orión',5.588,-5.39,1344,'Nebulosa',500,9,[1,.45,.7],'Una nube enorme de gas donde están naciendo estrellas ahora mismo. Se ve a simple vista bajo el cinturón de Orión.'],
+['Nebulosa del Cangrejo',5.575,22.01,6500,'Resto de supernova',260,4,[1,.6,.35],'Lo que queda de una estrella que explotó. Astrónomos chinos vieron la explosión en el año 1054.']
+];
+// grandes estructuras (coordenadas galácticas): [nombre, l, b, dist, texto, distancia de vista]
+const L=[
+['Sagitario A*',0,0,26000,'Agujero negro supermasivo en el centro de la galaxia, de unos 4 millones de veces la masa del Sol.',9000],
+['Gran Nube de Magallanes',280.5,-32.9,160000,'Galaxia pequeña que orbita alrededor de la Vía Láctea. Solo se ve desde el hemisferio sur.',40000],
+['Pequeña Nube de Magallanes',302.8,-44.3,200000,'Otra galaxia satélite de la Vía Láctea, más pequeña que la Gran Nube.',35000]
+];
+const COL={O:[.6,.7,1],B:[.67,.76,1],A:[.84,.88,1],F:[1,.98,.95],G:[1,.93,.8],K:[1,.78,.55],M:[1,.6,.4]};
+const NOMT={O:'Estrella azul muy caliente (tipo O)',B:'Estrella azul-blanca (tipo B)',A:'Estrella blanca (tipo A)',F:'Estrella blanco-amarilla (tipo F)',G:'Estrella amarilla (tipo G), como el Sol',K:'Estrella naranja (tipo K)',M:'Estrella roja (tipo M)'};
+const LINES=[['Dubhe','Merak'],['Merak','Phecda'],['Phecda','Megrez'],['Megrez','Dubhe'],['Megrez','Alioth'],['Alioth','Mizar'],['Mizar','Alkaid'],
+['Betelgeuse','Bellatrix'],['Bellatrix','Mintaka'],['Mintaka','Alnilam'],['Alnilam','Alnitak'],['Alnitak','Saiph'],['Saiph','Rigel'],['Rigel','Mintaka'],['Betelgeuse','Alnitak'],
+['Caph','Schedar'],['Schedar','Gamma Cassiopeiae'],['Gamma Cassiopeiae','Ruchbah'],['Ruchbah','Segin']];
+
+const $=id=>document.getElementById(id);
+if(!window.THREE){$('err').style.display='grid';$('err').firstElementChild.textContent='No se pudo cargar el motor 3D. Revisa la conexión y recarga.'}
+const D2R=Math.PI/180;
+// AR/Dec -> coordenadas galácticas -> ejes de la escena (x hacia el centro galáctico, y hacia el polo norte galáctico)
+function eq(ra,dec,d){const a=ra*15*D2R,b=dec*D2R,x=Math.cos(b)*Math.cos(a),y=Math.cos(b)*Math.sin(a),z=Math.sin(b);
+  const gx=-.0548755604*x-.8734370902*y-.4838350155*z,gy=.4941094279*x-.44482963*y+.7469822445*z,gz=-.867666149*x-.1980763734*y+.4559837762*z;
+  return new THREE.Vector3(gx*d,gz*d,-gy*d)}
+function gal(l,b,d){l*=D2R;b*=D2R;return new THREE.Vector3(d*Math.cos(b)*Math.cos(l),d*Math.sin(b),-d*Math.cos(b)*Math.sin(l))}
+const gauss=()=>{let u=0,v=0;while(!u)u=Math.random();v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+
+let renderer;
+try{renderer=new THREE.WebGLRenderer({canvas:$('cv'),antialias:false,powerPreference:'high-performance'})}catch(e){$('err').style.display='grid'}
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(60,1,.002,800000);
+const ctl=new THREE.OrbitControls(cam,renderer.domElement);
+ctl.enableDamping=true;ctl.dampingFactor=.08;ctl.rotateSpeed=.55;ctl.zoomSpeed=1.1;ctl.minDistance=.02;ctl.maxDistance=320000;ctl.screenSpacePanning=true;
+
+// ---------- cielo real (panorámica ESO en coordenadas galácticas)
+const skyTex=new THREE.TextureLoader().load('cielo.jpg');
+const skyMat=new THREE.ShaderMaterial({uniforms:{t:{value:skyTex},op:{value:1}},depthWrite:false,side:THREE.BackSide,
+ vertexShader:'varying vec3 vd;void main(){vd=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:'uniform sampler2D t;uniform float op;varying vec3 vd;void main(){vec3 d=normalize(vd);float l=atan(-d.z,d.x);float b=asin(clamp(d.y,-1.,1.));vec2 uv=vec2(.5-l/6.2831853,.5+b/3.1415927);vec3 c=texture2D(t,uv).rgb;gl_FragColor=vec4(max(c-.05,0.)*1.3*op,1.);}'});
+const sky=new THREE.Mesh(new THREE.SphereGeometry(500000,48,24),skyMat);sky.renderOrder=-1;sky.frustumCulled=false;scene.add(sky);
+
+// ---------- material de puntos con brillo suave
+function pmat(o){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+ uniforms:{sc:{value:600},mn:{value:o.mn},mx:{value:o.mx},br:{value:o.br},fade:{value:1}},
+ vertexShader:'attribute float sz;attribute vec3 col;uniform float sc,mn,mx;varying vec3 vc;varying float va;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);float p=sz*sc/max(-mv.z,1e-4);va=clamp(p/mn,0.,1.);gl_PointSize=clamp(p,mn,mx);vc=col;gl_Position=projectionMatrix*mv;}',
+ fragmentShader:'uniform float br,fade;varying vec3 vc;varying float va;void main(){vec2 q=gl_PointCoord-.5;float d=length(q)*2.;if(d>1.)discard;float a=exp(-d*d*4.)+.35*exp(-d*d*40.);gl_FragColor=vec4(vc*br*fade*va,1.)*a;}'})}
+function cloud(pos,col,sz,mat){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('col',new THREE.Float32BufferAttribute(col,3));g.setAttribute('sz',new THREE.Float32BufferAttribute(sz,1));const p=new THREE.Points(g,mat);p.frustumCulled=false;scene.add(p);return p}
+
+// ---------- galaxia (modelo aproximado de espiral barrada)
+const C=new THREE.Vector3(26000,0,0),K=Math.tan(12*D2R);
+const ARMS=[['Brazo de Perseo',-1],['Brazo de Sagitario-Carina',0],['Brazo de Escudo-Centauro',1],['Brazo de Norma',2]];
+const gp=[],gc=[],gs=[];
+function add(x,y,z,c,s){if(x*x+y*y+z*z<2400*2400)return;gp.push(x,y,z);gc.push(c[0],c[1],c[2]);gs.push(s)}
+const N=150000;
+for(let i=0;i<N;i++){const u=Math.random();
+ if(u<.09){add(C.x+gauss()*3300,gauss()*1500,gauss()*3300,[1,.8,.55],300)}
+ else if(u<.19){const a=Math.PI-.47,t=gauss()*6500,w=gauss()*1500;add(C.x+Math.cos(a)*t-Math.sin(a)*w,gauss()*600,Math.sin(a)*t+Math.cos(a)*w,[1,.85,.6],380)}
+ else if(u<.74){const j=[-1,0,1,2][i%4],r=3500+46000*Math.pow(Math.random(),1.25),th=Math.PI+j*Math.PI/2+Math.log(r/21500)/K,sp=500+r*.04,o=gauss()*sp;
+   const nx=Math.cos(th),nz=Math.sin(th),pink=Math.random()<.05;
+   add(C.x+(r+o)*nx+gauss()*sp*.6*-nz,gauss()*260,(r+o)*nz+gauss()*sp*.6*nx,pink?[1,.4,.65]:[.62+Math.random()*.2,.72+Math.random()*.15,1],pink?520:300)}
+ else if(u<.78){const t=gauss()*5000,w=gauss()*1400,a=Math.PI/2+.21;add(Math.cos(a)*t-Math.sin(a)*w,gauss()*250,Math.sin(a)*t+Math.cos(a)*w,[.75,.82,1],280)}
+ else{const r=Math.min(-11000*Math.log(Math.random()),52000),th=Math.random()*Math.PI*2;add(C.x+r*Math.cos(th),gauss()*420,r*Math.sin(th),[1,.92,.82],300)}}
+// nubes de Magallanes
+[[L[1],6000,3800],[L[2],3000,2300]].forEach(([m,n,s])=>{const c=gal(m[1],m[2],m[3]);for(let i=0;i<n;i++)add(c.x+gauss()*s*1.4,c.y+gauss()*s*.7,c.z+gauss()*s,Math.random()<.06?[1,.45,.7]:[.8,.85,1],380)});
+const galMat=pmat({mn:1.2,mx:9,br:.28});
+cloud(gp,gc,gs,galMat);
+
+// ---------- estrellas de relleno alrededor del Sol (posiciones aleatorias)
+const fp=[],fc=[],fs=[],tips='MMMMMMKKKGGFAB';
+for(let i=0;i<7000;i++){const r=3000*Math.cbrt(Math.random()),th=Math.random()*Math.PI*2,ph=Math.acos(2*Math.random()-1);
+ const t=COL[tips[Math.random()*tips.length|0]];fp.push(r*Math.sin(ph)*Math.cos(th),Math.max(-1,Math.min(1,Math.cos(ph)))*r*.55,r*Math.sin(ph)*Math.sin(th));fc.push(...t);fs.push(.004+Math.random()*.014)}
+const fieldMat=pmat({mn:1.2,mx:16,br:.7});
+cloud(fp,fc,fs,fieldMat);
+
+// ---------- estrellas con nombre (posiciones reales)
+const items=[],byName={};
+const sp=[],sc=[],ss=[];
+S.forEach(s=>{const p=eq(s[1],s[2],s[3]);sp.push(p.x,p.y,p.z);sc.push(...COL[s[4]]);const sz=.012*Math.pow(s[5],.3);ss.push(sz);
+ const it={n:s[0],p,k:NOMT[s[4]],d:s[3],t:s[6],v:Math.max(.08,sz*40),cls:s[0]==='Sol'?'sun':'',scale:'local'};items.push(it);byName[s[0]]=it});
+const starMat=pmat({mn:3,mx:70,br:1.4});
+cloud(sp,sc,ss,starMat);
+O.forEach(o=>{const c=eq(o[1],o[2],o[3]),pp=[],cc=[],zz=[];for(let i=0;i<o[5];i++){pp.push(c.x+gauss()*o[6],c.y+gauss()*o[6],c.z+gauss()*o[6]);const v=.8+Math.random()*.4;cc.push(o[7][0]*v,o[7][1]*v,o[7][2]);zz.push(o[4]==='Nebulosa'?1.5+Math.random()*2:o[4]==='Cúmulo de estrellas'?.05:.9)}
+ cloud(pp,cc,zz,pmat({mn:1.5,mx:40,br:o[4]==='Cúmulo de estrellas'?1.2:.35}));
+ const it={n:o[0],p:c,k:o[4],d:o[3],t:o[8],v:o[6]*6,cls:'obj',scale:'local'};items.push(it);byName[o[0]]=it});
+L.forEach(m=>{const p=gal(m[1],m[2],m[3]);const it={n:m[0],p,k:m[0].includes('Nube')?'Galaxia satélite':'Centro de la galaxia',d:m[3],t:m[4],v:m[5],cls:'big',scale:'gal'};items.push(it);byName[m[0]]=it});
+const AZ={'-1':Math.PI+.7,'0':Math.PI-1.1,'1':.4,'2':Math.PI/2+.3};ARMS.forEach(([n,j])=>{let th=AZ[j],r=0,bd=1e9;for(let m=-4;m<=4;m++){const t=AZ[j]+m*2*Math.PI,rr=21500*Math.exp(K*(t-Math.PI-j*Math.PI/2));if(rr>9000&&rr<46000&&Math.abs(rr-26000)<bd){bd=Math.abs(rr-26000);r=rr;th=t}}const p=new THREE.Vector3(C.x+r*Math.cos(th),0,r*Math.sin(th));
+ items.push({n,p,k:'Brazo espiral',d:null,t:'Los brazos son zonas más densas de gas y estrellas jóvenes que giran alrededor del centro. Su forma aquí es aproximada.',v:30000,cls:'big',scale:'gal'})});
+items.push({n:'Brazo de Orión (el nuestro)',p:new THREE.Vector3(-1500,0,-9000),k:'Brazo menor',d:null,t:'El Sol está en este pequeño brazo, entre los de Sagitario y Perseo, a unos 26.000 años luz del centro.',v:25000,cls:'big',scale:'gal'});
+items.push({n:'Sol (estás aquí)',p:new THREE.Vector3(),k:'Nuestra estrella',d:0,t:'El Sol tarda unos 230 millones de años en dar una vuelta completa a la galaxia.',v:4,cls:'sun',scale:'gal',alias:'Sol'});
+
+// ---------- líneas de constelaciones
+const lp=[];LINES.forEach(([a,b])=>{lp.push(...byName[a].p.toArray(),...byName[b].p.toArray())});
+const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(lp,3));
+const lines=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x6f8cff,transparent:true,opacity:.55,depthWrite:false}));lines.visible=false;lines.frustumCulled=false;scene.add(lines);
+
+// ---------- etiquetas
+const lbBox=$('labels');
+items.forEach(it=>{const e=document.createElement('div');e.className='lb '+it.cls;e.textContent=it.n;e.addEventListener('click',ev=>{ev.stopPropagation();go(it)});lbBox.appendChild(e);it.el=e});
+let showNames=true;
+
+// ---------- viajes
+let fly=null;
+function go(it,dist){if(it.alias)it=byName[it.alias];hideHint();
+ const dir=cam.position.clone().sub(ctl.target);if(dir.lengthSq()<1e-12)dir.set(0,.2,1);dir.normalize();
+ const d=dist||it.v;fly={t0:performance.now(),dur:1900,ft:ctl.target.clone(),fc:cam.position.clone(),tt:it.p.clone(),tc:it.p.clone().add(dir.multiplyScalar(d))};
+ if(it.n)showInfo(it)}
+function galaxy(){$('info').style.display='none';hideHint();fly={t0:performance.now(),dur:2600,ft:ctl.target.clone(),fc:cam.position.clone(),tt:C.clone(),tc:new THREE.Vector3(C.x-22000,72000,48000)}}
+const fmt=n=>n.toLocaleString('es-ES',{maximumFractionDigits:n<10?1:0});
+function showInfo(it){$('goto').style.display='none';$('iK').textContent=it.k;$('iN').textContent=it.n;$('iD').textContent=it.d==null?'':it.d===0?'En el centro de nuestro sistema solar':'A '+fmt(it.d)+' años luz del Sol';$('iT').textContent=it.t;$('info').style.display='block'}
+$('infoX').onclick=()=>$('info').style.display='none';
+
+// ---------- toque para seleccionar
+let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,t:performance.now()};hideHint();fly=null});
+renderer.domElement.addEventListener('pointerup',e=>{if(!down)return;const m=Math.hypot(e.clientX-down.x,e.clientY-down.y);if(m<8&&performance.now()-down.t<450){let best=null,bd=30;items.forEach(it=>{if(!it.vis)return;const dd=Math.hypot(it.sx-e.clientX,it.sy-e.clientY);if(dd<bd){bd=dd;best=it}});if(best)go(best)}down=null});
+
+// ---------- botones
+function tog(b,f){const v=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',v);f(v)}
+$('bN').onclick=e=>tog(e.currentTarget,v=>{showNames=v});
+$('bC').onclick=e=>tog(e.currentTarget,v=>{lines.visible=v});
+$('bS').onclick=e=>tog(e.currentTarget,v=>{sky.visible=v});
+$('bSol').onclick=()=>go(byName['Sol'],6);
+$('bGal').onclick=galaxy;
+const groups=[['Cerca del Sol',S.filter(s=>s[3]<20).map(s=>s[0])],['Estrellas brillantes',S.filter(s=>s[3]>=20&&!/Dubhe|Merak|Phecda|Megrez|Alioth|Mizar|Alkaid|Schedar|Caph|Gamma C|Ruchbah|Segin|Saiph|Mintaka|Alnilam|Alnitak|Bellatrix/.test(s[0])).map(s=>s[0])],
+ ['Orión','Betelgeuse Bellatrix Mintaka Alnilam Alnitak Saiph Rigel'.split(' ')],['Osa Mayor','Dubhe Merak Phecda Megrez Alioth Mizar Alkaid'.split(' ')],['Casiopea',['Caph','Schedar','Gamma Cassiopeiae','Ruchbah','Segin']],
+ ['Nebulosas y cúmulos',O.map(o=>o[0])],['Más allá',L.map(m=>m[0])]];
+$('list').innerHTML=groups.map(([g,a])=>'<h3>'+g+'</h3><div class="g">'+a.map(n=>'<button data-n="'+n+'">'+n+'</button>').join('')+'</div>').join('')+'<p style="font-size:12px;color:#a7aed8;margin-top:14px">Las estrellas con nombre, las nebulosas y las Nubes de Magallanes están en su posición real. Las estrellas pequeñas de relleno y la forma de los brazos son un modelo aproximado. Cielo de fondo: panorámica real de ESO/S. Brunier.</p>';
+$('list').onclick=e=>{const b=e.target.closest('button');if(b){$('goto').style.display='none';go(byName[b.dataset.n])}};
+$('bG').onclick=()=>{$('info').style.display='none';$('goto').style.display='block'};
+$('gotoX').onclick=()=>$('goto').style.display='none';
+let hinted=false;function hideHint(){if(!hinted){hinted=true;$('hint').style.opacity=0}}
+setTimeout(hideHint,9000);
+
+// ---------- tamaño
+function size(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();const s=h*renderer.getPixelRatio()/(2*Math.tan(cam.fov*D2R/2));[galMat,fieldMat,starMat].forEach(m=>m.uniforms.sc.value=s);scene.traverse(o=>{if(o.material&&o.material.uniforms&&o.material.uniforms.sc)o.material.uniforms.sc.value=s})}
+addEventListener('resize',size);size();
+
+// ---------- inicio: junto al Sol, mirando hacia Orión
+const ori=byName['Betelgeuse'].p.clone().normalize();
+ctl.target.set(0,0,0);cam.position.copy(ori.clone().multiplyScalar(-5)).add(new THREE.Vector3(0,1.2,0));ctl.update();
+
+const v=new THREE.Vector3(),ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+function loop(now){requestAnimationFrame(loop);
+ if(fly){let t=Math.min(1,(now-fly.t0)/fly.dur);const e=ease(t);
+  // interpolación logarítmica de la distancia para viajes de escalas muy distintas
+  const d0=fly.fc.distanceTo(fly.ft),d1=fly.tc.distanceTo(fly.tt),d=Math.exp(Math.log(Math.max(d0,1e-3))*(1-e)+Math.log(Math.max(d1,1e-3))*e);
+  ctl.target.lerpVectors(fly.ft,fly.tt,e);const dir=new THREE.Vector3().lerpVectors(fly.fc.clone().sub(fly.ft).normalize(),fly.tc.clone().sub(fly.tt).normalize(),e).normalize();
+  cam.position.copy(ctl.target).add(dir.multiplyScalar(d));if(t>=1)fly=null}
+ ctl.update();
+ const ds=cam.position.length();
+ sky.position.copy(cam.position);
+ skyMat.uniforms.op.value=1-THREE.MathUtils.smoothstep(ds,1500,6000);
+ fieldMat.uniforms.fade.value=1-THREE.MathUtils.smoothstep(ds,8000,30000);
+ starMat.uniforms.fade.value=1-THREE.MathUtils.smoothstep(ds,10000,40000);
+ galMat.uniforms.fade.value=.35+.65*THREE.MathUtils.smoothstep(ds,1000,12000);
+ lines.material.opacity=.55*(1-THREE.MathUtils.smoothstep(ds,5000,15000));
+ renderer.render(scene,cam);
+ const w=innerWidth,h=innerHeight;
+ items.forEach(it=>{const local=it.scale==='local';const a=local?1-THREE.MathUtils.smoothstep(ds,4000,12000):THREE.MathUtils.smoothstep(ds,5000,15000);
+  v.copy(it.p).project(cam);const ok=showNames&&a>.02&&v.z<1&&Math.abs(v.x)<1.1&&Math.abs(v.y)<1.1;
+  it.vis=ok||(a>.02&&v.z<1&&Math.abs(v.x)<1&&Math.abs(v.y)<1);it.sx=(v.x+1)/2*w;it.sy=(1-v.y)/2*h;
+  if(ok){it.el.style.display='';it.el.style.opacity=a;it.el.style.transform='translate('+(it.sx|0)+'px,'+((it.sy|0)-9)+'px)'}else it.el.style.display='none'});
+ $('hud').textContent=ds<.01?'Junto al Sol':'A '+fmt(ds)+' años luz del Sol';
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
