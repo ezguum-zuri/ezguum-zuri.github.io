@@ -7,7 +7,7 @@
 <link rel="apple-touch-icon" href="icono.png">
 <meta name="apple-mobile-web-app-title" content="Zurimendi">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="claude:search" content="Egunkari Zurimendi, un diario digital moderno de una sola página con las noticias más importantes del día, todas contrastadas y con su fuente enlazada. Abre con un resumen rápido y sigue con secciones de España, Euskadi, Internacional, Economía, Ciencia y Deportes en tarjetas sobre fondo claro con cabecera azul noche. También llamado periódico diario, resumen de prensa o boletín de noticias.">
+<meta name="claude:search" content="Egunkari Zurimendi, un diario digital moderno de una sola página en castellano y euskera, con botón para cambiar de idioma. Reúne las noticias más importantes del día, contrastadas y con su fuente enlazada: resumen rápido y secciones de España, Euskadi, Internacional, Economía, Ciencia y Deportes en tarjetas con cabecera azul noche. También llamado periódico diario bilingüe, egunkaria o resumen de prensa.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -20,20 +20,27 @@ a{color:var(--link)}
 .wrap{max-width:1240px;margin:0 auto;padding:0 18px}
 .scroll{overflow-x:auto}.scroll a{flex:none}
 html{scroll-padding-top:64px}
+[data-l=eu]{display:none}html.eu [data-l=es]{display:none}html.eu [data-l=eu]{display:block}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<script>try{if(location.hash==='#eu'||localStorage.getItem('zm-lang')==='eu'){document.documentElement.classList.add('eu');document.documentElement.lang='eu'}}catch(e){}</script>
 </head>
 <body>
 
 <style>
 .top{background:var(--night);color:#fff}
-.top .wrap{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 24px;padding-top:26px;padding-bottom:20px}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;padding-top:24px;padding-bottom:18px}
 .logo{display:flex;align-items:center;gap:14px}
 .logo svg{width:52px;height:40px;flex:none}
 .top h1{font-size:clamp(34px,7vw,56px);font-weight:800;letter-spacing:-.02em;line-height:1}
 .top h1 span{color:#ff7a63}
-.date{font-size:15px;opacity:.8;text-align:right}
+.side{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.date{font-size:15px;opacity:.8}
 .date b{display:block;font-size:18px;opacity:1;color:#fff}
+.lang{display:flex;background:#17283f;border-radius:999px;padding:4px}
+.lang button{font:700 15px "Source Sans 3",sans-serif;border:0;background:none;color:#dfe7f2;min-height:40px;padding:0 16px;border-radius:999px;cursor:pointer}
+.lang button[aria-pressed=true]{background:#ff7a63;color:#0d1b2e}
+.lang button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 nav{background:var(--night);border-top:1px solid #23344d}
 nav .scroll{display:flex;gap:8px;padding:10px 18px;max-width:1240px;margin:0 auto}
 nav a{color:#dfe7f2;text-decoration:none;font-weight:600;font-size:15px;padding:8px 14px;border-radius:999px;background:#17283f}
@@ -46,12 +53,16 @@ nav a:hover,nav a:focus-visible{background:#ff7a63;color:#0d1b2e;outline:none}
       <svg viewBox="0 0 52 40" aria-hidden="true"><path d="M2 38 19 10l8 12 6-8 17 24Z" fill="#2b4a73"/><path d="M19 10l-5 8 3-1 2 3 3-2 3 1Z" fill="#fff"/><path d="M33 14l-3.5 5 2.5-.5 1.5 2 2-1.5Z" fill="#fff"/><circle cx="42" cy="8" r="4" fill="#ff7a63"/></svg>
       <h1>Egunkari <span>Zurimendi</span></h1>
     </div>
-    <div class="date"><b>Miércoles, 16 de diciembre de 2026</b>Edición de las 6:00 · Noticias contrastadas y con fuente</div>
+    <div class="side">
+      <div class="date" data-l="es"><b>Miércoles, 16 de diciembre de 2026</b>Edición de las 6:00 · Noticias contrastadas y con fuente</div>
+      <div class="date" data-l="eu"><b>2026ko abenduaren 16a, asteazkena</b>6:00ko edizioa · Albiste egiaztatuak, iturriarekin</div>
+      <div class="lang" role="group" aria-label="Idioma / Hizkuntza">
+        <button id="b-es" type="button" aria-pressed="true">Castellano</button>
+        <button id="b-eu" type="button" aria-pressed="false">Euskara</button>
+      </div>
+    </div>
   </div>
 </header>
-<nav aria-label="Secciones"><div class="scroll">
-  <a href="#resumen">Resumen</a><a href="#espana">España</a><a href="#euskadi">Euskadi</a><a href="#mundo">Internacional</a><a href="#economia">Economía</a><a href="#ciencia">Ciencia</a><a href="#deportes">Deportes</a><a href="#tiempo">El tiempo</a>
-</div></nav>
 
 <style>
 .hero{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;padding-top:24px}
@@ -66,7 +77,32 @@ nav a:hover,nav a:focus-visible{background:#ff7a63;color:#0d1b2e;outline:none}
 .brief li{counter-increment:b;display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;padding:10px 0;border-top:1px solid #23344d;font-size:16px}
 .brief li::before{content:counter(b);font:800 20px "Schibsted Grotesk",sans-serif;color:#ff7a63}
 @media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+.sec{padding-top:34px}
+.sec>h2{font-size:28px;font-weight:800;display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.sec>h2::after{content:"";flex:1;height:2px;background:var(--line)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px;display:flex;flex-direction:column}
+.card h3{font-size:21px;font-weight:700;margin-bottom:8px}
+.card p{margin:0 0 8px}
+.card .src{margin-top:auto;padding-top:6px}
+.card.wide{grid-column:1/-1}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px;margin-bottom:16px}
+.fig{background:var(--night);color:#fff;border-radius:16px;padding:18px 20px}
+.fig b{display:block;font:800 40px/1 "Schibsted Grotesk",sans-serif}
+.fig b.dn{color:#ff9a87}
+.fig b.up{color:#8fe0b0}
+.fig span{display:block;font-size:15px;opacity:.85;margin-top:6px}
+footer{margin-top:40px;background:var(--night);color:#c9d3e0;font-size:14px}
+footer .wrap{padding-top:24px;padding-bottom:36px}
+footer b{color:#fff}
 </style>
+
+<!-- ===================== CASTELLANO ===================== -->
+<div data-l="es" lang="es">
+<nav aria-label="Secciones"><div class="scroll">
+  <a href="#resumen">Resumen</a><a href="#espana">España</a><a href="#euskadi">Euskadi</a><a href="#mundo">Internacional</a><a href="#economia">Economía</a><a href="#ciencia">Ciencia</a><a href="#deportes">Deportes</a><a href="#tiempo">El tiempo</a>
+</div></nav>
+
 <section id="resumen" class="wrap hero">
   <article class="lead">
     <div class="tag">Unión Europea · Hoy</div>
@@ -87,17 +123,6 @@ nav a:hover,nav a:focus-visible{background:#ff7a63;color:#0d1b2e;outline:none}
   </aside>
 </section>
 
-<style>
-.sec{padding-top:34px}
-.sec>h2{font-size:28px;font-weight:800;display:flex;align-items:center;gap:12px;margin-bottom:14px}
-.sec>h2::after{content:"";flex:1;height:2px;background:var(--line)}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px;display:flex;flex-direction:column}
-.card h3{font-size:21px;font-weight:700;margin-bottom:8px}
-.card p{margin:0 0 8px}
-.card .src{margin-top:auto;padding-top:6px}
-.card.wide{grid-column:1/-1}
-</style>
 <section id="espana" class="wrap sec">
   <h2>España</h2>
   <div class="cards">
@@ -194,14 +219,6 @@ nav a:hover,nav a:focus-visible{background:#ff7a63;color:#0d1b2e;outline:none}
   </div>
 </section>
 
-<style>
-.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px;margin-bottom:16px}
-.fig{background:var(--night);color:#fff;border-radius:16px;padding:18px 20px}
-.fig b{display:block;font:800 40px/1 "Schibsted Grotesk",sans-serif}
-.fig b.dn{color:#ff9a87}
-.fig b.up{color:#8fe0b0}
-.fig span{display:block;font-size:15px;opacity:.85;margin-top:6px}
-</style>
 <section id="economia" class="wrap sec">
   <h2>Economía</h2>
   <div class="figs">
@@ -268,16 +285,220 @@ nav a:hover,nav a:focus-visible{background:#ff7a63;color:#0d1b2e;outline:none}
   </div>
 </section>
 
-<style>
-footer{margin-top:40px;background:var(--night);color:#c9d3e0;font-size:14px}
-footer .wrap{padding-top:24px;padding-bottom:36px}
-footer b{color:#fff}
-</style>
 <footer>
   <div class="wrap">
     <p><b>Cómo se hace Egunkari Zurimendi.</b> Cada noticia procede de agencias y medios reconocidos (EFE, Reuters, AP y prensa nacional y vasca) y se contrasta con una segunda fuente siempre que es posible. Si las fuentes dan cifras distintas, el dato se omite. No se publican rumores, opiniones ni noticias sin fuente. Los hechos previstos para hoy pueden cambiar a lo largo del día.</p>
   </div>
 </footer>
+</div>
 
+<!-- ===================== EUSKARA ===================== -->
+<div data-l="eu" lang="eu">
+<nav aria-label="Atalak"><div class="scroll">
+  <a href="#laburpena">Laburpena</a><a href="#espainia">Espainia</a><a href="#euskadi-eu">Euskadi</a><a href="#nazioartea">Nazioartea</a><a href="#ekonomia">Ekonomia</a><a href="#zientzia">Zientzia</a><a href="#kirolak">Kirolak</a><a href="#eguraldia">Eguraldia</a>
+</div></nav>
+
+<section id="laburpena" class="wrap hero">
+  <article class="lead">
+    <div class="tag">Europar Batasuna · Gaur</div>
+    <h2>Espainiar bat, Europako Banku Zentralaren buru</h2>
+    <p class="dek">EBko buruzagiek gaur Bruselan behin betiko oniritzia emango diote Pablo Hernández de Cos EBZko presidente izendatzeari, Christine Lagarderen ordez. Kargu hori beteko duen lehen espainiarra izango da.</p>
+    <p>Espainiako Bankuko gobernadore ohia azaroaren amaieran aukeratu zuten Hogeita Zazpiek, Klaas Knot herbeheretarraren aurretik, eta Europako Parlamentuak aste honetan babestu du, 477 boto aldeko eta 89 kontrako. Goi-bileran, Sánchezek presidente gisa egingo duen azkenean, Ukrainari laguntza eta Errusiaren gaineko presioa ere landuko dituzte.</p>
+    <p class="src">Iturriak: <a href="https://www.infobae.com/america/agencias/2026/12/15/lideres-de-la-ue-trataran-el-apoyo-a-ucrania-la-presion-a-rusia-y-nombramientos-del-bce/">EFE</a> · <a href="https://www.elespanol.com/invertia/economia/bancos-centrales/20261126/hernandez-cos-vence-halcon-holandes-knot-presidira-bce-puesto-poder-union-europea/1003744472828_0.html">El Español</a> · <a href="https://www.moncloa.com/2026/12/15/hernandez-de-cos-presidente-bce-4-3487707">Moncloa.com</a></p>
+  </article>
+  <aside class="brief" aria-label="Laburpen azkarra">
+    <h2>Gaur jakin beharrekoa</h2>
+    <ol>
+      <li>Errusiak eta Ukrainak gaur amaituko dute gerrako preso-trukerik handiena: 3.404 guztira.</li>
+      <li>Pentsioak % 3,5 igoko dira urtarrilean; azaroko inflazioa % 4,0ra jaitsi zen.</li>
+      <li>Redsysen aurkako zibererasoa: 500.000 txartel inguru kaltetuta; bankuak blokeatzen edo ordezkatzen ari dira.</li>
+      <li>NBEk hamaikagarrenez bozkatuko du Guterresen ordezkoa; abenduaren 31n doa.</li>
+      <li>Euria iritsi da Bizkaira: bost egun jarraian, asteazkenetik igandera.</li>
+    </ol>
+  </aside>
+</section>
+
+<section id="espainia" class="wrap sec">
+  <h2>Espainia</h2>
+  <div class="cards">
+    <article class="card">
+      <span class="tag">Politika</span>
+      <h3>Sánchez eta Feijóoren arteko botere-eskualdaketa abian</h3>
+      <p>Jarduneko presidenteak eta PPko buruzagiak bi ordu baino gehiago eman zituzten astelehenean Moncloan, azaroaren 29ko hauteskundeen ondoko txandakatzea abiatzeko. Gorteak abenduaren 23an eratuko dira; PPk eta Voxek data hori jarri diote euren akordioa ixteko. Inbestidura urtarrilean espero da.</p>
+      <p class="src"><a href="https://www.elconstitucional.es/es/nacional/politica/sanchez-dejara-moncloa-finales-enero-cuando-feijoo-tome-posesion-abrir-hoy-traspaso-poderes_12306_102.html">El Constitucional</a> · <a href="https://www.que.es/2026/12/15/traspaso-poderes-vox-feijoo/">Qué!</a></p>
+    </article>
+    <article class="card">
+      <span class="tag">Hil-berria</span>
+      <h3>Agur Pasqual Maragalli</h3>
+      <p>Bartzelona olinpikoko alkatea (1982-1997) eta Generalitateko presidentea (2003-2006) igandean hil zen, 85 urte zituela. 2007an Alzheimerra zuela jakinarazi zuen, eta gaixotasuna ikertzeko fundazio bat sortu zuen. Sánchez gaur joango da hileta-ganberara.</p>
+      <p class="src"><a href="https://en.ara.cat/politics/goodbye-to-pasqual-maragall-olympic-mayor-and-the-most-beloved-president_1_5942403.html">Ara</a> · <a href="https://www.articulo14.es/politica/muere-a-los-85-anos-pasqual-maragall-alcalde-de-los-juegos-de-barcelona92-y-president-del-estatut-20261213.html">Artículo 14</a></p>
+    </article>
+    <article class="card">
+      <span class="tag">Segurtasuna</span>
+      <h3>Redsysen aurkako zibererasoa: milioi erdi txartel</h3>
+      <p>Espainiako bankuen ordainketa-plataformak onartu du azaroaren 30ean atzemandako eraso batek 500.000 txartel inguru kaltetu zituela, bere sistemaren % 0,34 baino gutxiago, datuak eskuz idazten diren online erosketetan. Zure bankuak abisatzen badizu, jarraitu haren argibideei kanal ofizialen bidez.</p>
+      <p class="src"><a href="https://www.xataka.com/seguridad/redsys-confirma-ciberataque-unas-500-000-tarjetas-bancarias-potencialmente-afectadas-espana">Xataka</a> · <a href="https://es.ara.cat/economia/banca/redsys-red-utilizan-bancos-detecta-fraude-500-000-tarjetas_1_5943386.html">Ara</a> · Reuters</p>
+    </article>
+    <article class="card">
+      <span class="tag">Auzitegiak</span>
+      <h3>Julio Iglesiasek salatutako kazetariek deklaratuko dute</h3>
+      <p>elDiario.es-eko zuzendari Ignacio Escolarrek eta hedabideko lau kazetarik ikertu gisa deklaratuko dute gaur, abeslariak etxeko langile ohiei buruzko erreportajeengatik jarritako kerelaren ondorioz.</p>
+      <p class="src"><a href="https://www.infobae.com/espana/agencias/2026/12/15/hoy-sera-noticia-miercoles-16-de-diciembre/">EFE (Infobae)</a></p>
+    </article>
+  </div>
+</section>
+
+<section id="euskadi-eu" class="wrap sec">
+  <h2>Euskadi</h2>
+  <div class="cards">
+    <article class="card">
+      <span class="tag">Eusko Jaurlaritza</span>
+      <h3>Pradales, Gernikatik: autogobernuan «ez atzerapausorik»</h3>
+      <p>Gobernu Kontseilua atzo bildu zen Batzar Etxean, Leizaola lehendakaria erbestetik itzuli zeneko 47. urteurrenean. Pradalesek ohartarazi zuen irmotasun demokratikoz jardungo duela inork autogobernua higatu nahi badu, eta PPren etorkizuneko Gobernuarekin «errespetuan oinarritutako» harremana eskatu zuen.</p>
+      <p class="src"><a href="https://www.noticiasdegipuzkoa.eus/politica/2026/12/15/psoe-pradales-euskadi-autogobierno-11858719.html">Noticias de Gipuzkoa</a> · <a href="https://www.infobae.com/espana/agencias/2026/12/15/el-gobierno-vasco-actuara-con-firmeza-democratica-si-intentan-erosionar-el-autogobierno/">EFE</a> · <a href="https://cronicavasca.elespanol.com/politica/20261215/pradales-gobierno-pp-esteban-insiste-sanitario-vox/1003742820493_0.html">Crónica Vasca</a></p>
+    </article>
+    <article class="card">
+      <span class="tag">Bilbo</span>
+      <h3>Babes ofizialeko 113 alokairu-etxebizitza Zorrotzaurren 2029rako</h3>
+      <p>Alokabidek 2029 erdialdean babes ofizialeko 113 etxebizitza emango ditu alokairuan Zorrotzaurre uhartean.</p>
+      <p class="src"><a href="https://www.deia.eus/Bilbao/pagina-967/">Deia</a></p>
+    </article>
+    <article class="card">
+      <span class="tag">Eguraldia</span>
+      <h3>Eguzkiari agur: bost egun euritsu Bizkaian</h3>
+      <p>Asteartea eguzkitsua izan zen, Bilbon 17 gradu arte, baina AEMETek euria aurreikusten du gaurtik, asteazkena, igandera arte. Euskadi abisua duten zortzi erkidegoen artean dago, euri, haize, hotz, laino edo olatuengatik.</p>
+      <p class="src"><a href="https://bilbaohiria.com/bilbao/tiempo-bilbao-bizkaia-hoy-martes-15-diciembre-2026-aemet">Bilbao Hiria</a> · <a href="https://www.elplural.com/sociedad/ocho-comunidades-aviso-miercoles-lluvia-viento-frio-olas_807312102">El Plural</a></p>
+    </article>
+  </div>
+</section>
+
+<section id="nazioartea" class="wrap sec">
+  <h2>Nazioartea</h2>
+  <div class="cards">
+    <article class="card">
+      <span class="tag">Ukraina</span>
+      <h3>Gerrako preso-trukerik handiena</h3>
+      <p>Errusiak eta Ukrainak 500 preso trukatu zituzten atzo alde bakoitzetik Bielorrusiako mugan, AEBen bitartekaritzaz negoziatutako 3.404 laguneko trukearen lehen fasean. Gaur amaitu behar da. Batzuk 2022tik zeuden gatibu.</p>
+      <p class="src"><a href="https://www.pbs.org/newshour/world/russia-and-ukraine-say-theyve-exchanged-500-prisoners-of-war-from-each-side">AP (PBS)</a> · <a href="https://www.aljazeera.com/news/2026/12/15/russia-and-ukraine-conduct-largest-prisoner-swap-of-war">Al Jazeera</a> · <a href="https://www.cbsnews.com/news/russia-ukraine-prisoner-exchange-belarus-border-us-mediated/">CBS</a></p>
+    </article>
+    <article class="card">
+      <span class="tag">Ukraina</span>
+      <h3>Parisek gaur bilduko du misilen aurkako koalizioa</h3>
+      <p>Macronek eta Zelenskik adostu zuten bilera hau, Ukrainaren defentsak misil balistikoen aurka indartzeko. Reutersek aipatutako diplomatikoen arabera, Zelenski Parisera joango da. Espainia koalizioa sortu zuten hamar kideetako bat da.</p>
+      <p class="src"><a href="https://www.usnews.com/news/world/articles/2026-12-10/missile-defence-coalition-to-meet-in-paris-on-wednesday-macron-says">Reuters (US News)</a> · <a href="https://gsmglobalnews.com/article/d20261210-freyja1.html">GSM Global News</a></p>
+    </article>
+    <article class="card">
+      <span class="tag">NBE</span>
+      <h3>Nazio Batuak, buruzagirik gabe geratzeko zorian</h3>
+      <p>Segurtasun Kontseiluak ez du akordiorik lortu António Guterres ordezkatzeko; haren agintaldia abenduaren 31n amaitzen da. Hamar bozketa huts egin ondoren, gaur hamaikagarrena egitekoa da. Guterresek ez du jarraituko urtarrilaren 1ean, ordezkorik ez badago ere.</p>
+      <p class="src"><a href="https://www.usnews.com/news/us/articles/2026-12-04/un-still-hasnt-agreed-on-its-next-secretary-general-as-dec-31-deadline-nears">AP</a> · <a href="https://saudigazette.com.sa/article/666970/world/un-deadlock-leaves-world-body-without-a-successor-for-guterres">Saudi Gazette</a></p>
+    </article>
+    <article class="card">
+      <span class="tag">Israel</span>
+      <h3>Netanyahu gabeko lehen astea</h3>
+      <p>Gadi Eisenkot lehen ministroa da hilaren 10etik, Knessetaren konfiantza 58 botorekin 50en aurka lortu ondoren. Netanyahuk azken 30 urteetatik 19tan gobernatu zuen. Kaja Kallas Europako diplomaziaren buruak aste honetan bisitatu du Jerusalem.</p>
+      <p class="src"><a href="https://www.pbs.org/newshour/world/eisenkot-sworn-in-as-israels-next-prime-minister-after-winning-vote-in-parliament">AP (PBS)</a> · <a href="https://www.aljazeera.com/news/2026/12/10/israels-gadi-eisenkot-wins-confidence-vote-ousting-netanyahu-as-pm">Al Jazeera</a></p>
+    </article>
+    <article class="card">
+      <span class="tag">G20</span>
+      <h3>Miami: merkataritza-akordioak eta ezezkoak</h3>
+      <p>Indiak eta AEBek behin-behineko merkataritza-akordioa itxi zuten. Mexiko Washingtonekin itunik gabe zihoan, eta Kanadak ohartarazi zuen ez duela sinatuko AEBetako automobilgintza bakarrik babesten duen akordiorik.</p>
+      <p class="src"><a href="https://sg.news.yahoo.com/latest-news-bulletin-december-15th-170026468.html">Reuters</a></p>
+    </article>
+    <article class="card">
+      <span class="tag">India</span>
+      <h3>Berrogeita hamar meatzari inguru harrapatuta</h3>
+      <p>Gutxienez 50 langile harrapatuta zeuden atzo Indiako ekialdeko ikatz-meatze batean, istripua gertatu eta 36 ordura, salbamendu-taldeak haiengana iristen saiatzen ziren bitartean.</p>
+      <p class="src"><a href="https://sg.news.yahoo.com/latest-news-bulletin-december-15th-060032463.html">Reuters</a></p>
+    </article>
+  </div>
+</section>
+
+<section id="ekonomia" class="wrap sec">
+  <h2>Ekonomia</h2>
+  <div class="figs">
+    <div class="fig"><b class="up">+% 3,5</b><span>pentsio kontributiboen igoera urtarrilean</span></div>
+    <div class="fig"><b>% 4,0</b><span>azaroko KPIa, urrian baino bederatzi hamarren gutxiago</span></div>
+    <div class="fig"><b class="dn">−% 0,74</b><span>Ibex 35 atzo: 18.878 puntutan itxi zen</span></div>
+  </div>
+  <div class="cards">
+    <article class="card">
+      <h3>Pentsioak % 3,5 igoko dira 2027an</h3>
+      <p>INEk berretsi zuen azaroko inflazioa % 4,0an geratu zela, aurreratutako datua baino hamarren bat gutxiago, erregaiak merkatu direlako. Urteko batez bestekoak % 3,5ean finkatzen du errebalorizazioa urtarrileko nominatik aurrera; gutxieneko pentsioak eta Bizitzeko Gutxieneko Diru-sarrera gehiago igoko dira.</p>
+      <p class="src"><a href="https://www.eldiario.es/economia/pensiones-subiran-3-5-2027-aumentan-minimas-no-contributivas-imv_1_13736640.html">elDiario.es</a> · <a href="https://www.democrata.es/economia/ipc-noviembre-2026-inflacion-pensiones/">Demócrata</a></p>
+    </article>
+    <article class="card">
+      <h3>Bankuek 19.000 puntuen azpira eraman dute Ibexa</h3>
+      <p>Indizea % 0,74 jaitsi zen eta 18.878,30 puntutan itxi zen, bankuen beherakadak eraginda, Redsysen aurkako zibererasoaren ondoren. Bost saio jarraian daramatza behera, nahiz eta urtean hobekien eusten dioten Europako indizeetako bat izaten jarraitzen duen.</p>
+      <p class="src"><a href="https://www.elperiodicodeceuta.es/cierre-ibex-35-15-de-diciembre-de-2026/">El Periódico de Ceuta</a> · <a href="https://herqles.com/2026/12/15/analisis-mercados-15-de-diciembre-de-2026/">Herqles</a> · <a href="https://www.elespanol.com/invertia/mercados/20261215/ibex-bolsa-directo-hoy-cotizaciones-noticias-tiempo-real/1003744494729_10.html">El Español</a></p>
+    </article>
+  </div>
+</section>
+
+<section id="zientzia" class="wrap sec">
+  <h2>Zientzia</h2>
+  <div class="cards">
+    <article class="card">
+      <h3>Bizitzarako funtsezko molekula bat, Titanen</h3>
+      <p>Astronomoek lehen aldiz detektatu dute metanimina Titanen atmosferan, Saturnoren ilargirik handienean, Txileko ALMA irrati-teleskopioarekin. Molekula prebiotikoa da; egileek azpimarratzen dute ez duela bizitzarik adierazten, baina haren kimika organikoari buruzko arrastoak ematen dituela.</p>
+      <p class="src"><a href="https://www.biobiochile.cl/noticias/ciencia-y-tecnologia/astronomia/2026/12/15/alma-detecta-metanimina-en-la-atmosfera-de-titan-una-molecula-clave-para-el-origen-de-la-vida.shtml">BioBioChile</a> · The Astrophysical Journal Letters</p>
+    </article>
+    <article class="card">
+      <h3>Inoiz izan den eskorpioirik handiena</h3>
+      <p>Ikerketa batek berretsi du metro bat inguruko harrapari historiaurreko bat izan zela ezagutzen den eskorpioirik handiena, eta horrela argitu du 150 urte baino gehiagoko misterio fosil bat.</p>
+      <p class="src"><a href="https://www.sciencedaily.com/">ScienceDaily</a></p>
+    </article>
+  </div>
+</section>
+
+<section id="kirolak" class="wrap sec">
+  <h2>Kirolak</h2>
+  <div class="cards">
+    <article class="card">
+      <span class="tag">Athletic</span>
+      <h3>Puntu bat erreskatatuta Riazorren (1-1)</h3>
+      <p>Deportivok 18. minutuan sartu zuen gola, defentsako zalantza bat aprobetxatuta. Athleticek menderatu zuen (17 jaurtiketa, baloiaren % 70 inguru) eta azken minutuetan berdindu zuen, Villaresen atzera-gol batekin, korner baten ondoren. 24 puntu ditu 16 jardunalditan.</p>
+      <p class="src"><a href="https://www.democrata.es/deportes/futbol/deportivo-deja-escapar-victoria-athletic-en-minuto-84-ya-prepara-visita-real-madrid/">Demócrata</a> · <a href="https://www.elgoldigital.com/futbol/rc-deportivo-coruna/deportivo-athletic-resultado-cronica-nsongo-villares-propia-jornada-16/">El Gol Digital</a> · <a href="https://www.flashscore.com/news/soccer-laliga-deportivo-a-coruna-vs-athletic-club-report-2026-12-13/f5jPMIGE/">Flashscore</a></p>
+    </article>
+    <article class="card">
+      <span class="tag">Reala</span>
+      <h3>Realak ratxa txarra eten du Getaferen aurka (2-0)</h3>
+      <p>Talde txuri-urdinak igandean irabazi zion Bordalásen Getafeari 16. jardunaldian, eta emaitza txarren krisiari fren eman zion.</p>
+      <p class="src"><a href="https://www.teleprensa.com/deportes/cronica-real-sociedad-frena-desplome-athletic-rasca-regalo-riazor/202612131942152580415.html">Teleprensa</a></p>
+    </article>
+  </div>
+</section>
+
+<section id="eguraldia" class="wrap sec">
+  <h2>Eguraldia</h2>
+  <div class="cards">
+    <article class="card wide">
+      <h3>Eguraldi-aldaketa: Atlantikoko fronteak sartzen ari dira</h3>
+      <p>Antizikloia erretiratzen ari da eta mendebaldetik ekialdera aurreratuko diren fronteak iristen dira, ekialdeko herenera iritsi gabe. Abisuak daude Andaluzian, Aragoin, Kantabrian, Gaztela eta Leonen, Gaztela-Mantxan, Katalunian, Galizian eta Euskadin, euri, haize, tenperatura baxu, laino edo olatuengatik, eta elurra mendebaldeko Kantauri mendilerroan, 900 metro ingurutik gora.</p>
+      <p class="src"><a href="https://www.elplural.com/sociedad/ocho-comunidades-aviso-miercoles-lluvia-viento-frio-olas_807312102">El Plural</a> · RTVE · <a href="https://www.aemet.es/es/eltiempo/prediccion/avisos">AEMETen abisu ofizialak</a></p>
+    </article>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p><b>Nola egiten den Egunkari Zurimendi.</b> Albiste bakoitza agentzia eta hedabide ezagunetatik dator (EFE, Reuters, AP eta Espainiako eta Euskal Herriko prentsa), eta ahal den guztietan bigarren iturri batekin kontrastatzen da. Iturriek zifra desberdinak ematen badituzte, datua kendu egiten da. Ez da zurrumurru, iritzi edo iturririk gabeko albisterik argitaratzen. Gaurko aurreikusitako gertaerak alda daitezke egunean zehar. Euskarazko bertsioa Claude-k idatzi du gaztelaniazko jatorrizkotik abiatuta.</p>
+  </div>
+</footer>
+</div>
+
+<script>
+{
+  const root=document.documentElement,bes=document.getElementById('b-es'),beu=document.getElementById('b-eu');
+  function set(l,save){
+    root.classList.toggle('eu',l==='eu');root.lang=l;
+    bes.setAttribute('aria-pressed',l==='es');beu.setAttribute('aria-pressed',l==='eu');
+    if(save){try{localStorage.setItem('zm-lang',l)}catch(e){}}
+  }
+  set(root.classList.contains('eu')?'eu':'es',false);
+  bes.addEventListener('click',()=>set('es',true));
+  beu.addEventListener('click',()=>set('eu',true));
+}
+</script>
 </body>
 </html>
