@@ -497,5 +497,74 @@ footer b{color:#fff}
   beu.addEventListener('click',()=>set('eu',true));
 }
 </script>
+
+<!-- ===================== LECTOR DE NOTICIAS ===================== -->
+<style>
+.card,.lead{cursor:pointer;transition:transform .15s,box-shadow .15s}
+.card:hover,.lead:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(13,27,46,.12)}
+.card:focus-visible,.lead:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.more{display:none}
+.rmore{display:inline-block;margin-top:8px;font-weight:700;font-size:15px;color:var(--acc)}
+#rd{position:fixed;inset:0;z-index:20;background:rgba(8,14,24,.6);display:none;overflow-y:auto;padding:24px 12px}
+#rd.on{display:block}
+#rd .pan{background:var(--card);color:var(--ink);max-width:720px;margin:0 auto;border-radius:20px;padding:28px 26px 30px;position:relative}
+#rd .x{position:sticky;top:0;float:right;width:44px;height:44px;border-radius:50%;border:0;background:var(--night);color:#fff;font-size:24px;line-height:1;cursor:pointer;margin:-8px -6px 8px 12px}
+#rd .x:focus-visible{outline:3px solid var(--acc)}
+#rd h2{font-size:clamp(26px,5vw,36px);font-weight:800;margin:4px 0 16px;letter-spacing:-.01em}
+#rd .body p{font-size:18px;line-height:1.65;margin:0 0 14px}
+#rd .body h4{font:700 18px "Schibsted Grotesk",sans-serif;margin:20px 0 8px}
+#rd .body ul{margin:0 0 14px;padding-left:22px;font-size:17px}
+#rd .go{border-top:1px solid var(--line);margin-top:20px;padding-top:16px}
+#rd .go b{display:block;font-size:15px;margin-bottom:10px}
+#rd .go a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;margin:0 8px 8px 0;border-radius:999px;background:var(--night);color:#fff;text-decoration:none;font-weight:600;font-size:15px}
+#rd .go span{display:inline-block;margin:0 8px 8px 0;font-size:15px;color:var(--mute)}
+#rd .note{font-size:13px;color:var(--mute);margin-top:12px}
+body.lock{overflow:hidden}
+</style>
+<div id="rd" role="dialog" aria-modal="true" aria-labelledby="rd-t"><div class="pan">
+  <button class="x" type="button" aria-label="Cerrar">×</button>
+  <div class="tag" id="rd-g"></div>
+  <h2 id="rd-t"></h2>
+  <div class="body" id="rd-b"></div>
+  <div class="go" id="rd-s"></div>
+  <p class="note" id="rd-n"></p>
+</div></div>
+<script>
+{
+  const T={es:{more:'Leer más ›',go:'Lee la noticia completa en:',close:'Cerrar',note:'Resumen ampliado escrito con nuestras propias palabras a partir de las fuentes enlazadas; no añade datos que no aparezcan en ellas.'},
+           eu:{more:'Gehiago irakurri ›',go:'Irakurri albiste osoa hemen:',close:'Itxi',note:'Iturri estekatuetan oinarrituta gure hitzekin idatzitako laburpen zabaldua; ez du haietan ageri ez den daturik gehitzen.'}};
+  const rd=document.getElementById('rd'),g=document.getElementById('rd-g'),t=document.getElementById('rd-t'),b=document.getElementById('rd-b'),sv=document.getElementById('rd-s'),n=document.getElementById('rd-n'),x=rd.querySelector('.x');
+  let last=null;
+  const lang=el=>el.closest('[data-l]')?.dataset.l||'es';
+  document.querySelectorAll('article.card,article.lead').forEach(c=>{
+    c.tabIndex=0;c.setAttribute('role','button');
+    const m=document.createElement('span');m.className='rmore';m.textContent=T[lang(c)].more;
+    const src=c.querySelector('.src');(src?src.before(m):c.append(m));
+    c.addEventListener('click',e=>{if(e.target.closest('a'))return;open(c)});
+    c.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open(c)}});
+  });
+  function open(c){
+    const L=T[lang(c)];last=c;
+    g.textContent=c.querySelector('.tag')?.textContent||'';
+    t.textContent=(c.querySelector('h3,h2')||{}).textContent||'';
+    b.replaceChildren();
+    const more=c.querySelector('.more');
+    if(more){b.append(...[...more.children].map(e=>e.cloneNode(true)))}
+    else{c.querySelectorAll('p:not(.src)').forEach(p=>b.append(p.cloneNode(true)))}
+    sv.replaceChildren();const h=document.createElement('b');h.textContent=L.go;sv.append(h);
+    const src=c.querySelector('.src');
+    if(src){src.childNodes.forEach(nd=>{
+      if(nd.nodeName==='A'){const a=document.createElement('a');a.href=nd.href;a.target='_blank';a.rel='noopener';a.textContent=nd.textContent+' ↗';sv.append(a)}
+      else{const tx=nd.textContent.replace(/Fuentes?:|Iturriak:|·/g,'').trim();if(tx){const s=document.createElement('span');s.textContent=tx;sv.append(s)}}
+    })}
+    n.textContent=more?L.note:'';x.setAttribute('aria-label',L.close);
+    rd.classList.add('on');document.body.classList.add('lock');rd.scrollTop=0;x.focus();
+  }
+  function close(){rd.classList.remove('on');document.body.classList.remove('lock');last&&last.focus()}
+  x.addEventListener('click',close);
+  rd.addEventListener('click',e=>{if(e.target===rd)close()});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&rd.classList.contains('on'))close()});
+}
+</script>
 </body>
 </html>
