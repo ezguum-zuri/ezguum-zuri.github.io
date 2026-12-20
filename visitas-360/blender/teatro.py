@@ -15,7 +15,7 @@ col = sc.collection
 def mat(name, color, rough=0.5, metal=0.0, emit=None, strength=1.0, sheen=0.0):
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     m.use_nodes = True
-    b = m.node_tree.nodes['Principled BSDF']
+    b = next(n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
     b.inputs['Base Color'].default_value = (*color, 1)
     b.inputs['Roughness'].default_value = rough
     b.inputs['Metallic'].default_value = metal
@@ -98,7 +98,7 @@ ribbon('paraiso', R_OUT, 13.7, 16.0, CREAM)
 bm = bmesh.new(); bmesh.ops.create_circle(bm, cap_ends=True, segments=64, radius=13.5)
 c = obj('techo', bm, CREAM); c.location = (0, 0, 16.0)
 dome = mat('cupula', (0.3, 0.45, 0.6), 0.6)
-nt = dome.node_tree; b = nt.nodes['Principled BSDF']
+nt = dome.node_tree; b = next(n for n in nt.nodes if n.type=='BSDF_PRINCIPLED')
 tex = nt.nodes.new('ShaderNodeTexWave'); tex.inputs['Scale'].default_value = 1.6
 tex.wave_type = 'RINGS'; tex.inputs['Distortion'].default_value = 4
 ramp = nt.nodes.new('ShaderNodeValToRGB')
@@ -177,7 +177,7 @@ for r in range(12):
 
 # ---------- world, camera, render
 w = sc.world or bpy.data.worlds.new('W'); sc.world = w; w.use_nodes = True
-w.node_tree.nodes['Background'].inputs['Color'].default_value = (0.01, 0.008, 0.006, 1)
+next(n for n in w.node_tree.nodes if n.type=='BACKGROUND').inputs['Color'].default_value = (0.01, 0.008, 0.006, 1)
 cd = bpy.data.cameras.new('cam'); cd.type = 'PANO'
 try: cd.panorama_type = 'EQUIRECTANGULAR'
 except Exception: cd.cycles.panorama_type = 'EQUIRECTANGULAR'
