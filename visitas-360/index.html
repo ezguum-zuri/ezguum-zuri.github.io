@@ -25,6 +25,9 @@ button{cursor:pointer}
 #pano{position:fixed;inset:0;background:#000}
 .pnlm-load-box{background:var(--panel)!important;border-radius:14px!important;font-family:Outfit,sans-serif!important}
 .pnlm-lbar-fill{background:var(--acc)!important}
+.hs{width:0!important;height:0!important;background:none!important}
+.hs span{position:absolute;transform:translate(-50%,-50%);display:block;background:var(--acc);color:#1a0d08;padding:10px 16px;border-radius:999px;font:600 15px/1.2 Outfit,sans-serif;white-space:nowrap;box-shadow:0 4px 18px #0008;cursor:pointer;max-width:70vw;overflow:hidden;text-overflow:ellipsis}
+.hs.back span{background:rgba(13,16,20,.85);color:var(--ink);border:1px solid var(--line)}
 .pnlm-controls-container{top:calc(110px + env(safe-area-inset-top))!important;left:auto!important;right:12px}
 #top{position:fixed;top:0;left:0;right:0;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;background:linear-gradient(#000c,#0000);z-index:5}
 #top h1{margin:0;font-size:20px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
@@ -99,7 +102,7 @@ const TOURS=[
   S('3/3f','Fuente_De%2C_Parador_360.jpg','Fuente Dé, al pie de los Picos','Ahora, la montaña. Estamos en la campa de Fuente Dé, en Liébana, rodeados por las paredes del macizo central de los Picos de Europa. De aquí sale el teleférico que sube a la parte alta, salvando unos 750 metros de desnivel en pocos minutos.','Luis Fermín Turiel Peredo','CC BY-SA 4.0'),
   S('1/17','Fuente_De%2C_Pe%C3%B1a_Vieja_360.jpg','Fuente Dé, hacia Peña Vieja','Última parada, más cerca de las cumbres. Peña Vieja, de más de 2.600 metros, es una de las cimas más conocidas del macizo central. Busca las canales de roca caliza: los glaciares y el agua las fueron labrando durante miles de años.','Luis Fermín Turiel Peredo','CC BY-SA 4.0')
  ]},
- {id:'murcia',short:'⛪ Catedral de Murcia',name:'Catedral de Murcia, de la plaza a la torre',stops:[
+ {id:'murcia',room:1,short:'⛪ Catedral de Murcia',name:'Catedral de Murcia, de la plaza a la torre',stops:[
   S('3/3b','Catedral_de_Murcia_-_Plaza_del_Cardenal_Belluga.jpg','Plaza del Cardenal Belluga','Empezamos frente a la fachada principal de la catedral de Santa María, una de las grandes obras del barroco español, del siglo XVIII. Fíjate en cómo se curva hacia dentro, como un retablo de piedra abierto a la plaza.','Galopax','CC BY-SA 4.0'),
   S('2/21','Catedral_de_Murcia_-_Puerta_de_los_Ap%C3%B3stoles.jpg','Puerta de los Apóstoles','Damos la vuelta al edificio hasta esta portada gótica del siglo XV. Mientras la fachada principal es barroca, este lado conserva la catedral medieval: la obra se alargó durante siglos y cada época dejó su estilo.','Galopax','CC BY-SA 4.0'),
   S('d/dd','Catedral_de_Murcia_-_Transepto_y_presbiterio.jpg','Transepto y presbiterio','Ya dentro. Estamos en el cruce de las naves, con el altar mayor y el coro a la vista. Mira hacia arriba para ver las bóvedas góticas y cómo la luz entra por lo alto.','Galopax','CC BY-SA 4.0'),
@@ -113,6 +116,26 @@ const TOURS=[
   S('8/81','360_panorama_Fountain_of_the_Fallen_Angel_Madrid_2026-08-15_05-06-50_1.jpg','Fuente del Ángel Caído','Una curiosidad que pocas ciudades tienen: una estatua dedicada a Lucifer en el momento de su caída. La escultura es de Ricardo Bellver y se instaló aquí como fuente a finales del siglo XIX.','G. Edward Johnson','CC BY 4.0'),
   S('7/70','360_panorama_Madrid_from_Temple_of_Debod_2026-08-15_06-35-25_1.jpg','Parque de la Montaña, junto a Debod','Terminamos en el templo de Debod, un templo egipcio de más de 2.000 años que Egipto regaló a España en agradecimiento por ayudar a salvar monumentos de Nubia. Desde este alto se ve el Palacio Real y la Casa de Campo.','G. Edward Johnson','CC BY 4.0')
  ]},
+ {id:'artsmetiers',room:1,short:'🏛️ Museo Arts et Métiers',name:'Museo de Artes y Oficios, París',stops:[
+  S('9/98','Mus%C3%A9e_des_Arts_et_M%C3%A9tiers_%28360_interior%29_03.jpg','La escalera de honor','Bienvenido al Musée des Arts et Métiers, uno de los museos de técnica más antiguos del mundo: nació en 1794, en plena Revolución francesa, para guardar máquinas e inventos y enseñar con ellos. Empezamos en la gran escalera que sube a las salas.','Ivan Ruggiero','CC BY-SA 4.0'),
+  S('a/a1','Mus%C3%A9e_des_Arts_et_M%C3%A9tiers_%28360_interior%29_01.jpg','Galería de vitrinas','Las colecciones se reparten por temas: instrumentos científicos, materiales, comunicación, energía, mecánica, construcción y transportes. En vitrinas como estas hay aparatos originales que usaron científicos e inventores de los siglos XVIII y XIX.','Ivan Ruggiero','CC BY-SA 4.0'),
+  S('c/c4','Mus%C3%A9e_des_Arts_et_M%C3%A9tiers_%28360_interior%29.jpg','Sala de máquinas','Aquí las piezas salen de las vitrinas. El museo conserva modelos y máquinas reales a tamaño natural, desde telares hasta motores, para entender cómo cambió el trabajo con la Revolución Industrial.','Ivan Ruggiero','CC BY-SA 4.0'),
+  S('1/16','Mus%C3%A9e_des_Arts_et_M%C3%A9tiers_%28360_interior%29_02.jpg','Otra galería del museo','El edificio es el antiguo priorato de Saint-Martin-des-Champs, un monasterio medieval reconvertido. Fíjate en cómo las salas largas y luminosas aprovechan los antiguos espacios del convento.','Ivan Ruggiero','CC BY-SA 4.0'),
+  S('7/74','Ancienne_%C3%89glise_Saint-Martin_des_Champs_%28360_interior%29.jpg','La iglesia de Saint-Martin-des-Champs','El final más espectacular: una iglesia medieval llena de máquinas. Aquí cuelga un péndulo de Foucault, el experimento que en 1851 demostró que la Tierra gira, y entre los arcos hay automóviles antiguos y los primeros aviones, como el de Blériot, el primero que cruzó el canal de la Mancha.','Ivan Ruggiero','CC BY-SA 4.0')
+ ]},
+ {id:'peral',room:1,short:'⚓ Submarino Peral',name:'Museo Naval de Cartagena: el submarino Peral',stops:[
+  S('7/7b','Sala_Isaac_Peral_-_Submarino_Peral.jpg','El submarino Peral','Estamos en la sala del Museo Naval de Cartagena dedicada a Isaac Peral. En el centro, su submarino, botado en 1888: uno de los primeros submarinos movidos por electricidad y capaz de lanzar torpedos bajo el agua.','Galopax','CC BY-SA 4.0'),
+  S('2/2a','Sala_Isaac_Peral_-_Escotilla_Submarino_Peral.jpg','La escotilla de acceso','Nos asomamos a la escotilla por la que entraba la tripulación. Imagina el espacio de dentro: estrecho, lleno de baterías y mandos. Durante décadas el submarino estuvo expuesto al aire libre en el puerto; desde 2013 se conserva aquí, a cubierto.','Galopax','CC BY-SA 4.0'),
+  S('d/d7','Sala_Isaac_Peral_-_Legado_Isaac_Peral.jpg','El legado de Isaac Peral','Isaac Peral era un marino e inventor nacido en Cartagena. En esta sala se reúnen retratos, documentos y objetos suyos. Su proyecto no tuvo apoyo oficial para seguir adelante, pero hoy se le reconoce como un pionero de la navegación submarina.','Galopax','CC BY-SA 4.0')
+ ]},
+ {id:'arqueo',room:1,short:'🏺 Arqueología',name:'Museos de arqueología: Murcia y Madrid',stops:[
+  S('b/bb','Acceso_al_MAM.jpg','Museo Arqueológico de Murcia','Entramos en el Museo Arqueológico de Murcia, en la Gran Vía Alfonso X el Sabio. Guarda restos de la región desde la Prehistoria hasta la Edad Media. Esta foto se hizo durante la Noche de los Museos, cuando abre hasta tarde.','Galopax','CC BY-SA 4.0'),
+  S('1/1d','Recepcion_e_informaci%C3%B3n_MAM.jpg','Recepción','El vestíbulo, donde empieza el recorrido. El museo sigue un orden cronológico: cuanto más avanzas, más cerca del presente están las piezas.','Galopax','CC BY-SA 4.0'),
+  S('2/20','Sala_0_del_Museo_Arqueol%C3%B3gico_de_Murcia.jpg','Sala 0, la introducción','Esta sala sirve de presentación: explica qué hace la arqueología y cómo se excava, se data y se interpreta lo que aparece bajo tierra.','Galopax','CC BY-SA 4.0'),
+  S('8/8f','Sala_XII_-_Iberos.jpg','Sala de los íberos','Los íberos poblaron el sureste de la península antes de la llegada de Roma. En Murcia dejaron poblados, santuarios y necrópolis, y de ahí salen muchas de las piezas de esta sala.','Galopax','CC BY-SA 4.0'),
+  S('8/86','Vitrina_anular_-_Sector_4.jpg','Fíbulas y espadas','Una vitrina circular dedicada a fíbulas y espadas. Las fíbulas eran los imperdibles de la Antigüedad, para sujetar la ropa, y muchas son pequeñas joyas. Las armas solían enterrarse con sus dueños.','Galopax','CC BY-SA 4.0'),
+  S('1/12','Panorama_del_%22patio_romano%22_en_el_Museo_Arqueol%C3%B3gico_Nacional.jpg','Bonus: el patio romano del MAN','Saltamos a Madrid, al Museo Arqueológico Nacional. Su patio cubierto está dedicado a la Hispania romana, con esculturas y mosaicos bajo una gran cubierta de cristal.','Ángel M. Felicísimo','CC BY 4.0')
+ ]},
  {id:'sueltas',short:'🏔️ Lerma y Teide',name:'Escapadas: Lerma y el Teide',stops:[
   S('9/96','Plaza_Mayor_Lerma%2C_360.jpg','Plaza Mayor de Lerma','En Burgos, una de las plazas más grandes de España. La mandó trazar el duque de Lerma, valido del rey Felipe III, a comienzos del siglo XVII. Al frente, su palacio ducal, hoy convertido en parador.','Luis Fermín Turiel Peredo','CC BY-SA 4.0'),
   S('f/fc','El_Teide_Tenerife_Photosphere.jpg','El Teide desde la TF-21','Saltamos a Tenerife. El Teide, con 3.715 metros, es la montaña más alta de España, y su parque nacional es Patrimonio de la Humanidad. Mira el suelo: coladas de lava y piedra volcánica hasta donde alcanza la vista.','Gjacquenot','CC BY-SA 3.0')
@@ -125,12 +148,20 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 let tour=TOURS[0],idx=0,guided=false,timer=null,voice=false,viewer=null,uid=0;
 
 const sid=(t,i)=>t.id+'-'+i;
-function sceneCfg(st){return{type:'equirectangular',panorama:st.img,title:'',hfov:100,autoLoad:true,autoRotate:-2,autoRotateInactivityDelay:4000,crossOrigin:'anonymous'}}
+function mk(div,a){div.classList.add(a.c);const s=document.createElement('span');s.textContent=a.t;div.appendChild(s)}
+function spots(t,i){
+  const w=t.room?'sala':'parada',hs=[];
+  if(t.stops[i+1])hs.push({pitch:-10,yaw:0,type:'scene',sceneId:sid(t,i+1),cssClass:'hs',createTooltipFunc:mk,createTooltipArgs:{c:'fwd',t:'Siguiente '+w+': '+t.stops[i+1].title+' ›'}});
+  if(t.stops[i-1])hs.push({pitch:-10,yaw:180,type:'scene',sceneId:sid(t,i-1),cssClass:'hs',createTooltipFunc:mk,createTooltipArgs:{c:'back',t:'‹ Volver a: '+t.stops[i-1].title}});
+  return hs;
+}
+function sceneCfg(st,t,i){return{type:'equirectangular',panorama:st.img,title:'',hfov:100,pitch:0,yaw:0,autoLoad:true,autoRotate:-2,autoRotateInactivityDelay:6000,crossOrigin:'anonymous',hotSpots:t?spots(t,i):[]}}
 
 function buildViewer(){
   const scenes={};
-  TOURS.forEach(t=>t.stops.forEach((st,i)=>scenes[sid(t,i)]=sceneCfg(st)));
+  TOURS.forEach(t=>t.stops.forEach((st,i)=>scenes[sid(t,i)]=sceneCfg(st,t,i)));
   viewer=pannellum.viewer('pano',{default:{firstScene:sid(tour,0),sceneFadeDuration:900,autoLoad:true,showControls:true,compass:false,orientationOnByDefault:false},scenes});
+  viewer.on('scenechange',id=>{if(id===sid(tour,idx))return;for(const t of TOURS)t.stops.forEach((s,i)=>{if(sid(t,i)===id){const sw=t!==tour;tour=t;if(sw)renderTours();go(i)}})});
   viewer.on('error',()=>{$('title').textContent='No se pudo cargar esta foto';});
 }
 
