@@ -151,8 +151,8 @@ const sid=(t,i)=>t.id+'-'+i;
 function mk(div,a){div.classList.add(a.c);const s=document.createElement('span');s.textContent=a.t;div.appendChild(s)}
 function spots(t,i){
   const w=t.room?'sala':'parada',hs=[];
-  if(t.stops[i+1])hs.push({pitch:-10,yaw:0,type:'scene',sceneId:sid(t,i+1),cssClass:'hs',createTooltipFunc:mk,createTooltipArgs:{c:'fwd',t:'Siguiente '+w+': '+t.stops[i+1].title+' ›'}});
-  if(t.stops[i-1])hs.push({pitch:-10,yaw:180,type:'scene',sceneId:sid(t,i-1),cssClass:'hs',createTooltipFunc:mk,createTooltipArgs:{c:'back',t:'‹ Volver a: '+t.stops[i-1].title}});
+  if(t.stops[i+1])hs.push({pitch:8,yaw:0,type:'scene',sceneId:sid(t,i+1),cssClass:'hs',createTooltipFunc:mk,createTooltipArgs:{c:'fwd',t:'Siguiente '+w+': '+t.stops[i+1].title+' ›'}});
+  if(t.stops[i-1])hs.push({pitch:8,yaw:180,type:'scene',sceneId:sid(t,i-1),cssClass:'hs',createTooltipFunc:mk,createTooltipArgs:{c:'back',t:'‹ Volver a: '+t.stops[i-1].title}});
   return hs;
 }
 function sceneCfg(st,t,i){return{type:'equirectangular',panorama:st.img,title:'',hfov:100,pitch:0,yaw:0,autoLoad:true,autoRotate:-2,autoRotateInactivityDelay:6000,crossOrigin:'anonymous',hotSpots:t?spots(t,i):[]}}
