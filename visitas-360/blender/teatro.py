@@ -183,7 +183,7 @@ cd = bpy.data.cameras.new('cam'); cd.type = 'PANO'
 try: cd.panorama_type = 'EQUIRECTANGULAR'
 except Exception: cd.cycles.panorama_type = 'EQUIRECTANGULAR'
 co = bpy.data.objects.new('cam', cd); col.objects.link(co); sc.camera = co
-co.location = CAM; co.rotation_euler = (math.radians(90), 0, 0)
+co.location = CAM; co.rotation_euler = (math.radians(90), 0, math.radians(globals().get('ROTZ', 0)))
 sc.render.engine = 'CYCLES'
 try:
     prefs = bpy.context.preferences.addons['cycles'].preferences
