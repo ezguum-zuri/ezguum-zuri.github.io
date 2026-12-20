@@ -128,6 +128,14 @@ const TOURS=[
  {id:'guggen',short:'🎨 Guggenheim Bilbao',name:'Museo Guggenheim Bilbao',room:1,stops:[
   {sv:[43.2687,-2.9340,0],title:'Dentro del Guggenheim',text:'Estamos dentro del Guggenheim Bilbao, el museo de Frank Gehry que se inauguró en 1997 y cambió la imagen de la ciudad. Aquí no hace falta el botón rojo: usa las flechas blancas del suelo para caminar de sala en sala, y el selector de plantas de arriba a la derecha para cambiar de piso. Estas vistas son de Google Street View, así que las obras expuestas pueden no coincidir con las de hoy.'}
  ]},
+ {id:'paris',short:'🗼 Museos de París',name:'Grandes museos de París',room:1,word:'museo',stops:[
+  {sv:[48.8606,2.3376,0],title:'Museo del Louvre',text:'Empezamos en el Louvre, el museo más visitado del mundo. Antes de ser museo fue palacio de los reyes de Francia, y abrió al público en 1793, durante la Revolución. Aquí están la Gioconda, la Venus de Milo y la Victoria de Samotracia. Camina con las flechas blancas de Street View; con el botón rojo pasas al siguiente museo.'},
+  {sv:[48.86375,2.32265,0],title:'Museo de la Orangerie',text:'Al otro lado de las Tullerías está la Orangerie, el antiguo invernadero de naranjos del jardín. Su gran tesoro son los Nenúfares de Monet: ocho enormes paneles colocados en dos salas ovaladas, pensados para rodearte de agua y luz. Camina con las flechas blancas de Street View; con el botón rojo pasas al siguiente museo.'},
+  {sv:[48.85995,2.32655,0],title:'Museo de Orsay',text:'Cruzamos el Sena hasta Orsay, una estación de tren construida para la Exposición Universal de 1900 y convertida en museo en 1986. Aún se ven la gran nave de hierro y cristal y los relojes de la estación. Guarda la mejor colección de impresionistas del mundo: Monet, Renoir, Degas, Van Gogh. Camina con las flechas blancas de Street View; con el botón rojo pasas al siguiente museo.'},
+  {sv:[48.8553,2.3158,0],title:'Museo Rodin',text:'El Museo Rodin ocupa el Hôtel Biron, una mansión del siglo XVIII donde el escultor tuvo su taller. Dentro están obras como El beso, y en el jardín espera El pensador. Camina con las flechas blancas de Street View; con el botón rojo pasas al siguiente museo.'},
+  {sv:[48.86085,2.2977,0],title:'Museo del Quai Branly',text:'Junto a la torre Eiffel, el museo del Quai Branly, de Jean Nouvel, abierto en 2006. Está dedicado a las artes y culturas de África, Asia, Oceanía y América, con salas en penumbra para proteger las piezas. Camina con las flechas blancas de Street View; con el botón rojo pasas al siguiente museo.'},
+  {sv:[48.86065,2.3522,0],title:'Centro Pompidou',text:'Terminamos en el Centro Pompidou (1977), de Renzo Piano y Richard Rogers, con sus tubos y escaleras mecánicas por fuera del edificio. Dentro está el museo de arte moderno más grande de Europa. Ojo: cerró en 2025 por una gran reforma de varios años, así que estas vistas son de antes. Camina con las flechas blancas de Street View; con el botón rojo pasas al siguiente museo.'}
+ ]},
  {id:'artsmetiers',room:1,short:'🏛️ Museo Arts et Métiers',name:'Museo de Artes y Oficios, París',stops:[
   S('9/98','Mus%C3%A9e_des_Arts_et_M%C3%A9tiers_%28360_interior%29_03.jpg','La escalera de honor','Bienvenido al Musée des Arts et Métiers, uno de los museos de técnica más antiguos del mundo: nació en 1794, en plena Revolución francesa, para guardar máquinas e inventos y enseñar con ellos. Empezamos en la gran escalera que sube a las salas.','Ivan Ruggiero','CC BY-SA 4.0'),
   S('a/a1','Mus%C3%A9e_des_Arts_et_M%C3%A9tiers_%28360_interior%29_01.jpg','Galería de vitrinas','Las colecciones se reparten por temas: instrumentos científicos, materiales, comunicación, energía, mecánica, construcción y transportes. En vitrinas como estas hay aparatos originales que usaron científicos e inventores de los siglos XVIII y XIX.','Ivan Ruggiero','CC BY-SA 4.0'),
@@ -190,7 +198,7 @@ function renderStops(){
 }
 
 function renderDoors(){
-  const n=tour.stops[idx+1],w=tour.room?'sala':'parada';
+  const n=tour.stops[idx+1],w=tour.word||(tour.room?'sala':'parada');
   $('dnext').hidden=!n;if(n)$('dnext').textContent='Siguiente '+w+': '+n.title+' ›';
   $('dprev').hidden=!tour.stops[idx-1];
 }
@@ -207,7 +215,7 @@ function renderInfo(){
   $('step').textContent=`${tour.name} · ${idx+1} de ${tour.stops.length}`;
   $('title').textContent=st.title;
   $('text').textContent=st.text;
-  $('credit').innerHTML=st.sv?'Imágenes: Google Street View. Usa sus flechas para recorrer el museo.':st.page?`Foto: ${esc(st.artist)} · <a href="${esc(st.page)}" target="_blank" rel="noopener">${esc(st.lic)}, Wikimedia Commons</a>`:'Foto tuya, guardada solo en este dispositivo';
+  $('credit').innerHTML=st.sv?'Imágenes: Google Street View':st.page?`Foto: ${esc(st.artist)} · <a href="${esc(st.page)}" target="_blank" rel="noopener">${esc(st.lic)}, Wikimedia Commons</a>`:'Foto tuya, guardada solo en este dispositivo';
 }
 
 function speak(){
