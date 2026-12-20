@@ -41,6 +41,7 @@ button{cursor:pointer}
   <nav id="tour" aria-label="Rutas"></nav>
 </header>
 <div id="pano"></div>
+<iframe id="sv" title="Vista interior en Street View" allow="accelerometer; gyroscope; fullscreen" style="position:fixed;inset:0;width:100%;height:100%;border:0;z-index:1;background:#000" hidden></iframe>
 <style>
 .door{position:fixed;z-index:6;bottom:calc(var(--sh,240px) + 10px);min-height:46px;max-width:min(62vw,340px);padding:0 16px;border-radius:999px;border:0;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 18px #0009}
 #dnext{right:14px;background:#e3262b;color:#fff}
@@ -124,6 +125,9 @@ const TOURS=[
   S('8/81','360_panorama_Fountain_of_the_Fallen_Angel_Madrid_2026-08-15_05-06-50_1.jpg','Fuente del Ángel Caído','Una curiosidad que pocas ciudades tienen: una estatua dedicada a Lucifer en el momento de su caída. La escultura es de Ricardo Bellver y se instaló aquí como fuente a finales del siglo XIX.','G. Edward Johnson','CC BY 4.0'),
   S('7/70','360_panorama_Madrid_from_Temple_of_Debod_2026-08-15_06-35-25_1.jpg','Parque de la Montaña, junto a Debod','Terminamos en el templo de Debod, un templo egipcio de más de 2.000 años que Egipto regaló a España en agradecimiento por ayudar a salvar monumentos de Nubia. Desde este alto se ve el Palacio Real y la Casa de Campo.','G. Edward Johnson','CC BY 4.0')
  ]},
+ {id:'guggen',short:'🎨 Guggenheim Bilbao',name:'Museo Guggenheim Bilbao',room:1,stops:[
+  {sv:[43.2687,-2.9340,0],title:'Dentro del Guggenheim',text:'Estamos dentro del Guggenheim Bilbao, el museo de Frank Gehry que se inauguró en 1997 y cambió la imagen de la ciudad. Aquí no hace falta el botón rojo: usa las flechas blancas del suelo para caminar de sala en sala, y el selector de plantas de arriba a la derecha para cambiar de piso. Estas vistas son de Google Street View, así que las obras expuestas pueden no coincidir con las de hoy.'}
+ ]},
  {id:'artsmetiers',room:1,short:'🏛️ Museo Arts et Métiers',name:'Museo de Artes y Oficios, París',stops:[
   S('9/98','Mus%C3%A9e_des_Arts_et_M%C3%A9tiers_%28360_interior%29_03.jpg','La escalera de honor','Bienvenido al Musée des Arts et Métiers, uno de los museos de técnica más antiguos del mundo: nació en 1794, en plena Revolución francesa, para guardar máquinas e inventos y enseñar con ellos. Empezamos en la gran escalera que sube a las salas.','Ivan Ruggiero','CC BY-SA 4.0'),
   S('a/a1','Mus%C3%A9e_des_Arts_et_M%C3%A9tiers_%28360_interior%29_01.jpg','Galería de vitrinas','Las colecciones se reparten por temas: instrumentos científicos, materiales, comunicación, energía, mecánica, construcción y transportes. En vitrinas como estas hay aparatos originales que usaron científicos e inventores de los siglos XVIII y XIX.','Ivan Ruggiero','CC BY-SA 4.0'),
@@ -167,8 +171,8 @@ function sceneCfg(st,t,i){return{type:'equirectangular',panorama:st.img,title:''
 
 function buildViewer(){
   const scenes={};
-  TOURS.forEach(t=>t.stops.forEach((st,i)=>scenes[sid(t,i)]=sceneCfg(st,t,i)));
-  viewer=pannellum.viewer('pano',{default:{firstScene:sid(tour,0),sceneFadeDuration:900,autoLoad:true,showControls:true,compass:false,orientationOnByDefault:false},scenes});
+  TOURS.forEach(t=>t.stops.forEach((st,i)=>{if(!st.sv)scenes[sid(t,i)]=sceneCfg(st,t,i)}));
+  viewer=pannellum.viewer('pano',{default:{firstScene:'cantabria-0',sceneFadeDuration:900,autoLoad:true,showControls:true,compass:false,orientationOnByDefault:false},scenes});
   viewer.on('scenechange',id=>{if(id===sid(tour,idx))return;for(const t of TOURS)t.stops.forEach((s,i)=>{if(sid(t,i)===id){const sw=t!==tour;tour=t;if(sw)renderTours();go(i)}})});
   viewer.on('error',()=>{$('title').textContent='No se pudo cargar esta foto';});
 }
@@ -203,7 +207,7 @@ function renderInfo(){
   $('step').textContent=`${tour.name} · ${idx+1} de ${tour.stops.length}`;
   $('title').textContent=st.title;
   $('text').textContent=st.text;
-  $('credit').innerHTML=st.page?`Foto: ${esc(st.artist)} · <a href="${esc(st.page)}" target="_blank" rel="noopener">${esc(st.lic)}, Wikimedia Commons</a>`:'Foto tuya, guardada solo en este dispositivo';
+  $('credit').innerHTML=st.sv?'Imágenes: Google Street View. Usa sus flechas para recorrer el museo.':st.page?`Foto: ${esc(st.artist)} · <a href="${esc(st.page)}" target="_blank" rel="noopener">${esc(st.lic)}, Wikimedia Commons</a>`:'Foto tuya, guardada solo en este dispositivo';
 }
 
 function speak(){
@@ -222,7 +226,9 @@ function go(i){
   if(!tour.stops.length){renderInfo();renderStops();return}
   idx=(i+tour.stops.length)%tour.stops.length;
   const id=sid(tour,idx);
-  if(viewer.getScene()!==id)viewer.loadScene(id);
+  const st=tour.stops[idx];
+  if(st.sv){const [a,b,hd]=st.sv,u=`https://maps.google.com/maps?layer=c&cbll=${a},${b}&cbp=11,${hd||0},0,0,0&output=svembed`;if($('sv').src!==u)$('sv').src=u;$('sv').hidden=false;$('pano').style.visibility='hidden'}
+  else{$('sv').hidden=true;$('pano').style.visibility='';if(viewer.getScene()!==id)viewer.loadScene(id)}
   renderInfo();renderStops();speak();
   if(guided){clearTimeout(timer);if(!voice)timer=setTimeout(advance,22000)}
   try{localStorage.setItem('v360',JSON.stringify({t:tour.id,i:idx}))}catch(e){}
@@ -266,8 +272,7 @@ addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&e.shiftKey)go(idx+1);if(
 try{const s=JSON.parse(localStorage.getItem('v360')||'null');const t=s&&TOURS.find(t=>t.id===s.t&&t.stops[s.i]);if(t){tour=t;idx=s.i}}catch(e){}
 renderTours();
 buildViewer();
-viewer.loadScene(sid(tour,idx));
-renderInfo();renderStops();
+go(idx);
 }
 </script>
 </body>
