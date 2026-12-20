@@ -104,6 +104,11 @@ const C='https://commons.wikimedia.org/wiki/File:';
 const S=(path,file,title,text,artist,lic)=>({img:W+path+'/'+file+'/3840px-'+file,page:C+file,title,text,artist,lic});
 
 const TOURS=[
+ {id:'teatro',short:'🎭 Teatro virtual',name:'Teatro virtual (creado con Blender)',room:1,stops:[
+  {img:'img/teatro-platea.jpg',title:'La platea',text:'Bienvenido a un teatro virtual, modelado y renderizado en Blender e inspirado en los teatros a la italiana del siglo XIX, como el Arriaga. Estás en el pasillo central de la platea: delante, el escenario con su telón rojo; alrededor, cuatro pisos de palcos en forma de herradura. Mira arriba para ver la lámpara de araña y la cúpula.',credit:'Escena 3D creada con Blender'},
+  {img:'img/teatro-palco.jpg',title:'Un palco del segundo piso',text:'Subimos a un palco. La forma de herradura no es casual: permitía que el público se viera entre sí casi tanto como el escenario. Ir al teatro era también un acontecimiento social, y los palcos se alquilaban por temporadas.',credit:'Escena 3D creada con Blender'},
+  {img:'img/teatro-escenario.jpg',title:'Sobre el escenario',text:'Y ahora, la vista del actor. Desde aquí se ve toda la sala a la vez, con las candilejas a tus pies. Esta forma de sala ayuda a que la voz llegue hasta el último piso sin micrófonos.',credit:'Escena 3D creada con Blender'}
+ ]},
  {id:'cantabria',short:'🌊 Cantabria',name:'Cantabria, a un paso de Bilbao',stops:[
   S('a/ac','Santander_360%2C_centro.jpg','Santander, en el centro','Arrancamos en el corazón de Santander, la capital de Cantabria. Gira la vista para buscar la bahía: es una de las más bonitas de Europa y la ciudad se abrió a ella tras el incendio de 1941, que obligó a reconstruir buena parte del centro.','Luis Fermín Turiel Peredo','CC BY-SA 4.0'),
   S('5/59','Ensenada_de_la_Barquer%C3%ADa_en_360%C2%BA.jpg','Somo, ensenada de la Barquería','Cruzamos la bahía hasta Somo, en Ribamontán al Mar. Desde el muelle se ve Santander al otro lado del agua. Las lanchas de la bahía unen las dos orillas desde hace generaciones, y las playas de Somo son uno de los grandes sitios de surf del Cantábrico.','Luis Fermín Turiel Peredo','CC BY-SA 4.0'),
@@ -215,7 +220,7 @@ function renderInfo(){
   $('step').textContent=`${tour.name} · ${idx+1} de ${tour.stops.length}`;
   $('title').textContent=st.title;
   $('text').textContent=st.text;
-  $('credit').innerHTML=st.sv?'Imágenes: Google Street View':st.page?`Foto: ${esc(st.artist)} · <a href="${esc(st.page)}" target="_blank" rel="noopener">${esc(st.lic)}, Wikimedia Commons</a>`:'Foto tuya, guardada solo en este dispositivo';
+  $('credit').innerHTML=st.credit?esc(st.credit):st.sv?'Imágenes: Google Street View':st.page?`Foto: ${esc(st.artist)} · <a href="${esc(st.page)}" target="_blank" rel="noopener">${esc(st.lic)}, Wikimedia Commons</a>`:'Foto tuya, guardada solo en este dispositivo';
 }
 
 function speak(){
