@@ -28,10 +28,10 @@ def mat(name, color, rough=0.5, metal=0.0, emit=None, strength=1.0, sheen=0.0):
 GOLD = mat('oro', (0.85, 0.58, 0.22), 0.28, 1.0)
 RED = mat('terciopelo', (0.32, 0.015, 0.025), 0.85, sheen=0.6)
 DARKRED = mat('palco', (0.16, 0.01, 0.015), 0.9)
-CREAM = mat('marfil', (0.86, 0.78, 0.62), 0.55)
+CREAM = mat('marfil', (0.62, 0.48, 0.33), 0.55)
 WOOD = mat('madera', (0.18, 0.08, 0.035), 0.45)
 STAGEW = mat('tablas', (0.32, 0.17, 0.07), 0.5)
-LAMP = mat('bombilla', (1, 0.9, 0.7), 0.3, emit=(1, 0.78, 0.45), strength=25)
+LAMP = mat('bombilla', (1, 0.9, 0.7), 0.3, emit=(1, 0.78, 0.45), strength=12)
 BLACK = mat('negro', (0.01, 0.01, 0.01), 0.9)
 
 def obj(name, bm, m):
@@ -73,6 +73,7 @@ def box(name, loc, size, m, rot=0):
 
 # ---------- floor & stalls walls
 box('platea', (0, -1, -0.05), (30, 30, 0.1), WOOD)
+box('alfombra', (0, -1, 0.005), (1.4, 22, 0.01), RED)
 ribbon('zocalo', R_IN, 0, 3.0, CREAM)
 
 # ---------- tiers of boxes
@@ -123,7 +124,7 @@ for k, (r, z) in enumerate([(1.6, 0.0), (1.1, 0.6), (0.6, 1.1)]):
         o = obj(f'vela{k}_{j}', bm, LAMP); o.location = CH + Vector((r * math.cos(a), r * math.sin(a), z + 0.12))
 bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=12, radius1=0.04, radius2=0.04, depth=4)
 o = obj('cadena', bm, GOLD); o.location = CH + Vector((0, 0, 3.0))
-L = bpy.data.lights.new('arana', 'POINT'); L.energy = 9000; L.color = (1, 0.8, 0.55); L.shadow_soft_size = 1.2
+L = bpy.data.lights.new('arana', 'POINT'); L.energy = 2500; L.color = (1, 0.8, 0.55); L.shadow_soft_size = 1.2
 lo = bpy.data.objects.new('arana', L); lo.location = CH + Vector((0, 0, 0.2)); col.objects.link(lo)
 
 # ---------- proscenium & stage
@@ -153,14 +154,14 @@ curtain('telon_d', 3.6, 5.9, 1.2, 9.8, Y0 + 0.5)
 curtain('bambalina', -5.9, 5.9, 8.4, 9.8, Y0 + 0.45, folds=14)
 curtain('fondo_esc', -6.5, 6.5, 1.2, 10, YS + 9.5, folds=6, amp=0.1)
 for side in (-1, 1):  # stage lights
-    A = bpy.data.lights.new('foco', 'SPOT'); A.energy = 4000; A.spot_size = 0.9; A.color = (1, 0.85, 0.65)
+    A = bpy.data.lights.new('foco', 'SPOT'); A.energy = 2500; A.spot_size = 0.9; A.color = (1, 0.85, 0.65)
     ao = bpy.data.objects.new('foco', A); ao.location = (side * 4, YS + 1, 9); col.objects.link(ao)
     ao.rotation_euler = (math.radians(-35), side * math.radians(-15), 0)
     ao.rotation_euler = (Vector((0, YS + 6, 1.2)) - ao.location).to_track_quat('-Z', 'Y').to_euler()
 for i in range(12):
     bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=0.07)
     o = obj(f'candileja{i}', bm, LAMP); o.location = (-5.5 + i, YS + 0.2, 1.25)
-A = bpy.data.lights.new('sala', 'AREA'); A.energy = 2500; A.size = 10; A.color = (1, 0.85, 0.7)
+A = bpy.data.lights.new('sala', 'AREA'); A.energy = 350; A.size = 10; A.color = (1, 0.85, 0.7)
 ao = bpy.data.objects.new('sala', A); ao.location = (0, -2, 15.5); col.objects.link(ao)
 
 # ---------- stalls seats
@@ -193,8 +194,15 @@ except Exception: pass
 sc.cycles.samples = SAMPLES; sc.cycles.use_denoising = True
 sc.render.resolution_x, sc.render.resolution_y = RES; sc.render.resolution_percentage = 100
 sc.view_settings.view_transform = 'AgX'
+try: sc.view_settings.look = 'AgX - Medium High Contrast'
+except Exception: pass
+sc.cycles.max_bounces = 4; sc.cycles.use_adaptive_sampling = True
 sc.render.image_settings.file_format = 'JPEG'; sc.render.image_settings.quality = 88
 sc.render.filepath = os.path.join(OUT, NAME + '.jpg')
 import time; t = time.time()
-bpy.ops.render.render(write_still=True)
-result = {'file': sc.render.filepath, 'secs': round(time.time() - t, 1), 'objs': len(bpy.data.objects), 'dev': sc.cycles.device}
+if globals().get('ASYNC'):
+    bpy.ops.render.render('INVOKE_DEFAULT', write_still=True)
+    result = {'started': sc.render.filepath}
+else:
+    bpy.ops.render.render(write_still=True)
+    result = {'file': sc.render.filepath, 'secs': round(time.time() - t, 1), 'objs': len(bpy.data.objects), 'dev': sc.cycles.device}
